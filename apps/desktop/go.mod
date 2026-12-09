@@ -4,6 +4,8 @@ go 1.25.6
 
 require (
 	github.com/Microsoft/go-winio v0.6.2
+	github.com/NanmingTech/Termove/apps/desktop/tsunami v0.12.3
+	github.com/NanmingTech/Termove/protocols/sessionhost v0.0.0
 	github.com/alexflint/go-filemutex v1.3.0
 	github.com/charmbracelet/x/ansi v0.11.7 // indirect
 	github.com/charmbracelet/x/vt v0.1.2 // indirect
@@ -32,8 +34,6 @@ require (
 	github.com/spf13/cobra v1.10.2
 	github.com/ubuntu/gowsl v0.0.0-20240906163211-049fd49bd93b
 	github.com/wavetermdev/htmltoken v0.2.0
-	github.com/NanmingTech/Termove/apps/desktop/tsunami v0.12.3
-	github.com/NanmingTech/Termove/protocols/sessionhost v0.0.0
 	golang.org/x/crypto v0.52.0
 	golang.org/x/mod v0.35.0
 	golang.org/x/sync v0.20.0
