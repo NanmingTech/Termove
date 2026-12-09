@@ -14,9 +14,9 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/aiusechat/aiutil"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/aiusechat/uctypes"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wavebase"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat/aiutil"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat/uctypes"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wavebase"
 )
 
 const (

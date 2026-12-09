@@ -8,7 +8,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/utilfn"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/utilfn"
 )
 
 type renderContextKeyType struct{}

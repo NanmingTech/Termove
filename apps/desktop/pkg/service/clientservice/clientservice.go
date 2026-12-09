@@ -9,13 +9,13 @@ import (
 	"log"
 	"time"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/remote/conncontroller"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/waveobj"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wconfig"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wcore"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshrpc"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wslconn"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wstore"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/remote/conncontroller"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/waveobj"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wconfig"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wcore"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wslconn"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wstore"
 )
 
 type ClientService struct{}

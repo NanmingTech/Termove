@@ -7,7 +7,7 @@ import (
 	"sync"
 
 	"github.com/google/uuid"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wps"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wps"
 )
 
 // event inverter.  converts TermoveEvents to a listener.On() API

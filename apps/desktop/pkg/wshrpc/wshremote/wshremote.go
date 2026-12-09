@@ -14,15 +14,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/baseds"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/panichandler"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/suggestion"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/unixutil"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wavebase"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wps"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshrpc"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshrpc/wshclient"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshutil"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/baseds"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/panichandler"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/suggestion"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/unixutil"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wavebase"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wps"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc/wshclient"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshutil"
 )
 
 type JobManagerConnection struct {

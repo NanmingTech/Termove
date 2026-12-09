@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/iterfn"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/iterfn"
 )
 
 func TestCollectSeqToSorted(t *testing.T) {

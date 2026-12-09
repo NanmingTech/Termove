@@ -4,7 +4,7 @@
 package userinputservice
 
 import (
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/userinput"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/userinput"
 )
 
 type UserInputService struct {

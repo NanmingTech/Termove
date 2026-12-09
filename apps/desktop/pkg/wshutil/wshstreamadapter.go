@@ -4,7 +4,7 @@
 package wshutil
 
 import (
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshrpc"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
 )
 
 type WshRpcStreamClientAdapter struct {

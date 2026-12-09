@@ -17,11 +17,11 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/aiusechat/chatstore"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/aiusechat/uctypes"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/logutil"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/utilfn"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wavebase"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat/chatstore"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat/uctypes"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/logutil"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/utilfn"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wavebase"
 )
 
 // these conversions are based off the anthropic spec

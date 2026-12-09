@@ -3,6 +3,7 @@ import { tag } from './downloads.mjs';
 // Keep every English/Chinese pair together. Product claims come from the task
 // and the runtime checks recorded in README.md, not upstream marketing.
 export const copy = {
+  sourceCode: { en: 'Source code', zh: '源代码' },
   skip: { en: 'Skip to content', zh: '跳到正文' },
   navigation: { en: 'Main navigation', zh: '主导航' },
   language: { en: 'Language', zh: '语言' },

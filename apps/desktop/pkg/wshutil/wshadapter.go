@@ -8,9 +8,9 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/panichandler"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/utilfn"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshrpc"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/panichandler"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/utilfn"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
 )
 
 var WshCommandDeclMap = wshrpc.GenerateWshCommandDeclMap()

@@ -114,7 +114,7 @@ def main():
                 asset = link[len(prefix):]
                 if asset.startswith('v0.14.17/'):
                     asset = asset.replace('/Termove-', '/TermBay-').replace('/termove-', '/termbay-')
-                target = 'https://github.com/wu-zhonghua/Termove-Releases/releases/download/' + asset
+                target = 'https://github.com/NanmingTech/Termove-Releases/releases/download/' + asset
                 check_route(probe, origin + link, 302, target)
         check_route(probe, origin + base + 'download/unknown', 404)
         print(f'All {len(files)} files match the {edition} build.')

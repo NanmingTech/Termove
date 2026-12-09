@@ -133,7 +133,7 @@ export function checkIfRunningUnderARM64Translation(fullConfig: FullConfigType) 
             console.log("User chose to learn more");
             fireAndForget(() =>
                 shell.openExternal(
-                    "https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/faq.mdx#why-does-termove-warn-me-about-arm64-translation-when-it-launches"
+                    "https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/faq.mdx#why-does-termove-warn-me-about-arm64-translation-when-it-launches"
                 )
             );
             throw new Error("User redirected to docsite to learn more about ARM64 translation, exiting");

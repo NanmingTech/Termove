@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/panichandler"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/panichandler"
 	"golang.org/x/crypto/ssh"
 )
 

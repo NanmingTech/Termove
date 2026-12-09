@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/waveobj"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshrpc"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/waveobj"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
 )
 
 func TestBlockedInputDoesNotPreventTakeoverOrTermination(t *testing.T) {

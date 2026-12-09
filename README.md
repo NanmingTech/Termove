@@ -1,6 +1,6 @@
 # Termove
 
-Termove 是南溟科技（Nanming Tech）开发的跨设备 AI 终端，支持 macOS、Windows、Linux 和 Android。安卓上能直接在本机运行终端，也能连接同一台 macOS 或 Linux 主机，继续操作主机上仍在运行的会话。南溟科技在[公开版本页](https://github.com/wu-zhonghua/Termove-Releases/releases)提供各平台安装包、[安卓 GPL-3.0 对应源码](https://github.com/wu-zhonghua/Termove-Releases/releases/latest/download/Termove-Android-source.tar.gz)和[桌面端第三方许可证及 NOTICE](https://github.com/wu-zhonghua/Termove-Releases/releases/latest/download/Termove-desktop-notices.zip)。发布步骤见[发布说明](apps/desktop/RELEASES.md)。
+Termove 是南溟科技（Nanming Tech）开发的跨设备 AI 终端，支持 macOS、Windows、Linux 和 Android。安卓上能直接在本机运行终端，也能连接同一台 macOS 或 Linux 主机，继续操作主机上仍在运行的会话。南溟科技在[公开版本页](https://github.com/NanmingTech/Termove-Releases/releases)提供各平台安装包、[安卓 GPL-3.0 对应源码](https://github.com/NanmingTech/Termove-Releases/releases/latest/download/Termove-Android-source.tar.gz)和[桌面端第三方许可证及 NOTICE](https://github.com/NanmingTech/Termove-Releases/releases/latest/download/Termove-desktop-notices.zip)。发布步骤见[发布说明](apps/desktop/RELEASES.md)。
 
 <img src="docs/brand/termove/termove.svg" width="80" height="80" alt="Termove">
 
@@ -20,7 +20,7 @@ docs/           产品调研、MVP 计划与验证记录
 
 此公开源码仓库从 **Termove 0.1.0** 的首次提交开始。此前的开发历史不属于这个公开仓库，现有第三方许可证、署名和来源记录继续保留。
 
-源码与安装包独立管理：[Termove](https://github.com/wu-zhonghua/Termove) 用于阅读源码、构建和提交问题；[Termove-Releases](https://github.com/wu-zhonghua/Termove-Releases/releases) 提供正式安装包和自动更新。此仓库不生成或托管发行附件，GitHub Actions 和 Dependabot 自动更新任务保持关闭，原配置仅归档保存。
+源码与安装包独立管理：[Termove](https://github.com/NanmingTech/Termove) 用于阅读源码、构建和提交问题；[Termove-Releases](https://github.com/NanmingTech/Termove-Releases/releases) 提供正式安装包和自动更新。此仓库不生成或托管发行附件，GitHub Actions 和 Dependabot 自动更新任务保持关闭，原配置仅归档保存。
 
 ## Mac mini 本地检查
 

@@ -53,7 +53,7 @@ const BYOKAnnouncement = () => {
                             Configure AI Modes
                         </button>
                         <a
-                            href="https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/waveai-modes.mdx"
+                            href="https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/waveai-modes.mdx"
                             target="_blank"
                             rel="noopener noreferrer"
                             onClick={handleViewDocs}

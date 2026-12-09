@@ -6,7 +6,7 @@ package rpctypes
 import (
 	"fmt"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/tsunami/vdom"
+	"github.com/NanmingTech/Termove/apps/desktop/tsunami/vdom"
 )
 
 // rendered element (output from rendering pipeline)

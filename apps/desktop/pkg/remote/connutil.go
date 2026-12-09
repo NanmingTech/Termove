@@ -17,13 +17,13 @@ import (
 	"text/template"
 	"time"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/blocklogger"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/genconn"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/iterfn"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/shellutil"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wavebase"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wconfig"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wps"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/blocklogger"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/genconn"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/iterfn"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/shellutil"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wavebase"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wconfig"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wps"
 	"golang.org/x/crypto/ssh"
 )
 

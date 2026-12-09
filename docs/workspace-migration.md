@@ -1,6 +1,6 @@
 # Termove 仓库整理
 
-原始仓库：`https://github.com/wu-zhonghua/Termove.git`。
+原始仓库：`https://github.com/NanmingTech/Termove.git`。
 
 基准提交：`643229a7b40739de17970593e916aaee18a857ba`。现有 `.git` 已提升至项目根目录，历史和 origin 保留，开发分支为 `feat/android-terminal-mvp`。此前仅包含调研文件的空仓库已备份，没有替代桌面仓库历史。
 

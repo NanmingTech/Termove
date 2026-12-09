@@ -17,12 +17,12 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/panichandler"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wavejwt"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/waveobj"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wcloud"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wps"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wstore"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/panichandler"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wavejwt"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/waveobj"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wcloud"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wps"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wstore"
 )
 
 // the wcore package coordinates actions across the storage layer

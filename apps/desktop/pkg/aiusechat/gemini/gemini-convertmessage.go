@@ -12,10 +12,10 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/aiusechat/aiutil"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/aiusechat/chatstore"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/aiusechat/uctypes"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/utilfn"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat/aiutil"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat/chatstore"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat/uctypes"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/utilfn"
 )
 
 // cleanSchemaForGemini removes fields from JSON Schema that Gemini doesn't accept

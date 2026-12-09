@@ -1,8 +1,8 @@
 package main
 
 import (
-	"github.com/wu-zhonghua/Termove/apps/desktop/tsunami/app"
-	"github.com/wu-zhonghua/Termove/apps/desktop/tsunami/vdom"
+	"github.com/NanmingTech/Termove/apps/desktop/tsunami/app"
+	"github.com/NanmingTech/Termove/apps/desktop/tsunami/vdom"
 )
 
 var AppMeta = app.AppMeta{

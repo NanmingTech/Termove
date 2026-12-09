@@ -63,12 +63,12 @@ const TelemetryRequiredMessage = ({ className }: TelemetryRequiredMessageProps) 
                                     <p>
                                         For information about BYOK and local model support, see{" "}
                                         <a
-                                            href="https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/waveai-modes.mdx"
+                                            href="https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/waveai-modes.mdx"
                                             target="_blank"
                                             rel="noopener noreferrer"
                                             className="!text-secondary hover:!text-accent/80 cursor-pointer"
                                         >
-                                            https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/waveai-modes.mdx
+                                            https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/waveai-modes.mdx
                                         </a>
                                         .
                                     </p>

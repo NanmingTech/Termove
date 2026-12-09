@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/google/generative-ai-go/genai"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/utilfn"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/utilfn"
 	"google.golang.org/api/option"
 )
 

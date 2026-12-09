@@ -17,10 +17,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/aiusechat/uctypes"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/utilfn"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wcore"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/web/sse"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat/uctypes"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/utilfn"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wcore"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/web/sse"
 )
 
 // ExtractXmlAttribute extracts an attribute value from an XML-like tag.

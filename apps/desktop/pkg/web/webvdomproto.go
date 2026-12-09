@@ -10,10 +10,10 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshrpc"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshrpc/wshclient"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshrpc/wshserver"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshutil"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc/wshclient"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc/wshserver"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshutil"
 )
 
 // Add the new handler function

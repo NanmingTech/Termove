@@ -15,8 +15,8 @@ import (
 	"os"
 	"time"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/aiusechat"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/aiusechat/openai"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat/openai"
 )
 
 func makeOpenAIRequest(ctx context.Context, apiKey, model, message string, tools bool) error {

@@ -16,17 +16,17 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/panichandler"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/tsunamiutil"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/utilds"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/waveappstore"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/waveapputil"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wavebase"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/waveobj"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wconfig"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wps"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshrpc"
-	"github.com/wu-zhonghua/Termove/apps/desktop/tsunami/build"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/panichandler"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/tsunamiutil"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/utilds"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/waveappstore"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/waveapputil"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wavebase"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/waveobj"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wconfig"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wps"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
+	"github.com/NanmingTech/Termove/apps/desktop/tsunami/build"
 )
 
 const (

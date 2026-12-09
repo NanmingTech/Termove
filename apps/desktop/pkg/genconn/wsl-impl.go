@@ -9,7 +9,7 @@ import (
 	"io"
 	"sync"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wsl"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wsl"
 )
 
 var _ ShellClient = (*WSLShellClient)(nil)

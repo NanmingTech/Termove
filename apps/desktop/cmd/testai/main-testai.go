@@ -15,9 +15,9 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/aiusechat"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/aiusechat/uctypes"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/web/sse"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat/uctypes"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/web/sse"
 )
 
 //go:embed testschema.json

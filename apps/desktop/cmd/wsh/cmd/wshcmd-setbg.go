@@ -12,10 +12,10 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/fileutil"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wavebase"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshrpc"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshrpc/wshclient"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/fileutil"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wavebase"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc/wshclient"
 )
 
 var setBgCmd = &cobra.Command{

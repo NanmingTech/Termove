@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/utilds"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/utilds"
 )
 
 // see /aiprompts/usechat-streamingproto.md for protocol

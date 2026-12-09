@@ -18,10 +18,10 @@ import (
 	"github.com/shirou/gopsutil/v4/load"
 	"github.com/shirou/gopsutil/v4/mem"
 	goproc "github.com/shirou/gopsutil/v4/process"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/panichandler"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/procinfo"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/unixutil"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshrpc"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/panichandler"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/procinfo"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/unixutil"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
 )
 
 const (

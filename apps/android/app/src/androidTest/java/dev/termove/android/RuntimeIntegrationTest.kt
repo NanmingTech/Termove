@@ -35,7 +35,7 @@ class RuntimeIntegrationTest {
         assertTrue(run(runtime.executable("curl"), "--version").contains("curl"))
         if (InstrumentationRegistry.getArguments().getString("termoveNetwork") == "true") {
             assertTrue(run(runtime.executable("curl"), "--fail", "--head", "--max-time", "20", "https://example.com").contains("HTTP/"))
-            assertTrue(run(runtime.executable("git"), "ls-remote", "https://github.com/wu-zhonghua/Termove.git", "HEAD").contains("HEAD"))
+            assertTrue(run(runtime.executable("git"), "ls-remote", "https://github.com/NanmingTech/Termove.git", "HEAD").contains("HEAD"))
         }
         val fixture = File(runtime.home, "embedded-test-${System.nanoTime()}").apply { mkdirs() }
         try {

@@ -9,10 +9,10 @@ import (
 	"os"
 	"regexp"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/aiusechat/aiutil"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/aiusechat/uctypes"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wconfig"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wps"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat/aiutil"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat/uctypes"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wconfig"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wps"
 )
 
 var AzureResourceNameRegex = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?$`)

@@ -13,9 +13,9 @@ import (
 	"time"
 
 	"github.com/creack/pty"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/panichandler"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/unixutil"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wsl"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/panichandler"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/unixutil"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wsl"
 	"golang.org/x/crypto/ssh"
 )
 

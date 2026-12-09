@@ -23,7 +23,7 @@ const UpgradeOnboardingModal_v0_14_0_Content = () => {
                     <div className="text-foreground text-base font-semibold leading-[18px]">
                         Durable SSH Sessions{" "}
                         <button
-                            onClick={() => waveEnv.electron.openExternal("https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/durable-sessions.mdx")}
+                            onClick={() => waveEnv.electron.openExternal("https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/durable-sessions.mdx")}
                             className="text-accent text-sm font-normal cursor-pointer hover:underline"
                         >
                             [see docs]

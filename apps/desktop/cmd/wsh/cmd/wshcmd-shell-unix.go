@@ -11,7 +11,7 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/shellutil"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/shellutil"
 )
 
 func init() {

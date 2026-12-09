@@ -25,10 +25,10 @@ describe("web homepage default", () => {
 
 describe("webview preview fallback", () => {
     it("shows the requested URL", () => {
-        const markup = renderToStaticMarkup(<WebViewPreviewFallback url="https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/index.mdx" />);
+        const markup = renderToStaticMarkup(<WebViewPreviewFallback url="https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/index.mdx" />);
 
         expect(markup).toContain("electron webview unavailable");
-        expect(markup).toContain("https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/index.mdx");
+        expect(markup).toContain("https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/index.mdx");
     });
 
     it("falls back to about:blank when no URL is available", () => {

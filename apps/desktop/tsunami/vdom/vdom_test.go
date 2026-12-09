@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/tsunami/util"
+	"github.com/NanmingTech/Termove/apps/desktop/tsunami/util"
 )
 
 func TestH(t *testing.T) {

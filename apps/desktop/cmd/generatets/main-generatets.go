@@ -11,10 +11,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/service"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/tsgen"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/utilfn"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshrpc"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/service"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/tsgen"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/utilfn"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
 )
 
 func generateTypesFile(tsTypesMap map[reflect.Type]string) error {

@@ -1,6 +1,7 @@
 // One catalog for the page links, redirect allowlist and GitHub comparison.
 export const siteOrigin = 'https://termove.nanmingtech.com';
-export const repository = 'wu-zhonghua/Termove-Releases';
+export const repository = 'NanmingTech/Termove-Releases';
+export const sourceRepository = 'https://github.com/NanmingTech/Termove';
 export const tag = 'v0.1.0';
 export const releases = `https://github.com/${repository}/releases`;
 export const sourceArchive = `${releases}/download/${tag}/Termove-Android-source.tar.gz`;

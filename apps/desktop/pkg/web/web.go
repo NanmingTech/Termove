@@ -20,17 +20,17 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/gorilla/mux"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/aiusechat"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/authkey"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/filestore"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/panichandler"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/remote/fileshare/wshfs"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/schema"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/service"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/fileutil"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wavebase"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshrpc"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshrpc/wshclient"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/authkey"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/filestore"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/panichandler"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/remote/fileshare/wshfs"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/schema"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/service"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/fileutil"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wavebase"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc/wshclient"
 )
 
 type WebFnType = func(http.ResponseWriter, *http.Request)

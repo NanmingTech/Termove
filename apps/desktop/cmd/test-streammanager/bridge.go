@@ -6,7 +6,7 @@ package main
 import (
 	"fmt"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshrpc"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
 )
 
 // WriterBridge - used by the writer broker

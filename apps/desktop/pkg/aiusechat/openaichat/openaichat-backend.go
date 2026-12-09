@@ -16,10 +16,10 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/launchdarkly/eventsource"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/aiusechat/aiutil"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/aiusechat/chatstore"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/aiusechat/uctypes"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/web/sse"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat/aiutil"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat/chatstore"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat/uctypes"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/web/sse"
 )
 
 // RunChatStep executes a chat step using the chat completions API

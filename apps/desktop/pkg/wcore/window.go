@@ -9,13 +9,13 @@ import (
 	"log"
 
 	"github.com/google/uuid"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/eventbus"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/utilfn"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/waveobj"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshrpc"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshrpc/wshclient"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshutil"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wstore"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/eventbus"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/utilfn"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/waveobj"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc/wshclient"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshutil"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wstore"
 )
 
 func SwitchWorkspace(ctx context.Context, windowId string, workspaceId string) (*waveobj.Workspace, error) {

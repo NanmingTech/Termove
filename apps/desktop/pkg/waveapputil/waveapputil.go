@@ -11,9 +11,9 @@ import (
 	"path/filepath"
 	"runtime"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wavebase"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wconfig"
-	"github.com/wu-zhonghua/Termove/apps/desktop/tsunami/build"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wavebase"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wconfig"
+	"github.com/NanmingTech/Termove/apps/desktop/tsunami/build"
 )
 
 const DefaultTsunamiSdkVersion = "v0.12.4"

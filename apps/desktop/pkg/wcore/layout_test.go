@@ -6,7 +6,7 @@ package wcore
 import (
 	"testing"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/waveobj"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/waveobj"
 )
 
 func TestDefaultLayoutsStartWithFiles(t *testing.T) {

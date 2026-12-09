@@ -15,8 +15,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/spf13/cobra"
-	"github.com/wu-zhonghua/Termove/protocols/sessionhost"
-	"github.com/wu-zhonghua/Termove/protocols/sessionhost/migration"
+	"github.com/NanmingTech/Termove/protocols/sessionhost"
+	"github.com/NanmingTech/Termove/protocols/sessionhost/migration"
 )
 
 func Command(report func(string, bool)) *cobra.Command {

@@ -8,12 +8,12 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/panichandler"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/tsgen/tsgenmeta"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/waveobj"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wcore"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wps"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wstore"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/panichandler"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/tsgen/tsgenmeta"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/waveobj"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wcore"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wps"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wstore"
 )
 
 const DefaultTimeout = 2 * time.Second

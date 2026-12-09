@@ -16,7 +16,7 @@ android {
         applicationId = "dev.termove.mobile"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
+        versionCode = 10
         versionName = "0.1.0"
         buildConfigField("boolean", "BUNDLED_AGENTS", (distribution == "international").toString())
         testInstrumentationRunner = "dev.termove.android.TermoveTestRunner"

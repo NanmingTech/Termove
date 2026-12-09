@@ -93,7 +93,7 @@ test('sync errors, rejected writes and stalled analytics never hold up the redir
     const { response } = visit(path + '?url=https://example.com', { write });
     const result = await response;
     assert.equal(result.status, 302);
-    assert.equal(result.headers.get('Location'), 'https://github.com/wu-zhonghua/Termove-Releases/releases/download/v0.14.17/TermBay-domestic-debug.apk');
+    assert.equal(result.headers.get('Location'), 'https://github.com/NanmingTech/Termove-Releases/releases/download/v0.14.17/TermBay-domestic-debug.apk');
   }
 });
 
@@ -144,7 +144,7 @@ test('historical bookmarks and campaign tags survive the domain change', async (
   }
   const records = [];
   const { response, pending } = visit(legacyPath + query, { write: record => records.push(record) });
-  assert.equal((await response).headers.get('Location'), 'https://github.com/wu-zhonghua/Termove-Releases/releases/download/v0.14.17/TermBay-domestic-debug.apk');
+  assert.equal((await response).headers.get('Location'), 'https://github.com/NanmingTech/Termove-Releases/releases/download/v0.14.17/TermBay-domestic-debug.apk');
   await Promise.all(pending);
   assert.equal(records.length, 1);
   assert.equal(records[0].blobs[6], 'termbay');

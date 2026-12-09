@@ -10,8 +10,8 @@ import (
 	"io"
 	"log"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/baseds"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/utilfn"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/baseds"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/utilfn"
 )
 
 type PacketParser struct {

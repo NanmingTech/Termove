@@ -12,11 +12,11 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/secretstore"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/fileutil"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/waveapputil"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wavebase"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshrpc"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/secretstore"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/fileutil"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/waveapputil"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wavebase"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
 )
 
 const (

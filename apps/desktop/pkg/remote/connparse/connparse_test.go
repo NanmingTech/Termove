@@ -3,7 +3,7 @@ package connparse_test
 import (
 	"testing"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/remote/connparse"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/remote/connparse"
 )
 
 func TestParseURI_WSHWithScheme(t *testing.T) {

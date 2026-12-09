@@ -96,7 +96,7 @@ const InitPage = ({
                         <div>
                             <a
                                 target="_blank"
-                                href="https://github.com/wu-zhonghua/Termove?ref=install"
+                                href="https://github.com/NanmingTech/Termove?ref=install"
                                 rel="noopener"
                                 className="text-accent"
                                 onClick={handleStarClick}
@@ -111,12 +111,12 @@ const InitPage = ({
                                 for individual users. Please show your support by giving us a star on{" "}
                                 <a
                                     target="_blank"
-                                    href="https://github.com/wu-zhonghua/Termove?ref=install"
+                                    href="https://github.com/NanmingTech/Termove?ref=install"
                                     rel="noopener"
                                     className="text-accent"
                                     onClick={handleStarClick}
                                 >
-                                    Github&nbsp;(wu-zhonghua/termove)
+                                    Github&nbsp;(NanmingTech/Termove)
                                 </a>
                             </div>
                         </div>
@@ -207,7 +207,7 @@ const NoTelemetryStarPage = ({ isCompact }: { isCompact: boolean }) => {
             oref: WOS.makeORef("client", clientId),
             meta: { "onboarding:githubstar": true },
         });
-        window.open("https://github.com/wu-zhonghua/Termove?ref=not", "_blank");
+        window.open("https://github.com/NanmingTech/Termove?ref=not", "_blank");
         setPageName("features");
     };
 

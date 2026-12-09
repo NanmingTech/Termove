@@ -8,10 +8,10 @@ import (
 	"io"
 	"strings"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/remote/connparse"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/remote/fileshare/fspath"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/utilfn"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshrpc"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/remote/connparse"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/remote/fileshare/fspath"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/utilfn"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
 )
 
 func GetParentPath(conn *connparse.Connection) string {

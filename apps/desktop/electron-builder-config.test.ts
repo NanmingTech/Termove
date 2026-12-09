@@ -35,11 +35,11 @@ function loadConfig(env: NodeJS.ProcessEnv = {}) {
 
 describe("electron-builder publish config", () => {
     it("uses the public release feed when built in the source repository", () => {
-        const config = loadConfig({ GITHUB_REPOSITORY: "wu-zhonghua/Termove" });
+        const config = loadConfig({ GITHUB_REPOSITORY: "NanmingTech/Termove" });
 
         expect(config.publish).toEqual({
             provider: "generic",
-            url: "https://github.com/wu-zhonghua/Termove-Releases/releases/latest/download",
+            url: "https://github.com/NanmingTech/Termove-Releases/releases/latest/download",
         });
     });
 
@@ -48,7 +48,7 @@ describe("electron-builder publish config", () => {
 
         expect(config.publish).toEqual({
             provider: "generic",
-            url: "https://github.com/wu-zhonghua/Termove-Releases/releases/latest/download",
+            url: "https://github.com/NanmingTech/Termove-Releases/releases/latest/download",
         });
     });
 });

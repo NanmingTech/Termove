@@ -13,7 +13,7 @@ Termove v0.14.5 introduces a new Process Viewer widget, Quake Mode for global ho
 - **Process Viewer** - New widget that displays running processes on local and remote machines, with CPU and memory usage, sortable columns, and the ability to send signals to processes
 - **Quake Mode** - The global hotkey (`app:globalhotkey`) now toggles a Termove window visible and invisible
 - **[bugfix] Settings Widget** - Fixed a bug where config files that didn't exist yet couldn't be created or edited from the Settings widget UI
-- **Drag & Drop Files into Terminal** - Drag files from Finder (macOS) or your file manager into a terminal block to paste their quoted path ([#746](https://github.com/wu-zhonghua/Termove/issues/746))
+- **Drag & Drop Files into Terminal** - Drag files from Finder (macOS) or your file manager into a terminal block to paste their quoted path ([#746](https://github.com/NanmingTech/Termove/issues/746))
 - New opt-in `app:showsplitbuttons` setting adds horizontal/vertical split buttons to block headers
 - Toggle the widgets sidebar from the View menu; visibility persists per workspace
 - F2 to rename the active tab
@@ -55,7 +55,7 @@ Termove v0.14.2 adds block/tab badges, directory preview improvements, and assor
 
 - **Block Level Badges, Rolled up to Tabs** - Blocks can now display icon badges (with color and priority) that roll up and are visible in the tab bar for at-a-glance status
 - **Bell Indicator Enabled by Default** - Terminal bell badge is now on by default, lighting up the block and tab when your terminal rings the bell (controlled with `term:bellindicator`)
-- **`wsh badge`** - New `wsh badge` command to set or clear badges on blocks from the command line. Supports icons, colors, priorities, beep, and PID-linked badges that auto-clear when a process exits. Great for use with Claude Code hooks to surface notifications in the tab bar ([docs](https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/wsh-reference.mdx#badge))
+- **`wsh badge`** - New `wsh badge` command to set or clear badges on blocks from the command line. Supports icons, colors, priorities, beep, and PID-linked badges that auto-clear when a process exits. Great for use with Claude Code hooks to surface notifications in the tab bar ([docs](https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/wsh-reference.mdx#badge))
 
 **Other Changes:**
 
@@ -109,7 +109,7 @@ Termove v0.14 introduces Durable Sessions for SSH connections, allowing your rem
 - **Session Protection** - Shell state, running programs, and terminal history are maintained even when Termove is closed or disconnected
 - **Visual Status Indicators** - Shield icons in terminal headers show session status (Standard, Durable Attached, Durable Detached, Durable Awaiting) with detailed flyover information
 - **Flexible Configuration** - Configure at global, per-connection, or per-block level with easy switching between standard and durable modes
-- See the new [Durable Sessions documentation](https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/durable-sessions.mdx) for setup and usage
+- See the new [Durable Sessions documentation](https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/durable-sessions.mdx) for setup and usage
 
 **Enhanced Connection Monitoring:**
 - **Connection Keepalives** - Active monitoring of SSH connections with automatic keepalive probes
@@ -195,7 +195,7 @@ Termove v0.13 is a major release that opens up Termove AI to local models, third
 - **Google Gemini Integration** - Native support for Google's Gemini models with a dedicated API adapter
 - **Provider Presets** - Simplified configuration with built-in presets for OpenAI, OpenRouter, Google, Azure, and custom endpoints
 - **Multiple AI Modes** - Easily switch between different models and providers with a unified interface
-- See the new [Termove AI Modes documentation](https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/waveai-modes.mdx) for configuration examples and setup guides
+- See the new [Termove AI Modes documentation](https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/waveai-modes.mdx) for configuration examples and setup guides
 
 **Unified Configuration Widget:**
 - **New Config Interface** - Replaced the basic JSON editor with a dedicated configuration widget accessible from the sidebar
@@ -284,9 +284,9 @@ Patch release focused on shell integration improvements and Termove AI enhanceme
 - Added copy button to easily copy AI responses to clipboard
 
 **Other Changes:**
-- Mobile user agent emulation support for web widgets [#2442](https://github.com/wu-zhonghua/Termove/issues/2442)
+- Mobile user agent emulation support for web widgets [#2442](https://github.com/NanmingTech/Termove/issues/2442)
 - [bugfix] Fixed padding for header buttons in code editor (Tailwind regression)
-- [bugfix] Restored syntax highlighting in code editor preview blocks [#2427](https://github.com/wu-zhonghua/Termove/issues/2427)
+- [bugfix] Restored syntax highlighting in code editor preview blocks [#2427](https://github.com/NanmingTech/Termove/issues/2427)
 - Package updates and dependency bumps
 
 ### v0.12.0 &mdash; Oct 16, 2025
@@ -310,7 +310,7 @@ Termove v0.12.0 introduces a completely redesigned AI experience powered by Open
 
 Termove AI is in active beta with included AI credits while we refine the experience. BYOK (Bring Your Own Key) will be available once we've stabilized core features and gathered feedback on what works best. Share your feedback in our [Discord](https://discord.gg/XfvZ334gwU).
 
-For more information and upcoming features, visit our [Termove AI documentation](https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/waveai.mdx).
+For more information and upcoming features, visit our [Termove AI documentation](https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/waveai.mdx).
 
 **Other Improvements:**
 - New onboarding flow showcasing block magnification, Termove AI, and wsh view/edit capabilities
@@ -452,8 +452,8 @@ Quick update with bug fixes and new configuration options
 
 Quick update to v0.10 with new features and bug fixes.
 
-- Global hotkey support [docs](https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/config.mdx#customizable-systemwide-global-hotkey)
-- Added configuration to override the font size for markdown, AI-chat, and preview editor [docs](https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/config.mdx)
+- Global hotkey support [docs](https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/config.mdx#customizable-systemwide-global-hotkey)
+- Added configuration to override the font size for markdown, AI-chat, and preview editor [docs](https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/config.mdx)
 - Added ability to set independent zoom level for the web view (right click block header)
 - New `wsh wavepath` command to open the config directory, data directory, and log file
 - [bugfix] Fixed crash when /etc/sshd_config contained an unsupported Match directive (most common on Fedora)
@@ -474,15 +474,15 @@ Quick update to fix the workspace app menu actions. Also fixes workspace switchi
 Termove v0.10.0 introduces workspaces, making it easier to manage multiple work environments. We've added powerful new command execution capabilities with `wsh run`, allowing you to launch and control commands in dedicated blocks. This release also brings significant improvements to SSH with a new connections configuration system for managing your remote environments.
 
 - **Workspaces**: Organize your work into separate environments, each with their own tabs, layouts, and settings
-- **Command Blocks**: New `wsh run` command for launching terminal commands in dedicated blocks, with support for magnification, auto-closing, and execution control ([docs](https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/wsh-reference.mdx#run))
-- **Connections**: New configuration system for managing SSH connections, with support for wsh-free operation, per-connection themes, and more ([docs](https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/connections.mdx))
+- **Command Blocks**: New `wsh run` command for launching terminal commands in dedicated blocks, with support for magnification, auto-closing, and execution control ([docs](https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/wsh-reference.mdx#run))
+- **Connections**: New configuration system for managing SSH connections, with support for wsh-free operation, per-connection themes, and more ([docs](https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/connections.mdx))
 - Improved tab management with better switching behavior and context menus (many bug fixes)
 - New tab features including pinned tabs and drag-and-drop improvements
 - Create, rename, and delete files/directories directly in directory preview
 - Attempt wsh-free connection as a fallback if wsh installation or execution fails
 - New `-i` flag to add identity files with the `wsh ssh` command
-- Added Perplexity API integration ([docs](https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/faq.mdx#perplexity))
-- `wsh setbg` command for background handling ([docs](https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/wsh-reference.mdx#setbg))
+- Added Perplexity API integration ([docs](https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/faq.mdx#perplexity))
+- `wsh setbg` command for background handling ([docs](https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/wsh-reference.mdx#setbg))
 - Switched from Less to SCSS for styling
 - [bugfix] Fixed tab flickering issues during tab switches
 - [bugfix] Corrected TermoveAI text area resize behavior
@@ -491,15 +491,15 @@ Termove v0.10.0 introduces workspaces, making it easier to manage multiple work 
 - [bugfix] Fixed unresponsive context menus
 - [bugfix] Fixed connection errors in Help block
 - Upgraded Go toolchain to 1.23.4
-- Lots of new documentation, including new pages for [Getting Started](https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/gettingstarted.mdx), [AI Presets](https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/ai-presets.mdx), and [wsh overview](https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/wsh.mdx).
+- Lots of new documentation, including new pages for [Getting Started](https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/gettingstarted.mdx), [AI Presets](https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/ai-presets.mdx), and [wsh overview](https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/wsh.mdx).
 - Other bug fixes, performance improvements, and dependency updates
 
 ### v0.9.3 &mdash; Nov 20, 2024
 
 New minor release that introduces Termove's connected computing extensions. We've introduced new `wsh` commands that allow you to store variables and files, and access them across terminal sessions (on both local and remote machines).
 
-- `wsh setvar/getvar` to get and set variables -- [Docs](https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/wsh-reference.mdx#getvarsetvar)
-- `wsh file` operations (cat, write, append, rm, info, cp, and ls) -- [Docs](https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/wsh-reference.mdx#file)
+- `wsh setvar/getvar` to get and set variables -- [Docs](https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/wsh-reference.mdx#getvarsetvar)
+- `wsh file` operations (cat, write, append, rm, info, cp, and ls) -- [Docs](https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/wsh-reference.mdx#file)
 - Improved golang panic handling to prevent backend crashes
 - Improved SSH config logging and fixes a reused connection bug
 - Updated telemetry to track additional counters
@@ -514,13 +514,13 @@ New minor release that introduces Termove's connected computing extensions. We'v
 - [bugfix] Presets directory was not loading correctly on Windows
 - [bugfix] Magnified blocks were not showing correct on startup
 - [bugfix] Window opacity and background color was not getting applied properly in all cases
-- [bugfix] Fix terminal theming when applying global defaults [#1287](https://github.com/wu-zhonghua/Termove/issues/1287)
+- [bugfix] Fix terminal theming when applying global defaults [#1287](https://github.com/NanmingTech/Termove/issues/1287)
 - MacOS 10.15 (Catalina) is no longer supported
 - Other bug fixes, docs improvements, and dependency bumps
 
 ### v0.9.2 &mdash; Nov 11, 2024
 
-New minor release with bug fixes and new features! Fixed the bug around making Termove fullscreen (also affecting certain window managers like Hyprland). We've also put a lot of work into the doc site (https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/index.mdx), including documenting how [Widgets](./widgets) and Presets work!
+New minor release with bug fixes and new features! Fixed the bug around making Termove fullscreen (also affecting certain window managers like Hyprland). We've also put a lot of work into the doc site (https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/index.mdx), including documenting how [Widgets](./widgets) and Presets work!
 
 - Updated documentation
 - Termove AI now supports the Anthropic API! Checkout the [FAQ](./faq) for how to use the Claude models with Termove AI.
@@ -536,19 +536,19 @@ New minor release with bug fixes and new features! Fixed the bug around making T
 
 Minor bug fix release to follow-up on the v0.9.0 build. Lots of issues fixed (especially for Windows).
 
-- CLI applications that need microphone, camera, or location access will now work on MacOS. You'll see a security popup in Termove to allow/deny [#1086](https://github.com/wu-zhonghua/Termove/issues/1086)
+- CLI applications that need microphone, camera, or location access will now work on MacOS. You'll see a security popup in Termove to allow/deny [#1086](https://github.com/NanmingTech/Termove/issues/1086)
 - Can now use `wsh version -v` to print out the new data/config directories
 - Restores the old T1, T2, T3, ... tab naming logic
 - Temporarily revert to using the "Title Bar" on windows to mitgate a bug where the window controls were overlaying on top of our tabs (working on a real fix for the next release)
-- There is a new setting in the editor to enable/disable word wrapping [#1038](https://github.com/wu-zhonghua/Termove/issues/1038)
-- Ctrl-S will now save files in codeedit [#1081](https://github.com/wu-zhonghua/Termove/issues/1081)
-- [#1020](https://github.com/wu-zhonghua/Termove/issues/1020) there is now a preset config option to change the active border color in tab themes
-- [bugfix] Multiple fixes for [#1167](https://github.com/wu-zhonghua/Termove/issues/1167) to try to address tab loss while updating
+- There is a new setting in the editor to enable/disable word wrapping [#1038](https://github.com/NanmingTech/Termove/issues/1038)
+- Ctrl-S will now save files in codeedit [#1081](https://github.com/NanmingTech/Termove/issues/1081)
+- [#1020](https://github.com/NanmingTech/Termove/issues/1020) there is now a preset config option to change the active border color in tab themes
+- [bugfix] Multiple fixes for [#1167](https://github.com/NanmingTech/Termove/issues/1167) to try to address tab loss while updating
 - [bugfix] Windows app crashed on opening View menu because of a bad accelerator key
 - [bugfix] The auto-updater messages in the tab bar are now more consistent when switching tabs, and we don't show errors when the network is disconnected
 - [bugfix] Full-screen mode now actually shows tabs in full screen
-- [bugfix] [#1175](https://github.com/wu-zhonghua/Termove/issues/1175) can now edit .awk files
-- [bugfix] [#1066](https://github.com/wu-zhonghua/Termove/issues/1066) applying a default theme now updates the background appropriately without a refresh
+- [bugfix] [#1175](https://github.com/NanmingTech/Termove/issues/1175) can now edit .awk files
+- [bugfix] [#1066](https://github.com/NanmingTech/Termove/issues/1066) applying a default theme now updates the background appropriately without a refresh
 
 ### v0.9.0 &mdash; Oct 28, 2024
 
@@ -560,7 +560,7 @@ to your Windows WSL2 distributions using the connection button.
 We've also laid the groundwork for some big features that will be released over the
 next couple of weeks, including Workspaces, AI improvments, and custom widgets.
 
-Lots of other smaller changes and bug fixes. See full list of PRs at https://github.com/wu-zhonghua/Termove/releases/tag/v0.9.0
+Lots of other smaller changes and bug fixes. See full list of PRs at https://github.com/NanmingTech/Termove/releases/tag/v0.9.0
 
 ### v0.8.13 &mdash; Oct 24, 2024
 
@@ -602,7 +602,7 @@ Hotfix release to address a couple of bugs introduced in v0.8.10
 
 Minor big fix release (but there are some new features).
 
-- added support for Azure AI [See FAQ](https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/faq.mdx#how-can-i-connect-to-azure-ai)
+- added support for Azure AI [See FAQ](https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/faq.mdx#how-can-i-connect-to-azure-ai)
 - AI errors now appear in the chat
 - on MacOS, hitting "Space" in directorypreview will open selected file in Quick Look
 - [bugfix] fixed transparency settings
@@ -613,7 +613,7 @@ Minor big fix release (but there are some new features).
 
 Lots of bug fixes and new features!
 
-- New "help" view -- uses an embedded version of our doc site -- https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/index.mdx
+- New "help" view -- uses an embedded version of our doc site -- https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/index.mdx
 - [breaking] wsh getmeta, wsh setmeta, and wsh deleteblock now take a blockid using a `-b` parameter instead of as a positional parameter
 - allow metadata to override the block icon, header, and text (frame:title, frame:icon, and frame:text)
 - home button on web widget to return to the homepage, option to set a homepage default for the whole app or just for the given block
@@ -695,4 +695,4 @@ Minor cleanup release.
 
 The new build is a fresh start, and a clean break from the current version. As such, your history, settings, and configuration will not be carried over. If you'd like to continue to run the legacy version, you will need to download it separately.
 
-Release Artificats and source code diffs can be found on (Github)[https://github.com/wu-zhonghua/Termove].
+Release Artificats and source code diffs can be found on (Github)[https://github.com/NanmingTech/Termove].

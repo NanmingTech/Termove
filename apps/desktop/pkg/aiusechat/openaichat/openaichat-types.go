@@ -7,7 +7,7 @@ import (
 	"bytes"
 	"encoding/json"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/aiusechat/uctypes"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat/uctypes"
 )
 
 // OpenAI Chat Completions API types (simplified)

@@ -11,10 +11,10 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/filestore"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/panichandler"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/dbutil"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/waveobj"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/filestore"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/panichandler"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/dbutil"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/waveobj"
 )
 
 var ErrNotFound = fmt.Errorf("not found")

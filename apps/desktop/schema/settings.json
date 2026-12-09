@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/wu-zhonghua/Termove/apps/desktop/pkg/wconfig/settings-type",
+  "$id": "https://github.com/NanmingTech/Termove/apps/desktop/pkg/wconfig/settings-type",
   "$ref": "#/$defs/SettingsType",
   "$defs": {
     "SettingsType": {

@@ -12,10 +12,10 @@ import (
 
 	"github.com/jmoiron/sqlx"
 	"github.com/sawka/txwrap"
-	dbfs "github.com/wu-zhonghua/Termove/apps/desktop/db"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/migrateutil"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wavebase"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/waveobj"
+	dbfs "github.com/NanmingTech/Termove/apps/desktop/db"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/migrateutil"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wavebase"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/waveobj"
 )
 
 const WStoreDBName = "termove.db"

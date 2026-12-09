@@ -6,8 +6,8 @@ package wshremote
 import (
 	"context"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshrpc"
-	"github.com/wu-zhonghua/Termove/protocols/sessionhost"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
+	"github.com/NanmingTech/Termove/protocols/sessionhost"
 )
 
 func (impl *ServerImpl) RemoteSessionListCommand(ctx context.Context) (*wshrpc.SessionListData, error) {

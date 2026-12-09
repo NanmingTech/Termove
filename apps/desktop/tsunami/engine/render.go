@@ -10,9 +10,9 @@ import (
 	"unicode"
 
 	"github.com/google/uuid"
-	"github.com/wu-zhonghua/Termove/apps/desktop/tsunami/rpctypes"
-	"github.com/wu-zhonghua/Termove/apps/desktop/tsunami/util"
-	"github.com/wu-zhonghua/Termove/apps/desktop/tsunami/vdom"
+	"github.com/NanmingTech/Termove/apps/desktop/tsunami/rpctypes"
+	"github.com/NanmingTech/Termove/apps/desktop/tsunami/util"
+	"github.com/NanmingTech/Termove/apps/desktop/tsunami/vdom"
 )
 
 // see render.md for a complete guide to how tsunami rendering, lifecycle, and reconciliation works

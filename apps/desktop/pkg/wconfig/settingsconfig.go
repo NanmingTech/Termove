@@ -16,11 +16,11 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/fileutil"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/utilfn"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wavebase"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/waveobj"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wconfig/defaultconfig"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/fileutil"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/utilfn"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wavebase"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/waveobj"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wconfig/defaultconfig"
 )
 
 const SettingsFile = "settings.json"

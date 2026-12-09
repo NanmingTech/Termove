@@ -10,9 +10,9 @@ import (
 	"log"
 	"net/http"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/panichandler"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/vdom"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshrpc"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/panichandler"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/vdom"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
 )
 
 type TermoveAppServerImpl struct {

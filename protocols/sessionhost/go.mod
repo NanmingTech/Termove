@@ -1,4 +1,4 @@
-module github.com/wu-zhonghua/Termove/protocols/sessionhost
+module github.com/NanmingTech/Termove/protocols/sessionhost
 
 go 1.25.6
 

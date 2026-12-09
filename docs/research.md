@@ -8,11 +8,11 @@
 
 用户亲自观察并确认手动亮度 64 → 160 明显变亮；恢复原始值 103 并开启自动模式后，遮挡/移开光线传感器会自动调整。只读采样期间模式始终为 1，亮度出现 35、102、65、105、174。与模拟器不同，真机自动模式的数值会随环境变化。结束时保留自动模式、关闭 Termove 写入开关，保持 Codex 登录和当前会话。
 
-安装时还发现三星已有 DUAL_APP 分身用户 95：未限定用户的 ADB 安装使 Termove/测试包也注册进该空间，产生副本。已保留数据移除分身内两份尚未启动的注册；测试结束移除主用户的临时测试包。最终只有主用户 0 安装 Termove。后续开发安装/测试命令明确使用 `--user 0`，不删除其他分身应用或空间。详细结果、差异、状态恢复及验收边界见[实现说明](https://github.com/wu-zhonghua/Termove/commit/2a2aa8baa56941e661d6637690f4759e4c94d81d#diff-b4e44d463f869d65c84003009c66aa7ebf82d286ce97d0619d62a15451da2406)。以下为较早阶段的历史记录。
+安装时还发现三星已有 DUAL_APP 分身用户 95：未限定用户的 ADB 安装使 Termove/测试包也注册进该空间，产生副本。已保留数据移除分身内两份尚未启动的注册；测试结束移除主用户的临时测试包。最终只有主用户 0 安装 Termove。后续开发安装/测试命令明确使用 `--user 0`，不删除其他分身应用或空间。详细结果、差异、状态恢复及验收边界见[实现说明](https://github.com/NanmingTech/Termove/commit/2a2aa8baa56941e661d6637690f4759e4c94d81d#diff-b4e44d463f869d65c84003009c66aa7ebf82d286ce97d0619d62a15451da2406)。以下为较早阶段的历史记录。
 
 ## 阶段 1 补齐验证（2026-11-19）
 
-本轮按 [2026-11-19-01 需求](https://github.com/wu-zhonghua/Termove/commit/2a2aa8baa56941e661d6637690f4759e4c94d81d#diff-b4e44d463f869d65c84003009c66aa7ebf82d286ce97d0619d62a15451da2406) 只处理 API 35 模拟器，真机保持暂停。模拟器当前用户移除 Termux 注册并保留旧数据后，Termove 独立运行回归继续通过。
+本轮按 [2026-11-19-01 需求](https://github.com/NanmingTech/Termove/commit/2a2aa8baa56941e661d6637690f4759e4c94d81d#diff-b4e44d463f869d65c84003009c66aa7ebf82d286ce97d0619d62a15451da2406) 只处理 API 35 模拟器，真机保持暂停。模拟器当前用户移除 Termux 注册并保留旧数据后，Termove 独立运行回归继续通过。
 
 实际停止测试暴露了两项问题并已修复：启动中未取得 turn ID 时停止会丢失；收到停止回执后，部分 shell 后代仍会执行。现在保留早期停止请求，停止活动任务时回收该面板的进程树并恢复原会话。Termove 自有 supervisor 使用 child subreaper 清理独立会话的后代；测试等待超过原脚本时长，未出现停止后的哨兵写入。真实后台返回、旋转重建、同一 thread 上继续回忆测试口令通过。
 
@@ -40,7 +40,7 @@ Android 15 ARM64 模拟器 `emulator-5556` 实测，Termux 保持 disabled-user�
 | 测试结束状态 | 已恢复原始亮度 102、手动模式 0，并关闭 Termove 修改开关 |
 | 构建与回归 | 145 单元测试通过，组装与 lint 通过；15 项设备测试分授权前/后覆盖通过，包含已有真实模型文件与命令任务 |
 
-测试代码见 [DisplaySettingsIntegrationTest（历史源码差异）](https://github.com/wu-zhonghua/Termove/commit/5473a90ff5244ad8878378a4c1beb5657de77ecf#diff-08875cb78fba9586840c967b614bcb61cc2626e2100853b4a8eced64896ccb99)。修改设置与真实模型测试需显式参数启用，`finally` 恢复原始亮度和模式。授权后的完整运行有 1 项“缺少权限”测试跳过，该项在授权前单独环境已通过。日志、公开结果 JSON 与确认/结果截图只保存在被忽略的 `artifacts/display-settings`，不提交原始设备输出或凭据。
+测试代码见 [DisplaySettingsIntegrationTest（历史源码差异）](https://github.com/NanmingTech/Termove/commit/5473a90ff5244ad8878378a4c1beb5657de77ecf#diff-08875cb78fba9586840c967b614bcb61cc2626e2100853b4a8eced64896ccb99)。修改设置与真实模型测试需显式参数启用，`finally` 恢复原始亮度和模式。授权后的完整运行有 1 项“缺少权限”测试跳过，该项在授权前单独环境已通过。日志、公开结果 JSON 与确认/结果截图只保存在被忽略的 `artifacts/display-settings`，不提交原始设备输出或凭据。
 
 本次证明了系统设置值能被真实模型通过 Termove 修改，不证明实体手机的光线传感器或厂商自动调光算法有效。当前没有连接真机；下一步在用户连接的 ARM64 手机验证安装、独立登录、终端文件/命令、亮度实际变化与自动模式。Android 的系统授权范围比此工具更广，这里的确认机制约束此原生工具，不是同一 UID 内任意代码的隔离边界。
 
@@ -99,7 +99,7 @@ Termove 通过公开 RUN_COMMAND Intent 启动 `127.0.0.1` 上的 app-server。�
 
 Termove 中的新设备码登录界面、审批接受/拒绝与主动取消已实现，但本轮没有完成这些交互的真实端到端验证；登录复用了前一阶段已完成的设备码授权。历史隔离探测仍然有效：不能将 Android 上的 `workspace-write` 当成可靠目录边界，也不能保证所有命令都会弹出审批。设置开关仅控制原生设置读取工具。真机、其他 Android 版本、后台长期运行及运行时内嵌仍待验证。
 
-测试代码见 [CodexIntegrationTest（历史源码差异）](https://github.com/wu-zhonghua/Termove/commit/5473a90ff5244ad8878378a4c1beb5657de77ecf#diff-02b6ae4f7eec634998379033c5211098b319c1fcaf049e31ad0ef2798d74db2e)，操作说明见 [Android README](../apps/android/README.md#codex-and-accounts-international)。日志、截图和 APK 仅保存在被忽略的 `artifacts` 目录。以下各节保留前期可行性验证与调研过程。
+测试代码见 [CodexIntegrationTest（历史源码差异）](https://github.com/NanmingTech/Termove/commit/5473a90ff5244ad8878378a4c1beb5657de77ecf#diff-02b6ae4f7eec634998379033c5211098b319c1fcaf049e31ad0ef2798d74db2e)，操作说明见 [Android README](../apps/android/README.md#codex-and-accounts-international)。日志、截图和 APK 仅保存在被忽略的 `artifacts` 目录。以下各节保留前期可行性验证与调研过程。
 
 ## Android 本地 Codex 实测
 
@@ -196,7 +196,7 @@ Android 的跨应用 UID 沙箱仍然阻止 Termux 读取 Termove 私有目录�
 
 Termove 的根 LICENSE 为 Apache-2.0；后续引入具体代码或依赖时分别核对相应许可和 NOTICE。本阶段仅克隆参考，没有复制实现。
 
-来源：[Termove 固定提交](https://github.com/wu-zhonghua/Termove/tree/643229a7b40739de17970593e916aaee18a857ba)。
+来源：[Termove 固定提交](https://github.com/NanmingTech/Termove/tree/643229a7b40739de17970593e916aaee18a857ba)。
 
 ## 安卓 Terminal 的实现边界
 

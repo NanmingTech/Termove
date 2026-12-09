@@ -7,7 +7,7 @@ import subprocess
 import uuid
 from urllib.request import urlopen
 
-REPO = "wu-zhonghua/Termove-Releases"
+REPO = "NanmingTech/Termove-Releases"
 TEST_TAG = re.compile(r"verify-local-[0-9a-f]{32}")
 
 

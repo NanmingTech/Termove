@@ -9,7 +9,7 @@ import (
 	"io"
 	"sync"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/baseds"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/baseds"
 )
 
 const (

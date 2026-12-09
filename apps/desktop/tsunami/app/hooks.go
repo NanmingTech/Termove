@@ -10,10 +10,10 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/wu-zhonghua/Termove/apps/desktop/tsunami/engine"
-	"github.com/wu-zhonghua/Termove/apps/desktop/tsunami/rpctypes"
-	"github.com/wu-zhonghua/Termove/apps/desktop/tsunami/util"
-	"github.com/wu-zhonghua/Termove/apps/desktop/tsunami/vdom"
+	"github.com/NanmingTech/Termove/apps/desktop/tsunami/engine"
+	"github.com/NanmingTech/Termove/apps/desktop/tsunami/rpctypes"
+	"github.com/NanmingTech/Termove/apps/desktop/tsunami/util"
+	"github.com/NanmingTech/Termove/apps/desktop/tsunami/vdom"
 )
 
 // UseVDomRef provides a reference to a DOM element in the VDOM tree.

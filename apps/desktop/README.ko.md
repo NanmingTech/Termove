@@ -17,7 +17,6 @@
 
 </div>
 
-[![FOSSA Status](https://app.fossa.com/api/projects/git%2Bgithub.com%2Fwu-zhonghua%2Ftermove.svg?type=shield)](https://app.fossa.com/projects/git%2Bgithub.com%2Fwu-zhonghua%2Ftermove?ref=badge_shield)
 
 > 이 문서는 커뮤니티 한국어 번역본입니다. 최신 원문은 [README.md](README.md)에서 확인하세요.
 
@@ -55,13 +54,13 @@ Termove AI는 워크스페이스 맥락을 이해하는 터미널 어시스턴�
 - **무료 베타**: 경험 개선 기간 동안 AI 크레딧이 제공됩니다.
 - **곧 제공 예정**: 명령 실행 기능 (사용자 승인 기반)
 
-자세한 내용은 [Termove AI 문서](https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/waveai.mdx)와 [Termove AI Modes 문서](https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/waveai-modes.mdx)를 참고하세요.
+자세한 내용은 [Termove AI 문서](https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/waveai.mdx)와 [Termove AI Modes 문서](https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/waveai-modes.mdx)를 참고하세요.
 
 ## 설치
 
 Termove은 macOS, Linux, Windows에서 동작합니다.
 
-플랫폼별 설치 방법은 [여기](https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/gettingstarted.mdx)에서 확인할 수 있습니다.
+플랫폼별 설치 방법은 [여기](https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/gettingstarted.mdx)에서 확인할 수 있습니다.
 
 직접 다운로드하여 설치하려면 [termove.nanmingtech.com/#downloads](https://termove.nanmingtech.com/#downloads)을 이용하세요.
 
@@ -83,14 +82,13 @@ WSH 헬퍼는 다음 플랫폼에서 실행됩니다.
 
 Termove는 계속 발전하고 있습니다. 로드맵은 릴리스 목표에 맞춰 지속적으로 업데이트됩니다. [여기](./ROADMAP.md)에서 확인하세요.
 
-향후 릴리스 방향에 의견을 주고 싶다면 [Discord](https://discord.gg/XfvZ334gwU)에 참여하거나 [Feature Request](https://github.com/wu-zhonghua/Termove/issues/new/choose)를 등록해 주세요.
+향후 릴리스 방향에 의견을 주고 싶다면 [Discord](https://discord.gg/XfvZ334gwU)에 참여하거나 [Feature Request](https://github.com/NanmingTech/Termove/issues/new/choose)를 등록해 주세요.
 
 ## 링크
 
 - 홈페이지 &mdash; https://termove.nanmingtech.com
 - 다운로드 페이지 &mdash; https://termove.nanmingtech.com/#downloads
-- 문서 &mdash; https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/index.mdx
-- X &mdash; https://x.com/wu-zhonghua
+- 문서 &mdash; https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/index.mdx
 - Discord 커뮤니티 &mdash; https://discord.gg/XfvZ334gwU
 
 ## 소스에서 빌드

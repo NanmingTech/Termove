@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/pamparse"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/pamparse"
 )
 
 // Tests influenced by https://unix.stackexchange.com/questions/748790/where-is-the-syntax-for-etc-environment-documented

@@ -1,6 +1,6 @@
 # 在本地发布 Termove
 
-Mac mini 汇总同一源码提交的四组产物，上传到公开仓库的草稿。脚本校验所有附件后，演练会删除草稿，正式发布会公开草稿。桌面更新清单和官网历史下载地址沿用原路径。[公开版本页](https://github.com/wu-zhonghua/Termove-Releases/releases)
+Mac mini 汇总同一源码提交的四组产物，上传到公开仓库的草稿。脚本校验所有附件后，演练会删除草稿，正式发布会公开草稿。桌面更新清单和官网历史下载地址沿用原路径。[公开版本页](https://github.com/NanmingTech/Termove-Releases/releases)
 
 ## 准备构建机
 
@@ -26,7 +26,7 @@ Mac mini 保管发行维护者原有的安卓调试签名库（用户的 `.andro
 
 macOS 默认对两个架构作 ad-hoc 签名。有 Developer ID 证书和公证账号的版本，在 Mac mini 本机安全环境设置 `CSC_LINK`（指向本机证书）、`CSC_KEY_PASSWORD`、`APPLE_ID`、`APPLE_APP_SPECIFIC_PASSWORD`、`APPLE_TEAM_ID`，由 electron-builder 签名并公证。Windows 沿用原版签名条件，配置签名时在 Alienware 安装 Windows SDK 签名工具和现有 DigiCert KSP，同步证书，设置本机签名服务所需的 `SM_*` 环境与 `SM_CODE_SIGNING_CERT_SHA1_HASH`。发布者用 `Get-AuthenticodeSignature` 核对 EXE 和 MSI。保留既有签名水平。证书、密钥和口令留在对应机器的凭据存储与仓库外，勿写入命令历史、日志或附件。Alienware 启用 Smart App Control 时，出现拦截应记录失败并保留现场。
 
-发布机上准备可写 `wu-zhonghua/Termove-Releases` 的 GitHub CLI 凭据。可由维护者创建仅选此仓库、Contents 读写的 fine-grained token，从本机密码管理器注入当前发布进程的 `GH_TOKEN`。已用 GitHub CLI 登录的维护者也可沿用本机凭据。Git 使用 SSH 时，`gh auth login --hostname github.com --git-protocol ssh --web --skip-ssh-key` 可保留原有公钥并在浏览器完成 API 授权。`ssh -T git@github.com` 检查 Git 身份，`gh auth status --hostname github.com` 检查发布身份。所有命令均从仓库根目录执行。一次性在主仓库 Settings → Actions → General 选 Disable actions 并保存，可同时阻止旧源码标签运行历史工作流。用 Settings → Billing 的用量视图和主仓库 Actions 最近运行记录记下演练前后的读数。
+发布机上准备可写 `NanmingTech/Termove-Releases` 的 GitHub CLI 凭据。可由维护者创建仅选此仓库、Contents 读写的 fine-grained token，从本机密码管理器注入当前发布进程的 `GH_TOKEN`。已用 GitHub CLI 登录的维护者也可沿用本机凭据。Git 使用 SSH 时，`gh auth login --hostname github.com --git-protocol ssh --web --skip-ssh-key` 可保留原有公钥并在浏览器完成 API 授权。`ssh -T git@github.com` 检查 Git 身份，`gh auth status --hostname github.com` 检查发布身份。所有命令均从仓库根目录执行。一次性在主仓库 Settings → Actions → General 选 Disable actions 并保存，可同时阻止旧源码标签运行历史工作流。用 Settings → Billing 的用量视图和主仓库 Actions 最近运行记录记下演练前后的读数。
 
 ## 本地打包
 
@@ -50,7 +50,7 @@ Alienware 在原生 Windows PowerShell 运行 `python scripts/local-release.py b
 
 ```sh
 for name in latest-mac.yml latest.yml latest-linux.yml; do
-  curl -fsSL -o /dev/null "https://github.com/wu-zhonghua/Termove-Releases/releases/latest/download/$name" || exit 1
+  curl -fsSL -o /dev/null "https://github.com/NanmingTech/Termove-Releases/releases/latest/download/$name" || exit 1
 done
 ```
 

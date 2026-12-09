@@ -4,7 +4,7 @@
 package cmd
 
 import (
-	"github.com/wu-zhonghua/Termove/protocols/sessionhost/sessioncmd"
+	"github.com/NanmingTech/Termove/protocols/sessionhost/sessioncmd"
 )
 
 func init() {

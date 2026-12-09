@@ -6,7 +6,7 @@ package logutil
 import (
 	"log"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wavebase"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wavebase"
 )
 
 // DevPrintf logs using log.Printf only if running in dev mode

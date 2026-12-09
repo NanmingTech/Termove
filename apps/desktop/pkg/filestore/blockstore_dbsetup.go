@@ -13,14 +13,14 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/migrateutil"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wavebase"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/migrateutil"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wavebase"
 
 	"github.com/jmoiron/sqlx"
 	_ "github.com/mattn/go-sqlite3"
 	"github.com/sawka/txwrap"
 
-	dbfs "github.com/wu-zhonghua/Termove/apps/desktop/db"
+	dbfs "github.com/NanmingTech/Termove/apps/desktop/db"
 )
 
 const FilestoreDBName = "filestore.db"

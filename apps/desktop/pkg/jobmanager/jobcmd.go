@@ -13,10 +13,10 @@ import (
 	"time"
 
 	"github.com/creack/pty"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/unixutil"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/waveobj"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshrpc"
-	"github.com/wu-zhonghua/Termove/protocols/sessionhost"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/unixutil"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/waveobj"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
+	"github.com/NanmingTech/Termove/protocols/sessionhost"
 )
 
 type CmdDef struct {

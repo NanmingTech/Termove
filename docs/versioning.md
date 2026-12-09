@@ -8,7 +8,7 @@
 | 新功能、明显体验改进 | 0.1.x → 0.2.0 → 0.3.0 |
 | 核心功能、安装升级和跨设备体验稳定 | 1.0.0 |
 
-Android 的 `versionName` 是用户看到的统一版本号；`versionCode` 是系统判断安装包新旧的整数流水号。此次显示 0.1.0，内部编号从 8 增至 9。后续正式 Android 更新继续递增，不随显示版本重置；一次发布的两个发行渠道使用相同编号。
+Android 的 `versionName` 是用户看到的统一版本号；`versionCode` 是系统判断安装包新旧的整数流水号。0.1.0 首批内部编号从 8 增至 9；2026-12-09 按发布者决定迁移 GitHub 后同版本重打包，内部编号继续增至 10。后续正式 Android 更新继续递增，不随显示版本重置；一次发布的两个发行渠道使用相同编号。
 
 发布前核对 `apps/desktop/package.json` 与锁文件、`apps/android/app/build.gradle.kts`、`apps/website/src/downloads.mjs`，以及 `docs/releases/v<版本>.md`。官网正文和 FAQ 引用下载目录中的版本，避免重复维护。
 

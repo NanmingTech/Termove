@@ -6,7 +6,7 @@ package wcloud
 import (
 	"testing"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wavebase"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wavebase"
 )
 
 func TestWaveCloudDefaultEndpoints(t *testing.T) {

@@ -30,7 +30,7 @@ function LearnMoreButton() {
     return (
         <button
             className="text-muted text-xs hover:underline cursor-pointer text-left"
-            onClick={() => waveEnv.electron.openExternal("https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/durable-sessions.mdx")}
+            onClick={() => waveEnv.electron.openExternal("https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/durable-sessions.mdx")}
         >
             Learn More
         </button>

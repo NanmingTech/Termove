@@ -6,8 +6,8 @@ package wshremote
 import (
 	"context"
 
-	gitops "github.com/wu-zhonghua/Termove/apps/desktop/pkg/git"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshrpc"
+	gitops "github.com/NanmingTech/Termove/apps/desktop/pkg/git"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
 )
 
 func gitStatusToRpc(status *gitops.StatusData) *wshrpc.GitStatusData {

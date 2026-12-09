@@ -4,8 +4,8 @@
 package main
 
 import (
-	"github.com/wu-zhonghua/Termove/apps/desktop/cmd/wsh/cmd"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wavebase"
+	"github.com/NanmingTech/Termove/apps/desktop/cmd/wsh/cmd"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wavebase"
 )
 
 // set by main-server.go

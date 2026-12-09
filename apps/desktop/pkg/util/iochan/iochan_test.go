@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/iochan"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/iochan"
 )
 
 const (

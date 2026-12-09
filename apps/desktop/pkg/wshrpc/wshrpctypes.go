@@ -10,13 +10,13 @@ import (
 	"encoding/json"
 
 	"github.com/google/uuid"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/aiusechat/uctypes"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/baseds"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/telemetry/telemetrydata"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/vdom"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/waveobj"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wconfig"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wps"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat/uctypes"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/baseds"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/telemetry/telemetrydata"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/vdom"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/waveobj"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wconfig"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wps"
 )
 
 type RespOrErrorUnion[T any] struct {

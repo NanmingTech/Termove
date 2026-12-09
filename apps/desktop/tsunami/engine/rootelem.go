@@ -11,9 +11,9 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/tsunami/rpctypes"
-	"github.com/wu-zhonghua/Termove/apps/desktop/tsunami/util"
-	"github.com/wu-zhonghua/Termove/apps/desktop/tsunami/vdom"
+	"github.com/NanmingTech/Termove/apps/desktop/tsunami/rpctypes"
+	"github.com/NanmingTech/Termove/apps/desktop/tsunami/util"
+	"github.com/NanmingTech/Termove/apps/desktop/tsunami/vdom"
 )
 
 const ChildrenPropKey = "children"

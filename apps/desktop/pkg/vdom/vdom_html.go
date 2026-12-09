@@ -10,7 +10,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/vdom/cssparser"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/vdom/cssparser"
 	"github.com/wavetermdev/htmltoken"
 )
 

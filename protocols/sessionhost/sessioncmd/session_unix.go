@@ -11,7 +11,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/wu-zhonghua/Termove/protocols/sessionhost"
+	"github.com/NanmingTech/Termove/protocols/sessionhost"
 	"golang.org/x/sys/unix"
 	"golang.org/x/term"
 )

@@ -6,7 +6,7 @@ package vdom
 import (
 	"time"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/waveobj"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/waveobj"
 )
 
 const TextTag = "#text"

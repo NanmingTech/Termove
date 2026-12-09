@@ -12,8 +12,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/shellutil"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/syncbuf"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/shellutil"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/syncbuf"
 )
 
 type connContextKeyType struct{}

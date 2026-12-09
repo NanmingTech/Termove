@@ -1,4 +1,4 @@
-import { downloadGroups, downloadPath, siteOrigin, releases, sourceArchive, desktopNotices, tag } from './downloads.mjs';
+import { downloadGroups, downloadPath, siteOrigin, releases, sourceRepository, sourceArchive, desktopNotices, tag } from './downloads.mjs';
 import { copy, editions } from './content.mjs';
 import { escapeHTML, feedbackForm, feedbackPrivacy } from './feedback.mjs';
 
@@ -166,6 +166,7 @@ export function render({ language, distribution, screenshots }) {
     <div class="container footer-inner">
       <div class="footer-brand"><strong>Termove</strong><p>${t('byline').replace('{company}', `<a href="https://nanmingtech.com/">${t('company')}</a>`)}</p></div>
       <div class="licenses"><a href="${sourceArchive}">${t('androidLicense')}</a><a href="${desktopNotices}">${t('desktopLicense')}</a></div>
+      <a class="nav-link" href="${sourceRepository}">${t('sourceCode')}</a>
       <a class="nav-link" href="${releases}">${t('releases')}</a>
     </div>
   </footer>

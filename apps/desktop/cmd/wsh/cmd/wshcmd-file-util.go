@@ -11,11 +11,11 @@ import (
 	"io/fs"
 	"strings"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/remote/connparse"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/fileutil"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshrpc"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshrpc/wshclient"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshutil"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/remote/connparse"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/fileutil"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc/wshclient"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshutil"
 )
 
 func convertNotFoundErr(err error) error {

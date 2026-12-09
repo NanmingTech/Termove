@@ -4,7 +4,7 @@ const fs = require("fs");
 const path = require("path");
 
 const windowsShouldSign = !!process.env.SM_CODE_SIGNING_CERT_SHA1_HASH;
-const defaultUpdateUrl = "https://github.com/wu-zhonghua/Termove-Releases/releases/latest/download";
+const defaultUpdateUrl = "https://github.com/NanmingTech/Termove-Releases/releases/latest/download";
 
 function getPublishConfig() {
     if (process.env.TERMOVE_UPDATE_URL) {

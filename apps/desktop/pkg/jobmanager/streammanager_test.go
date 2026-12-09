@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshrpc"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
 )
 
 type testWriter struct {

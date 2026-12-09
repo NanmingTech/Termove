@@ -21,7 +21,7 @@ const config: Config = {
 
     // GitHub pages deployment config.
     // If you aren't using GitHub pages, you don't need these.
-    organizationName: "wu-zhonghua", // Usually your GitHub org/user name.
+    organizationName: "NanmingTech", // Usually your GitHub org/user name.
     projectName: "Termove", // Usually your repo name.
     deploymentBranch: "main",
 
@@ -44,7 +44,7 @@ const config: Config = {
                 path: "docs",
                 routeBasePath: "/",
                 exclude: ["features/**"],
-                editUrl: !process.env.EMBEDDED ? "https://github.com/wu-zhonghua/Termove/edit/main/apps/desktop/docs/" : undefined,
+                editUrl: !process.env.EMBEDDED ? "https://github.com/NanmingTech/Termove/edit/main/apps/desktop/docs/" : undefined,
                 rehypePlugins: [rehypeHighlight],
             } as import("@docusaurus/plugin-content-docs").Options,
         ],
@@ -108,7 +108,7 @@ const config: Config = {
                               "aria-label": "Discord invite",
                           },
                           {
-                              href: "https://github.com/wu-zhonghua/Termove",
+                              href: "https://github.com/NanmingTech/Termove",
                               position: "right",
                               className: "header-link-custom custom-icon-github",
                               "aria-label": "GitHub repository",

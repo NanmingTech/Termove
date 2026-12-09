@@ -28,7 +28,7 @@ export function StarAskPage({ onClose, page = "upgrade" }: StarAskPageProps) {
             oref: WOS.makeORef("client", clientId),
             meta: { "onboarding:githubstar": true },
         });
-        window.open(`https://github.com/wu-zhonghua/Termove?ref=${page}`, "_blank");
+        window.open(`https://github.com/NanmingTech/Termove?ref=${page}`, "_blank");
         onClose();
     };
 
@@ -58,7 +58,7 @@ export function StarAskPage({ onClose, page = "upgrade" }: StarAskPageProps) {
             },
             { noresponse: true }
         );
-        window.open("https://github.com/wu-zhonghua/Termove", "_blank");
+        window.open("https://github.com/NanmingTech/Termove", "_blank");
     };
 
     const handleMaybeLater = async () => {
@@ -98,7 +98,7 @@ export function StarAskPage({ onClose, page = "upgrade" }: StarAskPageProps) {
                     >
                         <i className="fa-brands fa-github text-foreground text-lg group-hover:text-accent transition-colors" />
                         <span className="text-foreground font-mono text-sm group-hover:text-accent group-hover:underline transition-colors">
-                            wu-zhonghua/termove
+                            NanmingTech/Termove
                         </span>
                     </div>
                 </div>

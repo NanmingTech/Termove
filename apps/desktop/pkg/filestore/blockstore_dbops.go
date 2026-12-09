@@ -9,7 +9,7 @@ import (
 	"io/fs"
 	"os"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/dbutil"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/dbutil"
 )
 
 // can return fs.ErrExist

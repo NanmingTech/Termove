@@ -13,10 +13,10 @@ import (
 	"io"
 	"log"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/iochan/iochantypes"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/utilfn"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshrpc"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshutil"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/iochan/iochantypes"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/utilfn"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshutil"
 )
 
 // ReaderChan reads from an io.Reader and sends the data to a channel

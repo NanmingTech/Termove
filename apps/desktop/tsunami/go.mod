@@ -1,4 +1,4 @@
-module github.com/wu-zhonghua/Termove/apps/desktop/tsunami
+module github.com/NanmingTech/Termove/apps/desktop/tsunami
 
 go 1.25.6
 

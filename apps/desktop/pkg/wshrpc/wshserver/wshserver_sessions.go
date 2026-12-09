@@ -7,12 +7,12 @@ import (
 	"context"
 	"path/filepath"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/remote/conncontroller"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wavebase"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshrpc"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshrpc/wshclient"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshutil"
-	"github.com/wu-zhonghua/Termove/protocols/sessionhost"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/remote/conncontroller"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wavebase"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc/wshclient"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshutil"
+	"github.com/NanmingTech/Termove/protocols/sessionhost"
 )
 
 func (ws *WshServer) SessionListCommand(ctx context.Context, data wshrpc.SessionRequest) (*wshrpc.SessionListData, error) {

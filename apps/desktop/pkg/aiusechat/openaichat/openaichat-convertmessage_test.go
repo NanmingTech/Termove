@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/aiusechat/uctypes"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wavebase"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat/uctypes"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wavebase"
 )
 
 func TestBuildChatHTTPRequestUsesWaveCloudHeaders(t *testing.T) {

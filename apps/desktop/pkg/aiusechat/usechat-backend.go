@@ -7,12 +7,12 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/aiusechat/anthropic"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/aiusechat/gemini"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/aiusechat/openai"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/aiusechat/openaichat"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/aiusechat/uctypes"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/web/sse"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat/anthropic"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat/gemini"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat/openai"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat/openaichat"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat/uctypes"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/web/sse"
 )
 
 // UseChatBackend defines the interface for AI chat backend providers (OpenAI, Anthropic, etc.)

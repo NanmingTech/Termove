@@ -9,13 +9,13 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/blockcontroller"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/filestore"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/tsgen/tsgenmeta"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/waveobj"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wcore"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshrpc"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wstore"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/blockcontroller"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/filestore"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/tsgen/tsgenmeta"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/waveobj"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wcore"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wstore"
 )
 
 type BlockService struct{}

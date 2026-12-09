@@ -4,7 +4,7 @@
 package wcloud
 
 import (
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/telemetry"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/telemetry"
 )
 
 type NoTelemetryInputType struct {

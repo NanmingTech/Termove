@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/tsunami/util"
+	"github.com/NanmingTech/Termove/apps/desktop/tsunami/util"
 )
 
 // createStructDefinition creates a JSON schema definition for a struct type

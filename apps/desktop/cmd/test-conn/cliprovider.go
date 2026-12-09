@@ -10,7 +10,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/userinput"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/userinput"
 )
 
 type CLIProvider struct {

@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 
 	"github.com/spf13/cobra"
-	"github.com/wu-zhonghua/Termove/apps/desktop/tsunami/build"
-	"github.com/wu-zhonghua/Termove/apps/desktop/tsunami/tsunamibase"
+	"github.com/NanmingTech/Termove/apps/desktop/tsunami/build"
+	"github.com/NanmingTech/Termove/apps/desktop/tsunami/tsunamibase"
 )
 
 const (

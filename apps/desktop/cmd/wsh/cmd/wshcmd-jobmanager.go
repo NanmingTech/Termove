@@ -14,7 +14,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/spf13/cobra"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/jobmanager"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/jobmanager"
 )
 
 var jobManagerCmd = &cobra.Command{

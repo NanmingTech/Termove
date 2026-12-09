@@ -8,7 +8,7 @@ import (
 	"context"
 	"os"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/ijson"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/ijson"
 )
 
 type WshRpcFileInterface interface {

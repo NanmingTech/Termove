@@ -16,12 +16,12 @@ import (
 	"text/template"
 	"time"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/blocklogger"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/genconn"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/panichandler"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/shellutil"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wavebase"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wsl"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/blocklogger"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/genconn"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/panichandler"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/shellutil"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wavebase"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wsl"
 )
 
 func hasBashInstalled(ctx context.Context, client *wsl.Distro) (bool, error) {

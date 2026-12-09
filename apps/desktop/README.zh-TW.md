@@ -17,7 +17,6 @@
 
 </div>
 
-[![FOSSA Status](https://app.fossa.com/api/projects/git%2Bgithub.com%2Fwu-zhonghua%2Ftermove.svg?type=shield)](https://app.fossa.com/projects/git%2Bgithub.com%2Fwu-zhonghua%2Ftermove?ref=badge_shield)
 
 > 本文件為社群繁體中文翻譯版本。最新原文請參閱 [README.md](README.md)。
 
@@ -41,7 +40,7 @@ Termove AI 不只是一個聊天機器人——它能直接讀取你的終端機
 - **免費 Beta**：體驗優化期間提供免費 AI 額度
 - **即將推出**：命令執行功能（需使用者核准）
 
-詳細說明請參閱 [Termove AI 文件](https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/waveai.mdx) 與 [Termove AI Modes 文件](https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/waveai-modes.mdx)。
+詳細說明請參閱 [Termove AI 文件](https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/waveai.mdx) 與 [Termove AI Modes 文件](https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/waveai-modes.mdx)。
 
 ### 🔗 持久化 SSH 連線
 
@@ -110,7 +109,7 @@ Termove 的介面由可自由排列的「區塊（Block）」組成。你可以�
 
 Termove 支援 macOS、Linux 與 Windows。
 
-各平台的安裝說明請參閱[此處](https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/gettingstarted.mdx)。
+各平台的安裝說明請參閱[此處](https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/gettingstarted.mdx)。
 
 你也可以直接從官方下載頁面安裝：[termove.nanmingtech.com/#downloads](https://termove.nanmingtech.com/#downloads)。
 
@@ -132,14 +131,13 @@ WSH 輔助程式支援以下平台：
 
 Termove 持續進化中！發展藍圖會隨每次發行版本持續更新，請至[此處](./ROADMAP.md)查閱。
 
-想為未來版本提供建議？歡迎加入 [Discord](https://discord.gg/XfvZ334gwU) 社群，或提交 [Feature Request](https://github.com/wu-zhonghua/Termove/issues/new/choose)！
+想為未來版本提供建議？歡迎加入 [Discord](https://discord.gg/XfvZ334gwU) 社群，或提交 [Feature Request](https://github.com/NanmingTech/Termove/issues/new/choose)！
 
 ## 連結
 
 - 官方網站 &mdash; https://termove.nanmingtech.com
 - 下載頁面 &mdash; https://termove.nanmingtech.com/#downloads
-- 技術文件 &mdash; https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/index.mdx
-- X（Twitter）&mdash; https://x.com/wu-zhonghua
+- 技術文件 &mdash; https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/index.mdx
 - Discord 社群 &mdash; https://discord.gg/XfvZ334gwU
 
 ## 從原始碼建置
@@ -154,14 +152,6 @@ Termove 使用 GitHub Issues 進行問題追蹤。
 
 - [貢獻方式](CONTRIBUTING.md#contributing-to-termove)
 - [貢獻規範](CONTRIBUTING.md#before-you-start)
-
-### 贊助 Termove ❤️
-
-如果 Termove 對你或你的公司有幫助，歡迎贊助開發工作。
-
-贊助有助於支持專案的建置與維護所投入的時間。
-
-- https://github.com/sponsors/wu-zhonghua
 
 ## 授權條款
 

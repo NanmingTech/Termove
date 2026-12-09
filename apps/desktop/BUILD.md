@@ -103,13 +103,13 @@ We now use `npm`, so you can just run an `npm install` to install node dependenc
 ## Clone the Repo
 
 ```sh
-git clone git@github.com:wu-zhonghua/termove.git
+git clone git@github.com:NanmingTech/Termove.git
 ```
 
 or
 
 ```sh
-git clone https://github.com/wu-zhonghua/Termove.git
+git clone https://github.com/NanmingTech/Termove.git
 ```
 
 ## Enter the desktop application

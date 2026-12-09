@@ -24,12 +24,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/tsunami/util"
+	"github.com/NanmingTech/Termove/apps/desktop/tsunami/util"
 	"golang.org/x/mod/modfile"
 )
 
 const MinSupportedGoMinorVersion = 22
-const TsunamiUIImportPath = "github.com/wu-zhonghua/Termove/apps/desktop/tsunami/ui"
+const TsunamiUIImportPath = "github.com/NanmingTech/Termove/apps/desktop/tsunami/ui"
 const MainAppFileName = "app.go"
 
 type OutputCapture struct {
@@ -382,7 +382,7 @@ func createGoMod(tempDir, appNS, appName string, buildEnv *BuildEnv, opts BuildO
 		}
 
 		// Add requirement for tsunami SDK
-		if err := modFile.AddRequire("github.com/wu-zhonghua/Termove/apps/desktop/tsunami", opts.SdkVersion); err != nil {
+		if err := modFile.AddRequire("github.com/NanmingTech/Termove/apps/desktop/tsunami", opts.SdkVersion); err != nil {
 			return fmt.Errorf("failed to add require directive: %w", err)
 		}
 	} else {
@@ -391,7 +391,7 @@ func createGoMod(tempDir, appNS, appName string, buildEnv *BuildEnv, opts BuildO
 
 	// Add replace directive for tsunami SDK if path is provided
 	if opts.SdkReplacePath != "" {
-		if err := modFile.AddReplace("github.com/wu-zhonghua/Termove/apps/desktop/tsunami", "", opts.SdkReplacePath, ""); err != nil {
+		if err := modFile.AddReplace("github.com/NanmingTech/Termove/apps/desktop/tsunami", "", opts.SdkReplacePath, ""); err != nil {
 			return fmt.Errorf("failed to add replace directive: %w", err)
 		}
 	}
@@ -410,9 +410,9 @@ func createGoMod(tempDir, appNS, appName string, buildEnv *BuildEnv, opts BuildO
 
 	if verbose {
 		oc.Printf("[debug] Created go.mod with module path: %s", modulePath)
-		oc.Printf("[debug] Added require: github.com/wu-zhonghua/Termove/apps/desktop/tsunami %s", opts.SdkVersion)
+		oc.Printf("[debug] Added require: github.com/NanmingTech/Termove/apps/desktop/tsunami %s", opts.SdkVersion)
 		if opts.SdkReplacePath != "" {
-			oc.Printf("[debug] Added replace directive: github.com/wu-zhonghua/Termove/apps/desktop/tsunami => %s", opts.SdkReplacePath)
+			oc.Printf("[debug] Added replace directive: github.com/NanmingTech/Termove/apps/desktop/tsunami => %s", opts.SdkReplacePath)
 		}
 	}
 

@@ -1,4 +1,4 @@
-import { siteOrigin, releases, sourceArchive, desktopNotices, tag } from './downloads.mjs';
+import { siteOrigin, releases, sourceRepository, sourceArchive, desktopNotices, tag } from './downloads.mjs';
 import { escapeHTML } from './feedback.mjs';
 
 export const pages = { international: { en: '/', zh: '/zh' }, domestic: { en: '/domestic/', zh: '/domestic/zh' } };
@@ -92,7 +92,7 @@ export function discoveryFiles() {
     'llms.txt': ['# Termove', ...['en', 'zh'].flatMap(lang => [lang === 'en' ? '## English' : '## 中文',
       ...faq[lang].map(([, answer]) => answer)]), '## Official links / 官方链接',
       ...['International · English', '国际版 · 中文', 'Domestic · English', '国内版 · 中文'].map((label, i) => '- ' + label + ': ' + urls[i]),
-      '- Nanming Tech / 南溟科技: https://nanmingtech.com/', '- Android GPL-3.0: ' + sourceArchive, '- Desktop licenses and NOTICE: ' + desktopNotices,
+      '- Nanming Tech / 南溟科技: https://nanmingtech.com/', '- Source code / 源代码: ' + sourceRepository, '- Android GPL-3.0: ' + sourceArchive, '- Desktop licenses and NOTICE: ' + desktopNotices,
       '- Release / 版本: ' + releases + '/tag/' + tag].join('\n\n') + '\n',
   };
 }

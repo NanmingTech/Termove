@@ -10,7 +10,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/aiusechat/google"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat/google"
 )
 
 func printUsage() {

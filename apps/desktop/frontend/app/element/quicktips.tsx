@@ -301,7 +301,7 @@ const QuickTips = () => {
                         </IconBox>
                         <a
                             target="_blank"
-                            href="https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/config.mdx"
+                            href="https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/config.mdx"
                             rel="noopener"
                             className="hover:text-accent-400 hover:underline transition-colors font-medium"
                         >
@@ -314,7 +314,7 @@ const QuickTips = () => {
                         </IconBox>
                         <a
                             target="_blank"
-                            href="https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/keybindings.mdx"
+                            href="https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/keybindings.mdx"
                             rel="noopener"
                             className="hover:text-accent-400 hover:underline transition-colors font-medium"
                         >
@@ -327,7 +327,7 @@ const QuickTips = () => {
                         </IconBox>
                         <a
                             target="_blank"
-                            href="https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/index.mdx"
+                            href="https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/index.mdx"
                             rel="noopener"
                             className="hover:text-accent-400 hover:underline transition-colors font-medium"
                         >

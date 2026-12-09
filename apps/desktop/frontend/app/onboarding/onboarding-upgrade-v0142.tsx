@@ -43,7 +43,7 @@ const UpgradeOnboardingModal_v0_14_2_Content = () => {
                                 hooks to surface AI task status as tab bar notifications{" "}
                                 <button
                                     onClick={() =>
-                                        waveEnv.electron.openExternal("https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/claude-code.mdx")
+                                        waveEnv.electron.openExternal("https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/claude-code.mdx")
                                     }
                                     className="text-accent text-sm font-normal cursor-pointer hover:underline"
                                 >

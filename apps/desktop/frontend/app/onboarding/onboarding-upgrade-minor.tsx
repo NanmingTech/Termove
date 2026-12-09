@@ -144,7 +144,7 @@ const UpgradeOnboardingMinor = () => {
             oref: WOS.makeORef("client", clientId),
             meta: { "onboarding:githubstar": true },
         });
-        window.open("https://github.com/wu-zhonghua/Termove?ref=upgrade", "_blank");
+        window.open("https://github.com/NanmingTech/Termove?ref=upgrade", "_blank");
         setPageName("features");
     };
 

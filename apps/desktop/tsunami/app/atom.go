@@ -8,8 +8,8 @@ import (
 	"reflect"
 	"runtime"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/tsunami/engine"
-	"github.com/wu-zhonghua/Termove/apps/desktop/tsunami/util"
+	"github.com/NanmingTech/Termove/apps/desktop/tsunami/engine"
+	"github.com/NanmingTech/Termove/apps/desktop/tsunami/util"
 )
 
 // AtomMeta provides metadata about an atom for validation and documentation

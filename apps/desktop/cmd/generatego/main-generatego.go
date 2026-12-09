@@ -9,11 +9,11 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/gogen"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/utilfn"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/waveobj"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wconfig"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshrpc"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/gogen"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/utilfn"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/waveobj"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wconfig"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
 )
 
 const WshClientFileName = "pkg/wshrpc/wshclient/wshclient.go"
@@ -24,15 +24,15 @@ func GenerateWshClient() error {
 	fmt.Fprintf(os.Stderr, "generating wshclient file to %s\n", WshClientFileName)
 	var buf strings.Builder
 	gogen.GenerateBoilerplate(&buf, "wshclient", []string{
-		"github.com/wu-zhonghua/Termove/apps/desktop/pkg/aiusechat/uctypes",
-		"github.com/wu-zhonghua/Termove/apps/desktop/pkg/baseds",
-		"github.com/wu-zhonghua/Termove/apps/desktop/pkg/telemetry/telemetrydata",
-		"github.com/wu-zhonghua/Termove/apps/desktop/pkg/vdom",
-		"github.com/wu-zhonghua/Termove/apps/desktop/pkg/waveobj",
-		"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wconfig",
-		"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wps",
-		"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshrpc",
-		"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wshutil",
+		"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat/uctypes",
+		"github.com/NanmingTech/Termove/apps/desktop/pkg/baseds",
+		"github.com/NanmingTech/Termove/apps/desktop/pkg/telemetry/telemetrydata",
+		"github.com/NanmingTech/Termove/apps/desktop/pkg/vdom",
+		"github.com/NanmingTech/Termove/apps/desktop/pkg/waveobj",
+		"github.com/NanmingTech/Termove/apps/desktop/pkg/wconfig",
+		"github.com/NanmingTech/Termove/apps/desktop/pkg/wps",
+		"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc",
+		"github.com/NanmingTech/Termove/apps/desktop/pkg/wshutil",
 	})
 	wshDeclMap := wshrpc.GenerateWshCommandDeclMap()
 	for _, key := range utilfn.GetOrderedMapKeys(wshDeclMap) {

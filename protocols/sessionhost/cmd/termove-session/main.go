@@ -7,7 +7,7 @@ import (
 	"os"
 
 	"github.com/spf13/cobra"
-	"github.com/wu-zhonghua/Termove/protocols/sessionhost/sessioncmd"
+	"github.com/NanmingTech/Termove/protocols/sessionhost/sessioncmd"
 )
 
 func main() {

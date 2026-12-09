@@ -6,7 +6,7 @@ package engine
 import (
 	"strconv"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/tsunami/vdom"
+	"github.com/NanmingTech/Termove/apps/desktop/tsunami/vdom"
 )
 
 // generic hook structure

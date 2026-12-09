@@ -11,8 +11,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/tsunami/app"
-	"github.com/wu-zhonghua/Termove/apps/desktop/tsunami/vdom"
+	"github.com/NanmingTech/Termove/apps/desktop/tsunami/app"
+	"github.com/NanmingTech/Termove/apps/desktop/tsunami/vdom"
 )
 
 var AppMeta = app.AppMeta{
@@ -28,7 +28,7 @@ var (
 		Min:   app.Ptr(1.0),
 		Max:   app.Ptr(300.0),
 	})
-	repositoryAtom = app.ConfigAtom("repository", "wu-zhonghua/termove", &app.AtomMeta{
+	repositoryAtom = app.ConfigAtom("repository", "NanmingTech/Termove", &app.AtomMeta{
 		Desc:    "GitHub repository in owner/repo format",
 		Pattern: `^[a-zA-Z0-9._-]+/[a-zA-Z0-9._-]+$`,
 	})

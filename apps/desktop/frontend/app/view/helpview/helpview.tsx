@@ -7,7 +7,7 @@ import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { WebView, WebViewModel } from "@/app/view/webview/webview";
 import { atom } from "jotai";
 
-const docsiteUrl = "https://github.com/wu-zhonghua/Termove/blob/main/apps/desktop/docs/docs/index.mdx";
+const docsiteUrl = "https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/index.mdx";
 
 class HelpViewModel extends WebViewModel {
     get viewComponent(): ViewComponent {

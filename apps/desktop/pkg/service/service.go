@@ -9,16 +9,16 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/service/blockservice"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/service/clientservice"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/service/objectservice"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/service/userinputservice"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/service/windowservice"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/service/workspaceservice"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/tsgen/tsgenmeta"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/utilfn"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/waveobj"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/web/webcmd"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/service/blockservice"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/service/clientservice"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/service/objectservice"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/service/userinputservice"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/service/windowservice"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/service/workspaceservice"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/tsgen/tsgenmeta"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/utilfn"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/waveobj"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/web/webcmd"
 )
 
 var ServiceMap = map[string]any{

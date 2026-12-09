@@ -27,7 +27,7 @@ test('each language has real local navigation, complete images, and platform-spe
         } else if (link.startsWith('https://termove.nanmingtech.com/')) {
           assert.match(new URL(link).pathname, /^\/(?:domestic\/)?(?:zh|download\/.+)?$/);
         } else if (link.startsWith('https:')) {
-          assert.ok(link.startsWith('https://github.com/wu-zhonghua/Termove-Releases/releases') || link === 'https://nanmingtech.com/');
+          assert.ok(link.startsWith('https://github.com/NanmingTech/Termove-Releases/releases') || link === 'https://github.com/NanmingTech/Termove' || link === 'https://nanmingtech.com/');
         } else if (link !== './' && link !== './zh') {
           assert.ok((await stat(join(dir, link))).isFile(), `Missing resource ${link}`);
         }
@@ -44,7 +44,7 @@ test('each language has real local navigation, complete images, and platform-spe
       const prefix = `${dir === domestic ? '/domestic' : ''}/download/${file === 'index.html' ? 'en' : 'zh'}/v0.1.0/`;
       const files = [];
       for (const [, href] of downloads.matchAll(/href="([^"]+)"/g)) {
-        if (href === 'https://github.com/wu-zhonghua/Termove-Releases/releases/tag/v0.1.0') continue;
+        if (href === 'https://github.com/NanmingTech/Termove-Releases/releases/tag/v0.1.0') continue;
         const { origin, pathname: path } = new URL(href);
         assert.equal(origin, 'https://termove.nanmingtech.com');
         assert.ok(path.startsWith(prefix));
@@ -55,7 +55,7 @@ test('each language has real local navigation, complete images, and platform-spe
           VISITS: { writeDataPoint: point => records.push(point) },
         }, { waitUntil: task => pending.push(task) });
         assert.equal(result.status, 302);
-        assert.equal(result.headers.get('Location'), 'https://github.com/wu-zhonghua/Termove-Releases/releases/download/v0.1.0/' + filename);
+        assert.equal(result.headers.get('Location'), 'https://github.com/NanmingTech/Termove-Releases/releases/download/v0.1.0/' + filename);
         assert.match(result.headers.get('Cache-Control'), /no-store/);
         await Promise.all(pending);
         assert.equal(records.length, 1);
@@ -196,13 +196,14 @@ test('sitemap, cards, language clusters and visible answers describe the same of
       const [app, faq] = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)[1])['@graph'];
       assert.equal(app['@id'], origin + '/#software');
       assert.equal(app.publisher['@id'], 'https://nanmingtech.com/#organization');
-      assert.equal(app.downloadUrl, 'https://github.com/wu-zhonghua/Termove-Releases/releases/tag/v0.1.0');
+      assert.equal(app.downloadUrl, 'https://github.com/NanmingTech/Termove-Releases/releases/tag/v0.1.0');
       for (const text of [html, llms]) {
-        assert.doesNotMatch(text, /open source|开源|github\.com\/wu-zhonghua\/Termove(?:[/"'#\s]|$)/i);
+        assert.doesNotMatch(text, /github\.com\/wu-zhonghua\//i);
         assert.match(text, /Termove-Android-source\.tar\.gz/);
         assert.match(text, /Termove-desktop-notices\.zip/);
       }
       assert.ok(html.includes('<p>' + app.description + '</p>') && llms.includes(app.description));
+      assert.ok(html.includes('href="https://github.com/NanmingTech/Termove"'));
       assert.equal(faq.mainEntity.length, 5);
       for (const { name, acceptedAnswer } of faq.mainEntity)
         assert.ok(html.includes('<dt>' + name + '</dt><dd>' + acceptedAnswer.text + '</dd>'));

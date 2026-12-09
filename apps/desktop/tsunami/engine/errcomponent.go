@@ -6,7 +6,7 @@ package engine
 import (
 	"fmt"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/tsunami/vdom"
+	"github.com/NanmingTech/Termove/apps/desktop/tsunami/vdom"
 )
 
 // creates an error component for display when a component panics

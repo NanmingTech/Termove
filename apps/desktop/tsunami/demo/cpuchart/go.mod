@@ -4,7 +4,7 @@ go 1.25.6
 
 require (
 	github.com/shirou/gopsutil/v4 v4.25.8
-	github.com/wu-zhonghua/Termove/apps/desktop/tsunami v0.0.0
+	github.com/NanmingTech/Termove/apps/desktop/tsunami v0.0.0
 )
 
 require (
@@ -20,4 +20,4 @@ require (
 	golang.org/x/sys v0.35.0 // indirect
 )
 
-replace github.com/wu-zhonghua/Termove/apps/desktop/tsunami => ../..
+replace github.com/NanmingTech/Termove/apps/desktop/tsunami => ../..

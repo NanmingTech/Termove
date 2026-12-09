@@ -17,10 +17,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/telemetry"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/telemetry/telemetrydata"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/daystr"
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wavebase"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/telemetry"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/telemetry/telemetrydata"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/daystr"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wavebase"
 )
 
 const WCloudEndpoint = "https://api.waveterm.dev/central"

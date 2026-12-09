@@ -9,7 +9,7 @@ import (
 	"io"
 	"testing"
 
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/wps"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wps"
 )
 
 func TestWshInstallProgressWriterCopiesWithoutTerminalProgressLogs(t *testing.T) {

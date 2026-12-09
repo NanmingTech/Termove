@@ -4,7 +4,7 @@
 package wps
 
 import (
-	"github.com/wu-zhonghua/Termove/apps/desktop/pkg/util/utilfn"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/utilfn"
 )
 
 // IMPORTANT: When adding a new event constant, you MUST also:
