@@ -1,0 +1,95 @@
+{
+  "terminal.png": {
+    "source": "Termove international Android, local build on 2026-12-07.",
+    "width": 720,
+    "height": 1520,
+    "capture": "API 35 ARM64 emulator with a disposable app profile. Original Android screenshot.",
+    "review": "Local demo data with no accounts or credentials.",
+    "sha256": "175e51b85f7b821cc53d54a69f2bd27e5974300c67e7172ba9454666df373b41"
+  },
+  "terminal-domestic.png": {
+    "source": "Termove domestic Android, local build on 2026-12-07.",
+    "width": 720,
+    "height": 1520,
+    "capture": "API 35 ARM64 emulator with a disposable app profile. Original Android screenshot.",
+    "review": "Local demo data with no accounts or credentials.",
+    "sha256": "efd6fe7298ba0d0037b328a0f8b6c5de0af330e470776fa1f394c3f864fbfaa7"
+  },
+  "command.png": {
+    "source": "Termove international Android, local build on 2026-12-07.",
+    "width": 720,
+    "height": 1520,
+    "capture": "API 35 ARM64 emulator with a disposable app profile. Original Android screenshot.",
+    "review": "Local demo data with no accounts or credentials.",
+    "sha256": "ec7be249fd0b77967d0d6925596a0ed70ba4518386e39000e017a212b144837a"
+  },
+  "command-domestic.png": {
+    "source": "Termove domestic Android, local build on 2026-12-07.",
+    "width": 720,
+    "height": 1520,
+    "capture": "API 35 ARM64 emulator with a disposable app profile. Original Android screenshot.",
+    "review": "Local demo data with no accounts or credentials.",
+    "sha256": "75c863ca43549f23aaf71258ffd2888da94b1fbf2a01138e3832024b2943c684"
+  },
+  "accounts.png": {
+    "source": "Termove international Android, local build on 2026-12-07.",
+    "width": 720,
+    "height": 1520,
+    "capture": "API 35 ARM64 emulator with a disposable app profile. Original Android screenshot.",
+    "review": "Local demo data with no accounts or credentials.",
+    "sha256": "c60f694b663a63b23320ca6eafc82e3d30dad5e765300803ae3bf3603c71dcc1"
+  },
+  "settings-domestic.png": {
+    "source": "Termove domestic Android, local build on 2026-12-07.",
+    "width": 720,
+    "height": 1520,
+    "capture": "API 35 ARM64 emulator with a disposable app profile. Original Android screenshot.",
+    "review": "Local demo data with no accounts or credentials.",
+    "sha256": "d0e0eb9c8e4485879c35188d36f2ab808aa2f8508f0847464d26ebef704ec30e"
+  },
+  "unfolded-terminal.png": {
+    "source": "Termove domestic Android, local build on 2026-12-07.",
+    "width": 1968,
+    "height": 2184,
+    "capture": "API 35 ARM64 emulator with a disposable app profile. Original Android screenshot.",
+    "review": "Local demo data with no accounts or credentials.",
+    "sha256": "3b81c1f31ca116dbb156f09b35373b3e64c2d9779a2c4a24b23772eee53c8d74"
+  },
+  "desktop-workspace.png": {
+    "source": "Termove desktop, local build on 2026-12-07.",
+    "capture": "macOS ARM64 Electron window, isolated demo workspace, original renderer screenshot.",
+    "review": "Demo files and local test configuration only.",
+    "width": 1280,
+    "height": 760,
+    "sha256": "98dd644a7b51da3af69bbe3da02fafebff52316fb4192ea0ec7b353459a9021a"
+  },
+  "desktop-ai.png": {
+    "source": "Termove desktop, local build on 2026-12-07.",
+    "capture": "macOS ARM64 Electron window, isolated demo workspace, original renderer screenshot.",
+    "review": "Demo files and local test configuration only.",
+    "width": 1280,
+    "height": 760,
+    "sha256": "f5c870c5d447e71708d21d97b88ba2cb6bafe3aa1485b7a1c36b1cced359f903"
+  },
+  "desktop-sessions.png": {
+    "width": 391,
+    "height": 650,
+    "source": "Termove desktop v0.14.17, macOS ARM64, 2026-12-08.",
+    "capture": "Original application panel captured in an isolated demo profile.",
+    "review": "Local host and a disposable demo session only. No account, keys or real host address.",
+    "sha256": "b2e5aa68909a9dc0e28c9ec3f6399af63c51d1b501d55157dd402364d26ce1c2"
+  },
+  "android-selected.png": {
+    "width": 1080,
+    "height": 2400,
+    "source": "docs/dev/screenshots/2026-12-06-06-remote-connection-picker/android-selected.png"
+  },
+  "desktop-takeover.png": {
+    "width": 610,
+    "height": 60,
+    "source": "Termove desktop v0.14.17, macOS ARM64, 2026-12-08.",
+    "capture": "Original application panel captured in an isolated demo profile.",
+    "review": "Local host and a disposable demo session only. No account, keys or real host address.",
+    "sha256": "3f6c7fb4f00b77e0f5db0c61e0177c78825e538e86c1e3b03aa0edd2c2702d27"
+  }
+}

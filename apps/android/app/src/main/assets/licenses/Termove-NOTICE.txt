@@ -1,0 +1,19 @@
+Termove Android 0.4.0
+Terminal components: Termux, https://github.com/termux/termux-app
+Source revision: 8629e632fcb95da272221be327db653fb24befe9
+GPL-3.0-only, with upstream Apache-2.0 portions; see accompanying license files.
+Termove integration changes are documented in third-party/termux/PROVENANCE.md.
+
+Bundled native toolchain: Codex (international only), Bash, Git, ripgrep, curl, Python, pip and shared dependencies.
+Android binary builds originate from the Termux package project.
+No Termux companion application is required.
+See runtime/PROVENANCE.md, runtime/sources.json and the APK runtime/licenses assets
+for package attribution, complete license texts and the reproducible patch recipe.
+
+Navigation folder/menu icons: Google Material Design Icons (Apache-2.0).
+Source: https://github.com/google/material-design-icons
+See accompanying Apache-2.0.txt.
+
+Optional packages are downloaded on request from Termux mirrors. Installed package license and copyright files are retained in their share directories. Termove package management and execution adapter: GPL-3.0-only. See runtime/PROVENANCE.md and the pinned package catalogs for upstream sources.
+
+Bundled SSH session helpers: Termove protocols/sessionhost (Apache-2.0). Go runtime and third-party dependency notices are in runtime/licenses/upstream/Session-helper-licenses.txt.

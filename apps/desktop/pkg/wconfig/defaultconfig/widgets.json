@@ -1,0 +1,64 @@
+{
+    "defwidget@terminal": {
+        "display:order": -5,
+        "icon": "square-terminal",
+        "label": "terminal",
+        "blockdef": {
+            "meta": {
+                "view": "term",
+                "controller": "shell"
+            }
+        }
+    },
+    "defwidget@files": {
+        "display:order": -4,
+        "icon": "folder",
+        "label": "files",
+        "blockdef": {
+            "meta": {
+                "view": "preview",
+                "file": "~"
+            }
+        }
+    },
+    "defwidget@git": {
+        "display:order": -3.5,
+        "icon": "code-branch",
+        "label": "git",
+        "blockdef": {
+            "meta": {
+                "view": "git"
+            }
+        }
+    },
+    "defwidget@web": {
+        "display:order": -3,
+        "icon": "globe",
+        "label": "web",
+        "blockdef": {
+            "meta": {
+                "view": "web"
+            }
+        }
+    },
+    "defwidget@sysinfo": {
+        "display:order": -2,
+        "icon": "chart-line",
+        "label": "sysinfo",
+        "blockdef": {
+            "meta": {
+                "view": "sysinfo"
+            }
+        }
+    },
+    "defwidget@processviewer": {
+        "display:order": -1,
+        "icon": "list-tree",
+        "label": "processes",
+        "blockdef": {
+            "meta": {
+                "view": "processviewer"
+            }
+        }
+    }
+}

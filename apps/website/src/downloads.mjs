@@ -1,0 +1,49 @@
+// One catalog for the page links, redirect allowlist and GitHub comparison.
+export const siteOrigin = 'https://termove.nanmingtech.com';
+export const repository = 'wu-zhonghua/Termove-Releases';
+export const tag = 'v0.1.0';
+export const releases = `https://github.com/${repository}/releases`;
+export const sourceArchive = `${releases}/download/${tag}/Termove-Android-source.tar.gz`;
+export const desktopNotices = `${releases}/download/${tag}/Termove-desktop-notices.zip`;
+const legacyTag = 'v0.14.17';
+
+export function downloadGroups(domestic, release = tag) {
+  const version = release.slice(1);
+  const android = [['domesticApk', 'Termove-domestic-debug.apk']];
+  if (!domestic) android.unshift(['internationalApk', 'Termove-international-debug.apk']);
+  return [
+    ['android', android],
+    ['macOS', [['Apple Silicon · DMG', `Termove-darwin-arm64-${version}.dmg`], ['Intel · DMG', `Termove-darwin-x64-${version}.dmg`]]],
+    ['Windows', [['x64 · EXE', `Termove-win32-x64-${version}.exe`]]],
+    ['Linux', [['x86_64 · AppImage', `termove-linux-x86_64-${version}.AppImage`], ['amd64 · DEB', `termove-linux-amd64-${version}.deb`]]],
+  ];
+}
+
+export function downloadPath(domestic, language, filename, release = tag) {
+  return `${domestic ? '/domestic' : ''}/download/${language}/${release}/${filename}`;
+}
+
+// v0.14.17 is immutable. Pages advertise stable routes while GitHub keeps the published filenames.
+export function releaseFilename(name, release = tag) {
+  if (release !== legacyTag) return name;
+  return name.replace(/^Termove-/, 'TermBay-').replace(/^termove-/, 'termbay-');
+}
+
+export const routes = new Map();
+for (const release of new Set([legacyTag, tag])) {
+  for (const domestic of [false, true]) {
+    for (const language of ['en', 'zh']) {
+      for (const [, links] of downloadGroups(domestic, release)) {
+        for (const [, filename] of links) {
+          const asset = releaseFilename(filename, release);
+          const route = {
+            site: domestic ? 'termove-cn' : 'termove',
+            destination: `${releases}/download/${release}/${asset}`,
+          };
+          routes.set(downloadPath(domestic, language, filename, release), route);
+          routes.set(downloadPath(domestic, language, asset, release), route);
+        }
+      }
+    }
+  }
+}

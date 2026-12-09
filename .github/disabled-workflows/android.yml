@@ -1,0 +1,107 @@
+name: Android
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths: ["apps/android/**", "protocols/sessionhost/**", ".github/workflows/android.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: apps/android
+env:
+  # Uses the Android SDK preinstalled on GitHub's Ubuntu runners ($ANDROID_HOME).
+  SDK_PACKAGES: platforms;android-36 build-tools;36.0.0 ndk;28.2.13676358
+  # Cold matrix jobs can hit Maven Central's shared-IP rate limit.
+  TERMOVE_CI_CENTRAL_MIRROR: https://maven-central.storage-download.googleapis.com/maven2/
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        distribution: [international, domestic]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: protocols/sessionhost/go.mod
+          cache-dependency-path: protocols/sessionhost/go.sum
+      - run: go mod download
+        working-directory: protocols/sessionhost
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Verify pinned runtime inputs
+        run: python3 -m unittest discover -s tools -p 'test_*.py'
+      - name: Install Android SDK packages
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" $SDK_PACKAGES
+      - name: Prepare embedded ARM64 runtime
+        run: python3 tools/prepare-runtime.py --distribution ${{ matrix.distribution }} --ndk "$ANDROID_HOME/ndk/28.2.13676358"
+      - run: ./gradlew assembleDebug testDebugUnitTest lintDebug -PtermoveDistribution=${{ matrix.distribution }} --console=plain
+      - uses: actions/upload-artifact@v5
+        with:
+          name: termove-android-${{ matrix.distribution }}-debug
+          path: apps/android/app/build/outputs/apk/debug/app-debug.apk
+  device-tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        distribution: [international, domestic]
+        notification: [allow, deny]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: protocols/sessionhost/go.mod
+          cache-dependency-path: protocols/sessionhost/go.sum
+      - run: go mod download
+        working-directory: protocols/sessionhost
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install Android SDK packages
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" $SDK_PACKAGES
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Prepare embedded x86_64 runtime
+        run: python3 tools/prepare-runtime.py --abi x86_64 --distribution ${{ matrix.distribution }} --ndk "$ANDROID_HOME/ndk/28.2.13676358"
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          working-directory: apps/android
+          script: ./gradlew connectedDebugAndroidTest -PtermoveAbi=x86_64 -PtermoveDistribution=${{ matrix.distribution }} -Pandroid.testInstrumentationRunnerArguments.termoveNotifications=${{ matrix.notification }} --console=plain
+      - name: Annotate device test failures
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          for path in glob.glob("app/build/outputs/androidTest-results/connected/**/*.xml", recursive=True):
+              for case in ET.parse(path).getroot().iter("testcase"):
+                  for bad in list(case.iter("failure")) + list(case.iter("error")):
+                      detail = (bad.get("message") or bad.text or "").strip().splitlines()[:6]
+                      print(f"::error title={case.get('name')}::" + " | ".join(detail)[:900])
+          PY
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: android-device-test-results-${{ matrix.distribution }}-${{ matrix.notification }}
+          path: |
+            apps/android/app/build/reports/androidTests/
+            apps/android/app/build/outputs/androidTest-results/connected/**/*.xml

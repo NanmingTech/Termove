@@ -1,0 +1,468 @@
+// Copyright 2026, Nanming Tech.
+// SPDX-License-Identifier: Apache-2.0
+
+package sessionhost
+
+import (
+	"bufio"
+	"context"
+	"crypto/subtle"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"strings"
+	"sync"
+	"time"
+)
+
+type viewer struct {
+	conn   net.Conn
+	lease  string
+	seq    uint64
+	frames chan Event
+	done   chan struct{}
+	once   sync.Once
+}
+
+func (v *viewer) close() { v.once.Do(func() { close(v.done); v.conn.Close() }) }
+
+type Server struct {
+	lock       sync.Mutex
+	info       Info
+	secret     string
+	path       string
+	socket     string
+	listener   net.Listener
+	screen     *screen
+	callbacks  Callbacks
+	owner      *viewer
+	dirty      bool
+	replies    chan []byte
+	finished   chan struct{}
+	finishOnce sync.Once
+	done       chan struct{}
+	once       sync.Once
+}
+
+func Start(id, name string, cols, rows int, callbacks Callbacks) (*Server, error) {
+	if !validSize(cols, rows) {
+		return nil, fmt.Errorf("terminal size must be within %dx%d", MaxCols, MaxRows)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	unlock, err := lockRegistry(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer unlock()
+	items, err := List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(items) >= MaxSessions {
+		return nil, fmt.Errorf("this account already has %d sessions", MaxSessions)
+	}
+	path, socket, err := paths(id)
+	if err != nil {
+		return nil, err
+	}
+	secret, err := token()
+	if err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+	if err != nil {
+		return nil, err
+	}
+	info := Info{Version: Version, ID: id, Name: cleanLabel(name), Created: time.Now().UnixMilli(), Running: true, Cols: cols, Rows: rows}
+	err = json.NewEncoder(f).Encode(record{Info: info, Secret: secret})
+	f.Close()
+	if err != nil {
+		os.Remove(path)
+		return nil, err
+	}
+	listener, err := net.Listen("unix", socket)
+	if err != nil {
+		os.Remove(path)
+		return nil, err
+	}
+	os.Chmod(socket, 0600)
+	s := &Server{info: info, secret: secret, path: path, socket: socket, listener: listener, screen: makeScreen(cols, rows), callbacks: callbacks, done: make(chan struct{}), replies: make(chan []byte, 32), finished: make(chan struct{})}
+	go s.accept()
+	go s.paint()
+	go s.responses()
+	go s.sendReplies()
+	return s, nil
+}
+
+func cleanLabel(value string) string {
+	value = strings.Map(func(r rune) rune {
+		if r < 32 || r == 127 {
+			return -1
+		}
+		return r
+	}, value)
+	if len(value) > 128 {
+		value = string([]rune(value)[:min(64, len([]rune(value)))])
+	}
+	return value
+}
+
+func (s *Server) Info() Info { s.lock.Lock(); defer s.lock.Unlock(); return s.info }
+
+func (s *Server) Legacy(fn func() error) error {
+	return s.LegacyResize(0, 0, fn)
+}
+
+func (s *Server) LegacyResize(cols, rows int, fn func() error) error {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	if s.info.Claimed {
+		return ErrTakenOver
+	}
+	if validSize(cols, rows) {
+		s.screen.emulator.Resize(cols, rows)
+		s.info.Cols, s.info.Rows = cols, rows
+		s.dirty = true
+	}
+	return fn()
+}
+
+func (s *Server) Write(p []byte) (int, error) {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	n, err := s.screen.write(p)
+	s.dirty = true
+	return n, err
+}
+
+func (s *Server) Resize(cols, rows int) {
+	if !validSize(cols, rows) {
+		return
+	}
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	s.screen.emulator.Resize(cols, rows)
+	s.info.Cols, s.info.Rows = cols, rows
+	s.dirty = true
+}
+
+func (s *Server) End() {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	s.info.Running = false
+	s.dirty = true
+	s.finishOnce.Do(func() { close(s.finished) })
+}
+
+func (s *Server) Finished() <-chan struct{} { return s.finished }
+
+func (s *Server) Close() {
+	s.once.Do(func() {
+		close(s.done)
+		s.listener.Close()
+		s.screen.emulator.Close()
+		s.lock.Lock()
+		defer s.lock.Unlock()
+		if s.owner != nil {
+			s.owner.close()
+		}
+		os.Remove(s.path)
+		os.Remove(s.socket)
+	})
+}
+
+func (s *Server) accept() {
+	slots := make(chan struct{}, 8)
+	for {
+		conn, err := s.listener.Accept()
+		if err != nil {
+			return
+		}
+		select {
+		case slots <- struct{}{}:
+			go func() { defer func() { <-slots }(); s.serve(conn) }()
+		default:
+			conn.Close()
+		}
+	}
+}
+
+func (s *Server) serve(conn net.Conn) {
+	defer conn.Close()
+	conn.SetDeadline(time.Now().Add(5 * time.Second))
+	scan := bufio.NewScanner(conn)
+	scan.Buffer(make([]byte, 4096), MaxInput*2)
+	enc := json.NewEncoder(conn)
+	fail := func(err error) { enc.Encode(Event{Type: "error", Error: err.Error()}) }
+	if !scan.Scan() {
+		return
+	}
+	var req Request
+	if err := json.Unmarshal(scan.Bytes(), &req); err != nil {
+		fail(err)
+		return
+	}
+	if req.Version != Version {
+		fail(fmt.Errorf("unsupported session protocol; update Termove on both devices"))
+		return
+	}
+	if subtle.ConstantTimeCompare([]byte(req.Auth), []byte(s.secret)) != 1 {
+		fail(fmt.Errorf("session authentication failed"))
+		return
+	}
+	if req.Op != "attach" {
+		event, err := s.query(req.Op)
+		if err != nil {
+			fail(err)
+		} else {
+			enc.Encode(event)
+		}
+		return
+	}
+	v, first, err := s.attach(conn, req)
+	if err != nil {
+		fail(err)
+		return
+	}
+	defer s.detach(v)
+	if err := enc.Encode(first); err != nil {
+		return
+	}
+	conn.SetDeadline(time.Time{})
+	go func() {
+		defer v.close()
+		for {
+			select {
+			case event := <-v.frames:
+				conn.SetWriteDeadline(time.Now().Add(5 * time.Second))
+				if err := enc.Encode(event); err != nil {
+					return
+				}
+			case <-v.done:
+				return
+			}
+		}
+	}()
+	for scan.Scan() {
+		var input Request
+		if err := json.Unmarshal(scan.Bytes(), &input); err != nil {
+			return
+		}
+		if err := s.input(v, input); err != nil {
+			return
+		}
+		if input.Op == "detach" {
+			return
+		}
+	}
+}
+
+func (s *Server) query(op string) (Event, error) {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	info := s.info
+	switch op {
+	case "info":
+		return Event{Type: "info", Info: &info}, nil
+	case "history":
+		return Event{Type: "history", Data: s.screen.scrollback() + s.screen.emulator.String() + "\n"}, nil
+	case "legacyterminate":
+		if s.info.Claimed {
+			return Event{}, ErrTakenOver
+		}
+		s.callbacks.Terminate()
+		return Event{Type: "ended"}, nil
+	default:
+		return Event{}, fmt.Errorf("unknown session operation")
+	}
+}
+
+func (s *Server) attach(conn net.Conn, req Request) (*viewer, Event, error) {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	if !s.info.Running {
+		return nil, Event{}, fmt.Errorf("session has ended; its history is still available")
+	}
+	if !validSize(req.Cols, req.Rows) {
+		return nil, Event{}, fmt.Errorf("invalid terminal size")
+	}
+	if (s.owner != nil || !s.info.Claimed) && !req.Takeover {
+		return nil, Event{}, fmt.Errorf("session is controlled by another device; choose Take over")
+	}
+	lease, err := token()
+	if err != nil {
+		return nil, Event{}, err
+	}
+	if err := s.callbacks.Resize(req.Cols, req.Rows); err != nil {
+		return nil, Event{}, err
+	}
+	if !s.info.Claimed && s.callbacks.Takeover != nil {
+		s.callbacks.Takeover()
+	}
+	if s.owner != nil {
+		s.owner.close()
+	}
+	v := &viewer{conn: conn, lease: lease, frames: make(chan Event, 1), done: make(chan struct{})}
+	s.owner = v
+	s.info.Claimed, s.info.Device = true, cleanLabel(req.Device)
+	s.info.Cols, s.info.Rows = req.Cols, req.Rows
+	s.screen.emulator.Resize(req.Cols, req.Rows)
+	info := s.info
+	return v, Event{Type: "attached", Info: &info, Lease: lease, Data: s.screen.frame()}, nil
+}
+
+func (s *Server) detach(v *viewer) {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	v.close()
+	if s.owner == v {
+		s.owner = nil
+		s.info.Device = ""
+	}
+}
+
+func (s *Server) input(v *viewer, req Request) error {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	if s.owner != v || req.Lease != v.lease || req.Version != Version {
+		return ErrTakenOver
+	}
+	if req.Seq != v.seq+1 {
+		return fmt.Errorf("input sequence mismatch")
+	}
+	v.seq = req.Seq
+	switch req.Op {
+	case "input":
+		if len(req.Data) > MaxInput {
+			return fmt.Errorf("input too large")
+		}
+		return s.callbacks.Input(req.Data)
+	case "resize":
+		if !validSize(req.Cols, req.Rows) {
+			return fmt.Errorf("invalid terminal size")
+		}
+		if err := s.callbacks.Resize(req.Cols, req.Rows); err != nil {
+			return err
+		}
+		s.screen.emulator.Resize(req.Cols, req.Rows)
+		s.info.Cols, s.info.Rows = req.Cols, req.Rows
+		s.dirty = true
+	case "terminate":
+		s.callbacks.Terminate()
+	case "detach":
+	default:
+		return fmt.Errorf("unknown session operation")
+	}
+	return nil
+}
+
+func (s *Server) paint() {
+	ticker := time.NewTicker(50 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ticker.C:
+			s.paintFrame()
+		case <-s.done:
+			return
+		}
+	}
+}
+
+func (s *Server) paintFrame() {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	if !s.dirty {
+		return
+	}
+	s.dirty = false
+	if s.owner == nil {
+		return
+	}
+	event := Event{Type: "frame", Data: s.screen.frame()}
+	if !s.info.Running {
+		info := s.info
+		event.Type, event.Info = "ended", &info
+	}
+	select {
+	case <-s.owner.frames:
+	default:
+	}
+	s.owner.frames <- event
+}
+
+func (s *Server) responses() {
+	// Always drain emulator replies: the legacy client answers terminal queries
+	// until takeover; afterward the host emulator answers for the screen viewers.
+	buf := make([]byte, 4096)
+	for {
+		n, err := s.screen.emulator.Read(buf)
+		if n > 0 {
+			data := append([]byte(nil), buf[:n]...)
+			select {
+			case s.replies <- data:
+			default:
+			}
+		}
+		if err != nil {
+			return
+		}
+	}
+}
+
+func (s *Server) sendReplies() {
+	for {
+		select {
+		case data := <-s.replies:
+			s.reply(data)
+		case <-s.done:
+			return
+		}
+	}
+}
+
+func (s *Server) reply(data []byte) {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	if s.info.Claimed && s.info.Running {
+		s.callbacks.Input(data)
+	}
+}
+
+func LegacyTerminate(id string) (bool, error) {
+	path, _, err := paths(id)
+	if err != nil {
+		return true, err
+	}
+	if _, err := os.Lstat(path); os.IsNotExist(err) {
+		return false, nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	c, err := Dial(ctx, id, Request{Op: "legacyterminate"})
+	if err != nil {
+		return true, err
+	}
+	defer c.Conn.Close()
+	_, err = c.Read()
+	return true, err
+}
+
+type Reader struct {
+	io.Reader
+	Host *Server
+}
+
+func (r Reader) Read(p []byte) (int, error) {
+	n, err := r.Reader.Read(p)
+	if n > 0 {
+		r.Host.Write(p[:n])
+	}
+	if err != nil {
+		r.Host.End()
+	}
+	return n, err
+}

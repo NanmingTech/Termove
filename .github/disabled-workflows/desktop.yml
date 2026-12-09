@@ -1,0 +1,34 @@
+name: Desktop checks
+on:
+  push:
+    paths: ["apps/desktop/**", "protocols/sessionhost/**", ".github/workflows/**"]
+  pull_request:
+    paths: ["apps/desktop/**", "protocols/sessionhost/**", ".github/workflows/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: apps/desktop
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      NODE_OPTIONS: --max-old-space-size=8192
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: protocols/sessionhost/go.mod
+          cache-dependency-path: protocols/sessionhost/go.sum
+      - run: go test ./...
+        working-directory: protocols/sessionhost
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm test -- --run
+      - run: npx tsc --noEmit --pretty false
+      - run: npm run build:dev

@@ -1,0 +1,7 @@
+name = "termove-website"
+pages_build_output_dir = "site"
+compatibility_date = "2025-06-01"
+
+[[analytics_engine_datasets]]
+binding = "VISITS"
+dataset = "nanming_site_visits"

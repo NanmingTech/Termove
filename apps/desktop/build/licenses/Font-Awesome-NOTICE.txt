@@ -1,0 +1,4 @@
+Font Awesome Pro 6.7.2 by @fontawesome
+Copyright 2024 Fonticons, Inc.
+Commercial License: https://fontawesome.com/license
+The distributed stylesheets retain the upstream license header.

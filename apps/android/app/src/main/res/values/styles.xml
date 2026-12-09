@@ -1,0 +1,10 @@
+<resources>
+    <style name="Theme.Termove.Base" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:colorAccent">#8BAAFF</item>
+        <item name="android:windowBackground">#101216</item>
+    </style>
+    <style name="Theme.Termove" parent="Theme.Termove.Base" />
+</resources>

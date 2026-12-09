@@ -1,0 +1,28 @@
+Tool: built-in image_gen.imagegen (not CLI).
+Date: 2026-12-06
+Status: naming and visual proposal; not adopted in product code.
+
+LIGHT MASTER PROMPT (reference: vado-brand-concept.png)
+Use case: logo-brand.
+Input image 1: VADO brand concept sheet, exact identity reference.
+Create just the clean standalone primary horizontal VADO logo from the TOP of the reference sheet. Preserve its recognizable two-arm asymmetric V symbol, including its narrow diagonal separation and small horizontal cap on the taller right arm, and preserve the uppercase VADO wordmark. Spell exactly V A D O.
+One lockup only on a pure solid white #FFFFFF background, landscape 3:1, generous 14 percent outer whitespace, centered and perfectly aligned. Symbol cobalt #315BFF, wordmark graphite #11151C. Crisp smooth uniform flat shapes, no gradients, no noise, no speckles, no rough edges, no 3D or shadows.
+Remove every other part of the presentation: no eyebrow, pronunciation, captions, tagline, divider lines, icon tiles, footer or additional text. Only the symbol and VADO on white. The entire symbol and wordmark comfortably fit in the image. Professional clean logo artwork.
+
+BOARD PROMPT (reference: vado-primary-logo.png)
+Use case: logo-brand. Asset type: restrained premium identity presentation for VADO, an AI-native terminal workspace for desktop and mobile.
+Input image 1 is the exact identity reference: the asymmetric cobalt V mark and bold uppercase VADO wordmark. Keep the symbol's two arms and overall outline, wordmark design, and spelling V A D O consistent in every instance. Render it cleanly with smooth crisp edges and solid flat fills; eliminate all pixel noise, speckles, texture and accidental thin edge artifacts from the source.
+A beautiful editorial brand sheet, landscape 3:2, off-white background #F6F7F9, ample whitespace.
+Top two thirds: one large impeccable horizontal V symbol + VADO lockup in cobalt #315BFF and graphite #11151C. Small top-left eyebrow "VADO / BRAND CONCEPT". Beneath the main lockup, exactly two short lines in restrained typography: "VA · DO" then "Your AI workspace, across devices."
+Bottom third: a simple straight horizontal layout with three areas and quiet dividing hairlines. Left: same logo reversed to white on a charcoal rectangle. Middle: a flat charcoal rounded-square app icon containing only the cobalt V symbol, with comfortable padding. Right: a flat cobalt rounded-square app icon containing the same V symbol in white. Make all symbol geometry identical. Tiny captions "DARK", "DESKTOP", "MOBILE" respectively. Footer "COMMANDS. AGENTS. FILES."
+Style: mature professional software identity, precise alignment, confident short wordmark, sophisticated calm composition. Flat color only, absolutely no gradients, material textures, shadows, glow, mascots, stars, photos, physical devices, or terminal UI. This is a proposed identity, no claim of a launched product.
+
+MASTER LOGO PROMPT
+Use case: logo-brand.
+Asset type: primary horizontal logo for "VADO", a professional modern AI-native terminal workspace connecting desktop and mobile, commands, agents and files.
+Primary request: Create an exceptionally simple memorable premium software logo. Four-letter brand exact spelling "VADO". A strong original abstract V symbol on the left and custom carefully kerned VADO uppercase wordmark on the right.
+Symbol: a clean geometric V built from exactly two substantial flat angled strokes. The right arm extends slightly higher and its upper cut suggests a forward terminal prompt and a continuous path; it must remain an unmistakable V, not a checkmark or the Nike swoosh. The two arms form one confident compact mark, with disciplined angular cuts and just barely softened outer corners. Its inner negative space suggests an open gateway. Restrained asymmetry, excellent optical balance, bold enough to work as a small app icon.
+Palette: vivid flat cobalt blue #315BFF for the symbol, solid graphite #11151C for wordmark.
+Wordmark: modern medium-bold geometric grotesk, contemporary technical but warm, generous apertures, precise kerning. The four letters V A D O are readable instantly, no stencil cuts and no futuristic decoration.
+Composition: horizontal wide 3:1 canvas, mark and wordmark equal visual importance, generous spacing between them, 14 percent clear space all around, optically centered. Genuine transparent background and transparent counterforms.
+Constraints: two solid colors only, absolutely no gradient, texture, grain, speckles, glow, shadows, 3D or background rectangle. No extra words, no tagline, no board, no label. Clean flat vector-like raster logo. Professional, direct, globally pronounceable two-syllable brand.

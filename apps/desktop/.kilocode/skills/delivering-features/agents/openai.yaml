@@ -1,0 +1,4 @@
+interface:
+  display_name: "Delivering Termove Features"
+  short_description: "Deliver verified Termove features safely"
+  default_prompt: "Use $delivering-features to implement and push this Termove feature."

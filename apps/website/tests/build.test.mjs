@@ -1,0 +1,221 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { tmpdir } from 'node:os';
+import worker from '../cloudflare/_worker.js';
+import { build, distributionFromArgs, root } from '../scripts/build.mjs';
+
+const temp = await mkdtemp(join(tmpdir(), 'termove-website-test-'));
+const international = await build('international', temp);
+const domestic = await build('domestic', temp);
+test.after(() => rm(temp, { recursive: true, force: true }));
+
+test('each language has real local navigation, complete images, and platform-specific release downloads', async () => {
+  for (const dir of [international, domestic]) {
+    for (const file of ['index.html', 'zh.html']) {
+      const html = await readFile(join(dir, file), 'utf8');
+      assert.match(html, file === 'index.html' ? /<html lang="en">/ : /<html lang="zh-CN">/);
+      assert.equal([...html.matchAll(/<h1\b/g)].length, 1);
+      assert.match(html, /href="\.\/" lang="en"/);
+      assert.match(html, /href="\.\/zh" lang="zh-CN"/);
+      assert.equal([...html.matchAll(/aria-current="page"/g)].length, 1);
+      for (const [, link] of html.matchAll(/(?:href|src)="([^"]+)"/g)) {
+        if (link.startsWith('#')) {
+          assert.ok(html.includes(`id="${link.slice(1)}"`), `Missing anchor ${link}`);
+        } else if (link.startsWith('https://termove.nanmingtech.com/')) {
+          assert.match(new URL(link).pathname, /^\/(?:domestic\/)?(?:zh|download\/.+)?$/);
+        } else if (link.startsWith('https:')) {
+          assert.ok(link.startsWith('https://github.com/wu-zhonghua/Termove-Releases/releases') || link === 'https://nanmingtech.com/');
+        } else if (link !== './' && link !== './zh') {
+          assert.ok((await stat(join(dir, link))).isFile(), `Missing resource ${link}`);
+        }
+      }
+      for (const [, asset, width, height, alt] of html.matchAll(/<img src="\.\/assets\/([^"]+)" width="(\d+)" height="(\d+)" alt="([^"]+)"/g)) {
+        const png = await readFile(join(dir, 'assets', asset));
+        assert.equal(png.readUInt32BE(16), Number(width));
+        assert.equal(png.readUInt32BE(20), Number(height));
+        assert.ok(alt.length > 20);
+      }
+      const downloads = html.match(/<section id="downloads"[\s\S]*?<\/section>/)[0];
+      assert.match(downloads, /releases\/tag\/v0\.1\.0/);
+      assert.doesNotMatch(html, /v0\.14\.17|v0\.8\.0|安装后显示 TermBay/);
+      const prefix = `${dir === domestic ? '/domestic' : ''}/download/${file === 'index.html' ? 'en' : 'zh'}/v0.1.0/`;
+      const files = [];
+      for (const [, href] of downloads.matchAll(/href="([^"]+)"/g)) {
+        if (href === 'https://github.com/wu-zhonghua/Termove-Releases/releases/tag/v0.1.0') continue;
+        const { origin, pathname: path } = new URL(href);
+        assert.equal(origin, 'https://termove.nanmingtech.com');
+        assert.ok(path.startsWith(prefix));
+        const filename = path.slice(prefix.length);
+        files.push(filename);
+        const records = [], pending = [];
+        const result = await worker.fetch(new Request('https://termove.nanmingtech.com' + path), {
+          VISITS: { writeDataPoint: point => records.push(point) },
+        }, { waitUntil: task => pending.push(task) });
+        assert.equal(result.status, 302);
+        assert.equal(result.headers.get('Location'), 'https://github.com/wu-zhonghua/Termove-Releases/releases/download/v0.1.0/' + filename);
+        assert.match(result.headers.get('Cache-Control'), /no-store/);
+        await Promise.all(pending);
+        assert.equal(records.length, 1);
+        const site = dir === domestic ? 'termove-cn' : 'termove';
+        assert.deepEqual(records[0].indexes, [site]);
+        assert.deepEqual(records[0].blobs.slice(0, 4), [site, path, '', 'direct']);
+      }
+      assert.match(downloads, file === 'index.html' ? /without storing IP addresses or using cookies/ : /不保存 IP 地址，不使用 cookie/);
+      assert.deepEqual(files, [
+        ...(dir === international ? ['Termove-international-debug.apk'] : []), 'Termove-domestic-debug.apk',
+        'Termove-darwin-arm64-0.1.0.dmg', 'Termove-darwin-x64-0.1.0.dmg',
+        'Termove-win32-x64-0.1.0.exe', 'termove-linux-x86_64-0.1.0.AppImage', 'termove-linux-amd64-0.1.0.deb',
+      ]);
+      assert.equal([...downloads.matchAll(/class="download-row"/g)].length, 4);
+      assert.doesNotMatch(html, /<script\b(?! type="application\/ld\+json">)|<iframe\b/);
+      for (const [, resource] of html.matchAll(/(?:src|<link[^>]+?href)="([^"]+)"/g)) {
+        assert.ok(resource.startsWith('./') || resource.startsWith('https://termove.nanmingtech.com/'), `Nonlocal page resource: ${resource}`);
+      }
+    }
+  }
+});
+
+test('every edition publishes the Termove master mark and product identity', async () => {
+  const mark = await readFile(join(root, '../../docs/brand/termove/termove.svg'));
+  for (const dir of [international, domestic]) {
+    assert.deepEqual(await readFile(join(dir, 'favicon.svg')), mark);
+    for (const page of ['index.html', 'zh.html']) {
+      const html = await readFile(join(dir, page), 'utf8');
+      assert.match(html, /<title>Termove/);
+      assert.match(html, /class="brand"[^>]*><img[^>]+favicon\.svg[^>]*>Termove<\/a>/);
+      assert.doesNotMatch(html, /挖豆/i);
+    }
+  }
+});
+
+test('domestic artifacts exclude overseas services and international screenshots', async () => {
+  for (const name of await readdir(domestic)) {
+    if (name === 'assets') continue;
+    const text = await readFile(join(domestic, name), 'utf8');
+    assert.doesNotMatch(text, /codex|claude|antigravity|openai|chatgpt|anthropic|gemini/i, name);
+  }
+  // These exact screenshots were visually inspected. In particular, the
+  // domestic Accounts screenshot itself contains an overseas protocol name,
+  // so only its Settings entry is allowed here.
+  assert.deepEqual((await readdir(join(domestic, 'assets'))).sort(), [
+    'android-selected.png', 'command-domestic.png', 'desktop-ai.png', 'desktop-sessions.png', 'desktop-takeover.png', 'desktop-workspace.png', 'settings-domestic.png', 'terminal-domestic.png', 'unfolded-terminal.png',
+  ]);
+  for (const name of ['index.html', 'zh.html']) {
+    const html = await readFile(join(international, name), 'utf8');
+    for (const service of ['Codex', 'Claude Code', 'Antigravity', 'OpenAI']) assert.ok(html.includes(service));
+    assert.match(html, /not included yet|目前还没有包含/);
+  }
+});
+
+test('screenshots are exact copies with accurate provenance and dimensions', async () => {
+  const manifest = JSON.parse(await readFile(join(root, 'assets/screenshots.json'), 'utf8'));
+  for (const [name, data] of Object.entries(manifest)) {
+    const copy = await readFile(join(root, 'assets/screenshots', name));
+    if (data.sha256) {
+      assert.equal(createHash('sha256').update(copy).digest('hex'), data.sha256);
+      assert.ok(data.capture && data.source && data.review);
+    } else {
+      assert.deepEqual(copy, await readFile(join(root, '../..', data.source)));
+    }
+    assert.equal(copy.readUInt32BE(16), data.width);
+    assert.equal(copy.readUInt32BE(20), data.height);
+  }
+});
+
+test('rebuilding one edition removes stale artifacts without deleting the other', async () => {
+  await writeFile(join(domestic, 'assets', 'stale.png'), 'stale');
+  const before = await readFile(join(international, 'index.html'));
+  await build('domestic', temp);
+  assert.ok(!(await readdir(join(domestic, 'assets'))).includes('stale.png'));
+  assert.deepEqual(await readFile(join(international, 'index.html')), before);
+});
+
+test('invalid distribution flags fail instead of silently selecting international', () => {
+  assert.equal(distributionFromArgs([]), 'international');
+  assert.equal(distributionFromArgs(['--distribution', 'domestic']), 'domestic');
+  assert.throws(() => distributionFromArgs(['--distribution', 'domestci']));
+  assert.throws(() => distributionFromArgs(['--domestic']));
+});
+
+
+test('both editions introduce all four platforms and show both real clients in the hero', async () => {
+  for (const dir of [international, domestic]) {
+    for (const file of ['index.html', 'zh.html']) {
+      const html = await readFile(join(dir, file), 'utf8');
+      const hero = html.match(/<section class="hero"[\s\S]*?<\/section>/)[0];
+      for (const platform of ['macOS', 'Windows', 'Linux', file === 'index.html' ? 'Android' : '安卓']) {
+        assert.ok(hero.includes(platform), `Hero missing ${platform}`);
+      }
+      const images = [...hero.matchAll(/<img src="([^"]+)"/g)].map(match => match[1]);
+      assert.equal(images.length, 2);
+      assert.ok(images.some(src => src.endsWith('desktop-workspace.png')));
+      assert.ok(images.some(src => /terminal(?:-domestic)?\.png$/.test(src)));
+      assert.match(html, /aria-labelledby="desktop-features"/);
+      assert.match(html, /aria-labelledby="phone-features"/);
+      assert.doesNotMatch(html, /Free Beta AI credits|docs\.waveterm|docs\.termove|iOS/i);
+    }
+  }
+});
+
+test('fallback Pages 404 responses retain their body and prohibit edge script injection', async () => {
+  const page = await readFile(join(international, '404.html'), 'utf8');
+  const ASSETS = { fetch: async () => new Response(page, {
+    status: 404, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },
+  }) };
+  for (const path of ['/missing', '/domestic/missing']) {
+    const missing = await worker.fetch(new Request('https://termove.nanmingtech.com' + path), { ASSETS }, {});
+    assert.equal(missing.status, 404);
+    assert.match(missing.headers.get('Cache-Control'), /no-transform/);
+    assert.equal(await missing.text(), await readFile(join(path.startsWith('/domestic/') ? domestic : international, '404.html'), 'utf8'));
+  }
+});
+
+test('sitemap, cards, language clusters and visible answers describe the same official software', async () => {
+  const origin = 'https://termove.nanmingtech.com';
+  const sitemap = await readFile(join(international, 'sitemap.xml'), 'utf8');
+  assert.deepEqual([...sitemap.matchAll(/<loc>(.*?)<\/loc>/g)].map(m => m[1]),
+    ['/', '/zh', '/domestic/', '/domestic/zh'].map(path => origin + path));
+  assert.equal(await readFile(join(international, 'robots.txt'), 'utf8'), 'User-agent: *\nAllow: /\n\nSitemap: ' + origin + '/sitemap.xml\n');
+  const llms = await readFile(join(international, 'llms.txt'), 'utf8');
+  for (const [dir, base] of [[international, '/'], [domestic, '/domestic/']]) {
+    const image = await readFile(join(dir, 'share.png'));
+    assert.deepEqual([image.readUInt32BE(16), image.readUInt32BE(20)], [1200, 630]);
+    for (const [file, suffix] of [['index.html', ''], ['zh.html', 'zh']]) {
+      const html = await readFile(join(dir, file), 'utf8');
+      const url = origin + base;
+      assert.ok(html.includes('rel="canonical" href="' + url + suffix + '"'));
+      for (const [lang, page] of [['en', ''], ['zh-CN', 'zh'], ['x-default', '']]) {
+        assert.ok(html.includes('hreflang="' + lang + '" href="' + url + page + '"'));
+      }
+      for (const property of ['og:title', 'og:description', 'og:url', 'og:image', 'twitter:card', 'twitter:title', 'twitter:description', 'twitter:image']) {
+        assert.ok(html.includes('="' + property + '" content="'));
+      }
+      const [app, faq] = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)[1])['@graph'];
+      assert.equal(app['@id'], origin + '/#software');
+      assert.equal(app.publisher['@id'], 'https://nanmingtech.com/#organization');
+      assert.equal(app.downloadUrl, 'https://github.com/wu-zhonghua/Termove-Releases/releases/tag/v0.1.0');
+      for (const text of [html, llms]) {
+        assert.doesNotMatch(text, /open source|开源|github\.com\/wu-zhonghua\/Termove(?:[/"'#\s]|$)/i);
+        assert.match(text, /Termove-Android-source\.tar\.gz/);
+        assert.match(text, /Termove-desktop-notices\.zip/);
+      }
+      assert.ok(html.includes('<p>' + app.description + '</p>') && llms.includes(app.description));
+      assert.equal(faq.mainEntity.length, 5);
+      for (const { name, acceptedAnswer } of faq.mainEntity)
+        assert.ok(html.includes('<dt>' + name + '</dt><dd>' + acceptedAnswer.text + '</dd>'));
+    }
+  }
+});
+
+test('Pages project and deployment subdomains are noindex, production is indexable', async () => {
+  for (const host of ['termove-website.pages.dev', '1234.termove-website.pages.dev', 'termove.nanmingtech.com']) {
+    const env = { ASSETS: { fetch: () => new Response('static body') } };
+    for (const path of ['/', '/domestic/zh', '/llms.txt']) {
+      const response = await worker.fetch(new Request('https://' + host + path), env, {});
+      assert.equal(response.headers.get('X-Robots-Tag'), host.endsWith('.pages.dev') ? 'noindex' : null);
+    }
+  }
+});

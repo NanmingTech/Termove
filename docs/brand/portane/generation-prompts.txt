@@ -1,0 +1,26 @@
+Tool: built-in image_gen.imagegen (not CLI).
+Date: 2026-12-06
+
+BOARD PROMPT (reference: portane-primary-logo.png)
+Use case: logo-brand.
+Asset type: polished brand presentation sheet for PORTANE, Chinese name 泊端, a professional AI-native terminal workspace spanning desktop and mobile.
+Input image 1: reference identity. Preserve its exact recognizable geometric P symbol with terminal > counter, proportions, wordmark spelling PORTANE, and cobalt/graphite palette. This is a presentation of that one identity, not new logo alternatives. Render the supplied raster identity as clean flat shapes; remove any speckle, texture or accidental pixel noise and use truly solid fills.
+Composition: premium minimalist editorial identity sheet, landscape 3:2. Off-white #F6F7F9 background, generous margins, precise grid, restrained typography.
+Top 60%: large beautiful primary horizontal P + PORTANE lockup from reference centered left-to-right on clean off-white. Under it, modest Chinese brand name "泊端" and the one-line descriptor "AI-native terminal workspace." A tiny top-left eyebrow reads "PORTANE / BRAND CONCEPT".
+Bottom 35% separated with one subtle hairline, two adjacent clean rectangular fields:
+Left field charcoal #10151E: reproduce the same lockup with cobalt symbol and white PORTANE lettering, comfortably padded.
+Right field pale neutral: two small app icon studies side by side, same P symbol centered with ample padding: cobalt P on a graphite rounded square, and white P on a cobalt rounded square. Underneath these icons put only "DESKTOP / MOBILE". These are flat icon assets shown in a presentation, no phone or laptop render.
+Bottom footer small: "COMMANDS. AGENTS. FILES." and on the opposite side "PORTANE · 泊端".
+Style: serious sophisticated infrastructure software identity, optical alignment, exquisite spacing, short text only. Flat crisp shapes. Calm confident typography. The symbol is always identical to the reference, with a fully open clean chevron-shaped counter. No gradients, glowing effects, 3D, textures, sparkles, mascots, terminal screenshots, charts, photos, construction lines, annotations, or extra logos.
+Exact text only as specified. Chinese characters must read 泊端. Brand letters P O R T A N E. This is a review concept board, not a claim of shipped software.
+
+MASTER LOGO PROMPT
+Use case: logo-brand.
+Asset type: primary horizontal brand logo, transparent PNG, intended for a serious AI-native terminal workspace used on phones and computers.
+Brand name, exact text: "PORTANE". Spell P O R T A N E correctly. Only this word appears.
+Primary request: Design a distinctive professional master logo that unites a bold original geometric P symbol on the left and a beautifully kerned uppercase PORTANE wordmark on the right. Brand concept: port/connection + pane/workspace, work continues across devices; command line, intelligent agents, and files share one workspace.
+Symbol: one compact flat cobalt-blue geometric P with an open architectural portal shape and a clear right-facing terminal prompt chevron (>) carved into the counter as transparent negative space. The P stem and top shoulder feel confident and coherent, with a deliberate opening toward the right suggesting continuity between devices. At most two solid shapes, uniform visual weight, carefully balanced negative space, recognizable at small sizes. The P should be clearly recognizable, not a complicated labyrinth or an illustration of devices.
+Wordmark: graphite-black #11151C, refined medium-bold contemporary grotesk uppercase lettering, crisp and beautifully spaced, quiet premium engineering character. Letter height slightly less than the symbol. Restrained subtly softened corners, no decorative stencil or sci-fi type.
+Color palette: cobalt blue #315BFF symbol, graphite-black #11151C wordmark. Flat solid colors, no gradients.
+Composition: very clean horizontal lockup, generous gap between symbol and wordmark, transparent background, approximately 3:1 wide canvas with 12 percent padding around the complete logo. Make the wordmark large and highly legible. Precisely align optical centers.
+Constraints: genuine alpha transparency including cutouts. No background rectangle, no checkerboard painted into pixels, no shadows, no lighting, no glow, no 3D, no mockup, no presentation grid, no extra labels, no tagline, no stars or sparkles, no mascot. Professional original brand mark, vector-like crisp raster edges.

@@ -1,0 +1,1362 @@
+{
+  "environment": {
+    "protocolVersion": "1.3",
+    "product": "Chrome/158.0.8127.108",
+    "revision": "@5ff9b21a37fbc784561076fb23670ae4694bb605",
+    "userAgent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/158.0.0.0 Safari/537.36",
+    "jsVersion": "15.8.62.84"
+  },
+  "checks": [
+    {
+      "edition": "international",
+      "lang": "en",
+      "width": 375,
+      "scale": 100,
+      "scrollWidth": 375,
+      "fontSize": "16px",
+      "overflow": [],
+      "images": [
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.003908285565398684
+        },
+        {
+          "src": "./assets/terminal.png",
+          "loaded": true,
+          "ratioError": 0.00017427675148135036
+        },
+        {
+          "src": "./assets/desktop-ai.png",
+          "loaded": true,
+          "ratioError": 0.0026026604973974354
+        },
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.0026026604973974354
+        },
+        {
+          "src": "./assets/command.png",
+          "loaded": true,
+          "ratioError": 0.00017427675148135036
+        },
+        {
+          "src": "./assets/accounts.png",
+          "loaded": true,
+          "ratioError": 0.00017427675148135036
+        },
+        {
+          "src": "./assets/unfolded-terminal.png",
+          "loaded": true,
+          "ratioError": 0.0008056459669363303
+        }
+      ],
+      "background": "rgb(12, 14, 15)",
+      "headingFont": "ui-monospace, \"SF Mono\", SFMono-Regular, Menlo, Consolas, \"Liberation Mono\", monospace",
+      "heroColumns": "343px"
+    },
+    {
+      "edition": "international",
+      "lang": "en",
+      "width": 375,
+      "scale": 200,
+      "scrollWidth": 375,
+      "fontSize": "32px",
+      "overflow": [],
+      "images": [
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.004314063848145144
+        },
+        {
+          "src": "./assets/terminal.png",
+          "loaded": true,
+          "ratioError": 0.00024216984178238032
+        },
+        {
+          "src": "./assets/desktop-ai.png",
+          "loaded": true,
+          "ratioError": 0.00328947368421062
+        },
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.00328947368421062
+        },
+        {
+          "src": "./assets/command.png",
+          "loaded": true,
+          "ratioError": 0
+        },
+        {
+          "src": "./assets/accounts.png",
+          "loaded": true,
+          "ratioError": 0
+        },
+        {
+          "src": "./assets/unfolded-terminal.png",
+          "loaded": true,
+          "ratioError": 0.001098901098901095
+        }
+      ],
+      "background": "rgb(12, 14, 15)",
+      "headingFont": "ui-monospace, \"SF Mono\", SFMono-Regular, Menlo, Consolas, \"Liberation Mono\", monospace",
+      "heroColumns": "311px"
+    },
+    {
+      "edition": "international",
+      "lang": "en",
+      "width": 1280,
+      "scale": 100,
+      "scrollWidth": 1280,
+      "fontSize": "16px",
+      "overflow": [],
+      "images": [
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.0002076196408180575
+        },
+        {
+          "src": "./assets/terminal.png",
+          "loaded": true,
+          "ratioError": 0.00041937513105477775
+        },
+        {
+          "src": "./assets/desktop-ai.png",
+          "loaded": true,
+          "ratioError": 0.002230151650312262
+        },
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.0005352363960751116
+        },
+        {
+          "src": "./assets/command.png",
+          "loaded": true,
+          "ratioError": 0.00017427675148135036
+        },
+        {
+          "src": "./assets/accounts.png",
+          "loaded": true,
+          "ratioError": 0.00017427675148135036
+        },
+        {
+          "src": "./assets/unfolded-terminal.png",
+          "loaded": true,
+          "ratioError": 0.0007137877228511336
+        }
+      ],
+      "background": "rgb(12, 14, 15)",
+      "headingFont": "ui-monospace, \"SF Mono\", SFMono-Regular, Menlo, Consolas, \"Liberation Mono\", monospace",
+      "heroColumns": "856.25px 239.75px"
+    },
+    {
+      "edition": "international",
+      "lang": "en",
+      "width": 1280,
+      "scale": 200,
+      "scrollWidth": 1280,
+      "fontSize": "32px",
+      "overflow": [],
+      "images": [
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.0002001200720433971
+        },
+        {
+          "src": "./assets/terminal.png",
+          "loaded": true,
+          "ratioError": 0.0013157894736842146
+        },
+        {
+          "src": "./assets/desktop-ai.png",
+          "loaded": true,
+          "ratioError": 0.0014182161991806996
+        },
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.002839833396440783
+        },
+        {
+          "src": "./assets/command.png",
+          "loaded": true,
+          "ratioError": 0.000053163211057971616
+        },
+        {
+          "src": "./assets/accounts.png",
+          "loaded": true,
+          "ratioError": 0.000053163211057971616
+        },
+        {
+          "src": "./assets/unfolded-terminal.png",
+          "loaded": true,
+          "ratioError": 0.0002989010989010721
+        }
+      ],
+      "background": "rgb(12, 14, 15)",
+      "headingFont": "ui-monospace, \"SF Mono\", SFMono-Regular, Menlo, Consolas, \"Liberation Mono\", monospace",
+      "heroColumns": "887.5px 248.5px"
+    },
+    {
+      "edition": "international",
+      "lang": "en",
+      "width": 1440,
+      "scale": 100,
+      "scrollWidth": 1440,
+      "fontSize": "16px",
+      "overflow": [],
+      "images": [
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.0002076196408180575
+        },
+        {
+          "src": "./assets/terminal.png",
+          "loaded": true,
+          "ratioError": 0.00041937513105477775
+        },
+        {
+          "src": "./assets/desktop-ai.png",
+          "loaded": true,
+          "ratioError": 0.002230151650312262
+        },
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.0005352363960751116
+        },
+        {
+          "src": "./assets/command.png",
+          "loaded": true,
+          "ratioError": 0.00017427675148135036
+        },
+        {
+          "src": "./assets/accounts.png",
+          "loaded": true,
+          "ratioError": 0.00017427675148135036
+        },
+        {
+          "src": "./assets/unfolded-terminal.png",
+          "loaded": true,
+          "ratioError": 0.0007137877228511336
+        }
+      ],
+      "background": "rgb(12, 14, 15)",
+      "headingFont": "ui-monospace, \"SF Mono\", SFMono-Regular, Menlo, Consolas, \"Liberation Mono\", monospace",
+      "heroColumns": "856.25px 239.75px"
+    },
+    {
+      "edition": "international",
+      "lang": "en",
+      "width": 1440,
+      "scale": 200,
+      "scrollWidth": 1440,
+      "fontSize": "32px",
+      "overflow": [],
+      "images": [
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.0007894736842106731
+        },
+        {
+          "src": "./assets/terminal.png",
+          "loaded": true,
+          "ratioError": 0.0010632642211589882
+        },
+        {
+          "src": "./assets/desktop-ai.png",
+          "loaded": true,
+          "ratioError": 0.0012114685691211324
+        },
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.00016144656118810552
+        },
+        {
+          "src": "./assets/command.png",
+          "loaded": true,
+          "ratioError": 0
+        },
+        {
+          "src": "./assets/accounts.png",
+          "loaded": true,
+          "ratioError": 0
+        },
+        {
+          "src": "./assets/unfolded-terminal.png",
+          "loaded": true,
+          "ratioError": 0.0008256770551853254
+        }
+      ],
+      "background": "rgb(12, 14, 15)",
+      "headingFont": "ui-monospace, \"SF Mono\", SFMono-Regular, Menlo, Consolas, \"Liberation Mono\", monospace",
+      "heroColumns": "1012.5px 283.5px"
+    },
+    {
+      "edition": "international",
+      "lang": "en",
+      "focus": {
+        "class": "skip-link",
+        "visible": true,
+        "outline": "solid",
+        "width": "2px",
+        "color": "rgb(95, 211, 141)",
+        "top": 8
+      }
+    },
+    {
+      "edition": "international",
+      "lang": "en",
+      "downloadAnchor": 338.84375
+    },
+    {
+      "edition": "international",
+      "lang": "en",
+      "languageRoundTrip": true
+    },
+    {
+      "edition": "international",
+      "lang": "en",
+      "motion": {
+        "reduced": true,
+        "animations": 0,
+        "scroll": "auto"
+      }
+    },
+    {
+      "edition": "international",
+      "lang": "zh",
+      "width": 375,
+      "scale": 100,
+      "scrollWidth": 375,
+      "fontSize": "16px",
+      "overflow": [],
+      "images": [
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.003908285565398684
+        },
+        {
+          "src": "./assets/terminal.png",
+          "loaded": true,
+          "ratioError": 0.00017427675148135036
+        },
+        {
+          "src": "./assets/desktop-ai.png",
+          "loaded": true,
+          "ratioError": 0.0026026604973974354
+        },
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.0026026604973974354
+        },
+        {
+          "src": "./assets/command.png",
+          "loaded": true,
+          "ratioError": 0.00017427675148135036
+        },
+        {
+          "src": "./assets/accounts.png",
+          "loaded": true,
+          "ratioError": 0.00017427675148135036
+        },
+        {
+          "src": "./assets/unfolded-terminal.png",
+          "loaded": true,
+          "ratioError": 0.0008056459669363303
+        }
+      ],
+      "background": "rgb(12, 14, 15)",
+      "headingFont": "ui-monospace, \"SF Mono\", SFMono-Regular, Menlo, Consolas, \"Liberation Mono\", monospace",
+      "heroColumns": "343px"
+    },
+    {
+      "edition": "international",
+      "lang": "zh",
+      "width": 375,
+      "scale": 200,
+      "scrollWidth": 375,
+      "fontSize": "32px",
+      "overflow": [],
+      "images": [
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.004314063848145144
+        },
+        {
+          "src": "./assets/terminal.png",
+          "loaded": true,
+          "ratioError": 0.00024216984178238032
+        },
+        {
+          "src": "./assets/desktop-ai.png",
+          "loaded": true,
+          "ratioError": 0.00328947368421062
+        },
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.00328947368421062
+        },
+        {
+          "src": "./assets/command.png",
+          "loaded": true,
+          "ratioError": 0
+        },
+        {
+          "src": "./assets/accounts.png",
+          "loaded": true,
+          "ratioError": 0
+        },
+        {
+          "src": "./assets/unfolded-terminal.png",
+          "loaded": true,
+          "ratioError": 0.001098901098901095
+        }
+      ],
+      "background": "rgb(12, 14, 15)",
+      "headingFont": "ui-monospace, \"SF Mono\", SFMono-Regular, Menlo, Consolas, \"Liberation Mono\", monospace",
+      "heroColumns": "311px"
+    },
+    {
+      "edition": "international",
+      "lang": "zh",
+      "width": 1280,
+      "scale": 100,
+      "scrollWidth": 1280,
+      "fontSize": "16px",
+      "overflow": [],
+      "images": [
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.0002076196408180575
+        },
+        {
+          "src": "./assets/terminal.png",
+          "loaded": true,
+          "ratioError": 0.00041937513105477775
+        },
+        {
+          "src": "./assets/desktop-ai.png",
+          "loaded": true,
+          "ratioError": 0.002230151650312262
+        },
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.0005352363960751116
+        },
+        {
+          "src": "./assets/command.png",
+          "loaded": true,
+          "ratioError": 0.00017427675148135036
+        },
+        {
+          "src": "./assets/accounts.png",
+          "loaded": true,
+          "ratioError": 0.00017427675148135036
+        },
+        {
+          "src": "./assets/unfolded-terminal.png",
+          "loaded": true,
+          "ratioError": 0.0007137877228511336
+        }
+      ],
+      "background": "rgb(12, 14, 15)",
+      "headingFont": "ui-monospace, \"SF Mono\", SFMono-Regular, Menlo, Consolas, \"Liberation Mono\", monospace",
+      "heroColumns": "856.25px 239.75px"
+    },
+    {
+      "edition": "international",
+      "lang": "zh",
+      "width": 1280,
+      "scale": 200,
+      "scrollWidth": 1280,
+      "fontSize": "32px",
+      "overflow": [],
+      "images": [
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.0002001200720433971
+        },
+        {
+          "src": "./assets/terminal.png",
+          "loaded": true,
+          "ratioError": 0.0013157894736842146
+        },
+        {
+          "src": "./assets/desktop-ai.png",
+          "loaded": true,
+          "ratioError": 0.0014182161991806996
+        },
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.002839833396440783
+        },
+        {
+          "src": "./assets/command.png",
+          "loaded": true,
+          "ratioError": 0.000053163211057971616
+        },
+        {
+          "src": "./assets/accounts.png",
+          "loaded": true,
+          "ratioError": 0.000053163211057971616
+        },
+        {
+          "src": "./assets/unfolded-terminal.png",
+          "loaded": true,
+          "ratioError": 0.0002989010989010721
+        }
+      ],
+      "background": "rgb(12, 14, 15)",
+      "headingFont": "ui-monospace, \"SF Mono\", SFMono-Regular, Menlo, Consolas, \"Liberation Mono\", monospace",
+      "heroColumns": "887.5px 248.5px"
+    },
+    {
+      "edition": "international",
+      "lang": "zh",
+      "width": 1440,
+      "scale": 100,
+      "scrollWidth": 1440,
+      "fontSize": "16px",
+      "overflow": [],
+      "images": [
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.0002076196408180575
+        },
+        {
+          "src": "./assets/terminal.png",
+          "loaded": true,
+          "ratioError": 0.00041937513105477775
+        },
+        {
+          "src": "./assets/desktop-ai.png",
+          "loaded": true,
+          "ratioError": 0.002230151650312262
+        },
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.0005352363960751116
+        },
+        {
+          "src": "./assets/command.png",
+          "loaded": true,
+          "ratioError": 0.00017427675148135036
+        },
+        {
+          "src": "./assets/accounts.png",
+          "loaded": true,
+          "ratioError": 0.00017427675148135036
+        },
+        {
+          "src": "./assets/unfolded-terminal.png",
+          "loaded": true,
+          "ratioError": 0.0007137877228511336
+        }
+      ],
+      "background": "rgb(12, 14, 15)",
+      "headingFont": "ui-monospace, \"SF Mono\", SFMono-Regular, Menlo, Consolas, \"Liberation Mono\", monospace",
+      "heroColumns": "856.25px 239.75px"
+    },
+    {
+      "edition": "international",
+      "lang": "zh",
+      "width": 1440,
+      "scale": 200,
+      "scrollWidth": 1440,
+      "fontSize": "32px",
+      "overflow": [],
+      "images": [
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.0007894736842106731
+        },
+        {
+          "src": "./assets/terminal.png",
+          "loaded": true,
+          "ratioError": 0.0010632642211589882
+        },
+        {
+          "src": "./assets/desktop-ai.png",
+          "loaded": true,
+          "ratioError": 0.0012114685691211324
+        },
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.00016144656118810552
+        },
+        {
+          "src": "./assets/command.png",
+          "loaded": true,
+          "ratioError": 0
+        },
+        {
+          "src": "./assets/accounts.png",
+          "loaded": true,
+          "ratioError": 0
+        },
+        {
+          "src": "./assets/unfolded-terminal.png",
+          "loaded": true,
+          "ratioError": 0.0008256770551853254
+        }
+      ],
+      "background": "rgb(12, 14, 15)",
+      "headingFont": "ui-monospace, \"SF Mono\", SFMono-Regular, Menlo, Consolas, \"Liberation Mono\", monospace",
+      "heroColumns": "1012.5px 283.5px"
+    },
+    {
+      "edition": "international",
+      "lang": "zh",
+      "focus": {
+        "class": "skip-link",
+        "visible": true,
+        "outline": "solid",
+        "width": "2px",
+        "color": "rgb(95, 211, 141)",
+        "top": 8
+      }
+    },
+    {
+      "edition": "international",
+      "lang": "zh",
+      "downloadAnchor": 338.78125
+    },
+    {
+      "edition": "international",
+      "lang": "zh",
+      "languageRoundTrip": true
+    },
+    {
+      "edition": "international",
+      "lang": "zh",
+      "motion": {
+        "reduced": true,
+        "animations": 0,
+        "scroll": "auto"
+      }
+    },
+    {
+      "edition": "domestic",
+      "lang": "en",
+      "width": 375,
+      "scale": 100,
+      "scrollWidth": 375,
+      "fontSize": "16px",
+      "overflow": [],
+      "images": [
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.003908285565398684
+        },
+        {
+          "src": "./assets/terminal-domestic.png",
+          "loaded": true,
+          "ratioError": 0.00017427675148135036
+        },
+        {
+          "src": "./assets/desktop-ai.png",
+          "loaded": true,
+          "ratioError": 0.0026026604973974354
+        },
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.0026026604973974354
+        },
+        {
+          "src": "./assets/command-domestic.png",
+          "loaded": true,
+          "ratioError": 0.00017427675148135036
+        },
+        {
+          "src": "./assets/settings-domestic.png",
+          "loaded": true,
+          "ratioError": 0.00017427675148135036
+        },
+        {
+          "src": "./assets/unfolded-terminal.png",
+          "loaded": true,
+          "ratioError": 0.0008056459669363303
+        }
+      ],
+      "background": "rgb(12, 14, 15)",
+      "headingFont": "ui-monospace, \"SF Mono\", SFMono-Regular, Menlo, Consolas, \"Liberation Mono\", monospace",
+      "heroColumns": "343px"
+    },
+    {
+      "edition": "domestic",
+      "lang": "en",
+      "width": 375,
+      "scale": 200,
+      "scrollWidth": 375,
+      "fontSize": "32px",
+      "overflow": [],
+      "images": [
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.004314063848145144
+        },
+        {
+          "src": "./assets/terminal-domestic.png",
+          "loaded": true,
+          "ratioError": 0.00024216984178238032
+        },
+        {
+          "src": "./assets/desktop-ai.png",
+          "loaded": true,
+          "ratioError": 0.00328947368421062
+        },
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.00328947368421062
+        },
+        {
+          "src": "./assets/command-domestic.png",
+          "loaded": true,
+          "ratioError": 0
+        },
+        {
+          "src": "./assets/settings-domestic.png",
+          "loaded": true,
+          "ratioError": 0
+        },
+        {
+          "src": "./assets/unfolded-terminal.png",
+          "loaded": true,
+          "ratioError": 0.001098901098901095
+        }
+      ],
+      "background": "rgb(12, 14, 15)",
+      "headingFont": "ui-monospace, \"SF Mono\", SFMono-Regular, Menlo, Consolas, \"Liberation Mono\", monospace",
+      "heroColumns": "311px"
+    },
+    {
+      "edition": "domestic",
+      "lang": "en",
+      "width": 1280,
+      "scale": 100,
+      "scrollWidth": 1280,
+      "fontSize": "16px",
+      "overflow": [],
+      "images": [
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.0002076196408180575
+        },
+        {
+          "src": "./assets/terminal-domestic.png",
+          "loaded": true,
+          "ratioError": 0.00041937513105477775
+        },
+        {
+          "src": "./assets/desktop-ai.png",
+          "loaded": true,
+          "ratioError": 0.002230151650312262
+        },
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.0005352363960751116
+        },
+        {
+          "src": "./assets/command-domestic.png",
+          "loaded": true,
+          "ratioError": 0.00017427675148135036
+        },
+        {
+          "src": "./assets/settings-domestic.png",
+          "loaded": true,
+          "ratioError": 0.00017427675148135036
+        },
+        {
+          "src": "./assets/unfolded-terminal.png",
+          "loaded": true,
+          "ratioError": 0.0007137877228511336
+        }
+      ],
+      "background": "rgb(12, 14, 15)",
+      "headingFont": "ui-monospace, \"SF Mono\", SFMono-Regular, Menlo, Consolas, \"Liberation Mono\", monospace",
+      "heroColumns": "856.25px 239.75px"
+    },
+    {
+      "edition": "domestic",
+      "lang": "en",
+      "width": 1280,
+      "scale": 200,
+      "scrollWidth": 1280,
+      "fontSize": "32px",
+      "overflow": [],
+      "images": [
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.0002001200720433971
+        },
+        {
+          "src": "./assets/terminal-domestic.png",
+          "loaded": true,
+          "ratioError": 0.0013157894736842146
+        },
+        {
+          "src": "./assets/desktop-ai.png",
+          "loaded": true,
+          "ratioError": 0.0014182161991806996
+        },
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.002839833396440783
+        },
+        {
+          "src": "./assets/command-domestic.png",
+          "loaded": true,
+          "ratioError": 0.000053163211057971616
+        },
+        {
+          "src": "./assets/settings-domestic.png",
+          "loaded": true,
+          "ratioError": 0.000053163211057971616
+        },
+        {
+          "src": "./assets/unfolded-terminal.png",
+          "loaded": true,
+          "ratioError": 0.0002989010989010721
+        }
+      ],
+      "background": "rgb(12, 14, 15)",
+      "headingFont": "ui-monospace, \"SF Mono\", SFMono-Regular, Menlo, Consolas, \"Liberation Mono\", monospace",
+      "heroColumns": "887.5px 248.5px"
+    },
+    {
+      "edition": "domestic",
+      "lang": "en",
+      "width": 1440,
+      "scale": 100,
+      "scrollWidth": 1440,
+      "fontSize": "16px",
+      "overflow": [],
+      "images": [
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.0002076196408180575
+        },
+        {
+          "src": "./assets/terminal-domestic.png",
+          "loaded": true,
+          "ratioError": 0.00041937513105477775
+        },
+        {
+          "src": "./assets/desktop-ai.png",
+          "loaded": true,
+          "ratioError": 0.002230151650312262
+        },
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.0005352363960751116
+        },
+        {
+          "src": "./assets/command-domestic.png",
+          "loaded": true,
+          "ratioError": 0.00017427675148135036
+        },
+        {
+          "src": "./assets/settings-domestic.png",
+          "loaded": true,
+          "ratioError": 0.00017427675148135036
+        },
+        {
+          "src": "./assets/unfolded-terminal.png",
+          "loaded": true,
+          "ratioError": 0.0007137877228511336
+        }
+      ],
+      "background": "rgb(12, 14, 15)",
+      "headingFont": "ui-monospace, \"SF Mono\", SFMono-Regular, Menlo, Consolas, \"Liberation Mono\", monospace",
+      "heroColumns": "856.25px 239.75px"
+    },
+    {
+      "edition": "domestic",
+      "lang": "en",
+      "width": 1440,
+      "scale": 200,
+      "scrollWidth": 1440,
+      "fontSize": "32px",
+      "overflow": [],
+      "images": [
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.0007894736842106731
+        },
+        {
+          "src": "./assets/terminal-domestic.png",
+          "loaded": true,
+          "ratioError": 0.0010632642211589882
+        },
+        {
+          "src": "./assets/desktop-ai.png",
+          "loaded": true,
+          "ratioError": 0.0012114685691211324
+        },
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.00016144656118810552
+        },
+        {
+          "src": "./assets/command-domestic.png",
+          "loaded": true,
+          "ratioError": 0
+        },
+        {
+          "src": "./assets/settings-domestic.png",
+          "loaded": true,
+          "ratioError": 0
+        },
+        {
+          "src": "./assets/unfolded-terminal.png",
+          "loaded": true,
+          "ratioError": 0.0008256770551853254
+        }
+      ],
+      "background": "rgb(12, 14, 15)",
+      "headingFont": "ui-monospace, \"SF Mono\", SFMono-Regular, Menlo, Consolas, \"Liberation Mono\", monospace",
+      "heroColumns": "1012.5px 283.5px"
+    },
+    {
+      "edition": "domestic",
+      "lang": "en",
+      "focus": {
+        "class": "skip-link",
+        "visible": true,
+        "outline": "solid",
+        "width": "2px",
+        "color": "rgb(95, 211, 141)",
+        "top": 8
+      }
+    },
+    {
+      "edition": "domestic",
+      "lang": "en",
+      "downloadAnchor": 338.90625
+    },
+    {
+      "edition": "domestic",
+      "lang": "en",
+      "languageRoundTrip": true
+    },
+    {
+      "edition": "domestic",
+      "lang": "en",
+      "motion": {
+        "reduced": true,
+        "animations": 0,
+        "scroll": "auto"
+      }
+    },
+    {
+      "edition": "domestic",
+      "lang": "zh",
+      "width": 375,
+      "scale": 100,
+      "scrollWidth": 375,
+      "fontSize": "16px",
+      "overflow": [],
+      "images": [
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.003908285565398684
+        },
+        {
+          "src": "./assets/terminal-domestic.png",
+          "loaded": true,
+          "ratioError": 0.00017427675148135036
+        },
+        {
+          "src": "./assets/desktop-ai.png",
+          "loaded": true,
+          "ratioError": 0.0026026604973974354
+        },
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.0026026604973974354
+        },
+        {
+          "src": "./assets/command-domestic.png",
+          "loaded": true,
+          "ratioError": 0.00017427675148135036
+        },
+        {
+          "src": "./assets/settings-domestic.png",
+          "loaded": true,
+          "ratioError": 0.00017427675148135036
+        },
+        {
+          "src": "./assets/unfolded-terminal.png",
+          "loaded": true,
+          "ratioError": 0.0008056459669363303
+        }
+      ],
+      "background": "rgb(12, 14, 15)",
+      "headingFont": "ui-monospace, \"SF Mono\", SFMono-Regular, Menlo, Consolas, \"Liberation Mono\", monospace",
+      "heroColumns": "343px"
+    },
+    {
+      "edition": "domestic",
+      "lang": "zh",
+      "width": 375,
+      "scale": 200,
+      "scrollWidth": 375,
+      "fontSize": "32px",
+      "overflow": [],
+      "images": [
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.004314063848145144
+        },
+        {
+          "src": "./assets/terminal-domestic.png",
+          "loaded": true,
+          "ratioError": 0.00024216984178238032
+        },
+        {
+          "src": "./assets/desktop-ai.png",
+          "loaded": true,
+          "ratioError": 0.00328947368421062
+        },
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.00328947368421062
+        },
+        {
+          "src": "./assets/command-domestic.png",
+          "loaded": true,
+          "ratioError": 0
+        },
+        {
+          "src": "./assets/settings-domestic.png",
+          "loaded": true,
+          "ratioError": 0
+        },
+        {
+          "src": "./assets/unfolded-terminal.png",
+          "loaded": true,
+          "ratioError": 0.001098901098901095
+        }
+      ],
+      "background": "rgb(12, 14, 15)",
+      "headingFont": "ui-monospace, \"SF Mono\", SFMono-Regular, Menlo, Consolas, \"Liberation Mono\", monospace",
+      "heroColumns": "311px"
+    },
+    {
+      "edition": "domestic",
+      "lang": "zh",
+      "width": 1280,
+      "scale": 100,
+      "scrollWidth": 1280,
+      "fontSize": "16px",
+      "overflow": [],
+      "images": [
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.0002076196408180575
+        },
+        {
+          "src": "./assets/terminal-domestic.png",
+          "loaded": true,
+          "ratioError": 0.00041937513105477775
+        },
+        {
+          "src": "./assets/desktop-ai.png",
+          "loaded": true,
+          "ratioError": 0.002230151650312262
+        },
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.0005352363960751116
+        },
+        {
+          "src": "./assets/command-domestic.png",
+          "loaded": true,
+          "ratioError": 0.00017427675148135036
+        },
+        {
+          "src": "./assets/settings-domestic.png",
+          "loaded": true,
+          "ratioError": 0.00017427675148135036
+        },
+        {
+          "src": "./assets/unfolded-terminal.png",
+          "loaded": true,
+          "ratioError": 0.0007137877228511336
+        }
+      ],
+      "background": "rgb(12, 14, 15)",
+      "headingFont": "ui-monospace, \"SF Mono\", SFMono-Regular, Menlo, Consolas, \"Liberation Mono\", monospace",
+      "heroColumns": "856.25px 239.75px"
+    },
+    {
+      "edition": "domestic",
+      "lang": "zh",
+      "width": 1280,
+      "scale": 200,
+      "scrollWidth": 1280,
+      "fontSize": "32px",
+      "overflow": [],
+      "images": [
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.0002001200720433971
+        },
+        {
+          "src": "./assets/terminal-domestic.png",
+          "loaded": true,
+          "ratioError": 0.0013157894736842146
+        },
+        {
+          "src": "./assets/desktop-ai.png",
+          "loaded": true,
+          "ratioError": 0.0014182161991806996
+        },
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.002839833396440783
+        },
+        {
+          "src": "./assets/command-domestic.png",
+          "loaded": true,
+          "ratioError": 0.000053163211057971616
+        },
+        {
+          "src": "./assets/settings-domestic.png",
+          "loaded": true,
+          "ratioError": 0.000053163211057971616
+        },
+        {
+          "src": "./assets/unfolded-terminal.png",
+          "loaded": true,
+          "ratioError": 0.0002989010989010721
+        }
+      ],
+      "background": "rgb(12, 14, 15)",
+      "headingFont": "ui-monospace, \"SF Mono\", SFMono-Regular, Menlo, Consolas, \"Liberation Mono\", monospace",
+      "heroColumns": "887.5px 248.5px"
+    },
+    {
+      "edition": "domestic",
+      "lang": "zh",
+      "width": 1440,
+      "scale": 100,
+      "scrollWidth": 1440,
+      "fontSize": "16px",
+      "overflow": [],
+      "images": [
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.0002076196408180575
+        },
+        {
+          "src": "./assets/terminal-domestic.png",
+          "loaded": true,
+          "ratioError": 0.00041937513105477775
+        },
+        {
+          "src": "./assets/desktop-ai.png",
+          "loaded": true,
+          "ratioError": 0.002230151650312262
+        },
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.0005352363960751116
+        },
+        {
+          "src": "./assets/command-domestic.png",
+          "loaded": true,
+          "ratioError": 0.00017427675148135036
+        },
+        {
+          "src": "./assets/settings-domestic.png",
+          "loaded": true,
+          "ratioError": 0.00017427675148135036
+        },
+        {
+          "src": "./assets/unfolded-terminal.png",
+          "loaded": true,
+          "ratioError": 0.0007137877228511336
+        }
+      ],
+      "background": "rgb(12, 14, 15)",
+      "headingFont": "ui-monospace, \"SF Mono\", SFMono-Regular, Menlo, Consolas, \"Liberation Mono\", monospace",
+      "heroColumns": "856.25px 239.75px"
+    },
+    {
+      "edition": "domestic",
+      "lang": "zh",
+      "width": 1440,
+      "scale": 200,
+      "scrollWidth": 1440,
+      "fontSize": "32px",
+      "overflow": [],
+      "images": [
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.0007894736842106731
+        },
+        {
+          "src": "./assets/terminal-domestic.png",
+          "loaded": true,
+          "ratioError": 0.0010632642211589882
+        },
+        {
+          "src": "./assets/desktop-ai.png",
+          "loaded": true,
+          "ratioError": 0.0012114685691211324
+        },
+        {
+          "src": "./assets/desktop-workspace.png",
+          "loaded": true,
+          "ratioError": 0.00016144656118810552
+        },
+        {
+          "src": "./assets/command-domestic.png",
+          "loaded": true,
+          "ratioError": 0
+        },
+        {
+          "src": "./assets/settings-domestic.png",
+          "loaded": true,
+          "ratioError": 0
+        },
+        {
+          "src": "./assets/unfolded-terminal.png",
+          "loaded": true,
+          "ratioError": 0.0008256770551853254
+        }
+      ],
+      "background": "rgb(12, 14, 15)",
+      "headingFont": "ui-monospace, \"SF Mono\", SFMono-Regular, Menlo, Consolas, \"Liberation Mono\", monospace",
+      "heroColumns": "1012.5px 283.5px"
+    },
+    {
+      "edition": "domestic",
+      "lang": "zh",
+      "focus": {
+        "class": "skip-link",
+        "visible": true,
+        "outline": "solid",
+        "width": "2px",
+        "color": "rgb(95, 211, 141)",
+        "top": 8
+      }
+    },
+    {
+      "edition": "domestic",
+      "lang": "zh",
+      "downloadAnchor": 338.1875
+    },
+    {
+      "edition": "domestic",
+      "lang": "zh",
+      "languageRoundTrip": true
+    },
+    {
+      "edition": "domestic",
+      "lang": "zh",
+      "motion": {
+        "reduced": true,
+        "animations": 0,
+        "scroll": "auto"
+      }
+    }
+  ],
+  "screenshots": [
+    "international-en-375-hero.png",
+    "international-en-375-features.png",
+    "international-en-375-text200.png",
+    "international-en-1440-hero.png",
+    "international-en-1440-features.png",
+    "international-en-1440-downloads.png",
+    "international-en-keyboard-focus.png",
+    "international-zh-375-hero.png",
+    "international-zh-375-features.png",
+    "international-zh-375-text200.png",
+    "international-zh-1440-hero.png",
+    "international-zh-1440-features.png",
+    "international-zh-1440-downloads.png",
+    "domestic-en-375-hero.png",
+    "domestic-en-375-features.png",
+    "domestic-en-1440-hero.png",
+    "domestic-en-1440-features.png",
+    "domestic-en-1440-downloads.png",
+    "domestic-zh-375-hero.png",
+    "domestic-zh-375-features.png",
+    "domestic-zh-1440-hero.png",
+    "domestic-zh-1440-features.png",
+    "domestic-zh-1440-downloads.png"
+  ],
+  "requests": [
+    "http://127.0.0.1:4173/index.html",
+    "http://127.0.0.1:4173/styles.css",
+    "http://127.0.0.1:4173/assets/desktop-workspace.png",
+    "http://127.0.0.1:4173/assets/terminal.png",
+    "http://127.0.0.1:4173/tokens.css",
+    "http://127.0.0.1:4173/favicon.svg",
+    "http://127.0.0.1:4173/assets/desktop-ai.png",
+    "http://127.0.0.1:4173/assets/command.png",
+    "http://127.0.0.1:4173/assets/accounts.png",
+    "http://127.0.0.1:4173/assets/unfolded-terminal.png",
+    "http://127.0.0.1:4173/zh.html",
+    "http://127.0.0.1:4174/index.html",
+    "http://127.0.0.1:4174/styles.css",
+    "http://127.0.0.1:4174/assets/desktop-workspace.png",
+    "http://127.0.0.1:4174/assets/terminal-domestic.png",
+    "http://127.0.0.1:4174/tokens.css",
+    "http://127.0.0.1:4174/favicon.svg",
+    "http://127.0.0.1:4174/assets/desktop-ai.png",
+    "http://127.0.0.1:4174/assets/command-domestic.png",
+    "http://127.0.0.1:4174/assets/settings-domestic.png",
+    "http://127.0.0.1:4174/assets/unfolded-terminal.png",
+    "http://127.0.0.1:4174/zh.html"
+  ],
+  "externalRequests": [],
+  "errors": []
+}
