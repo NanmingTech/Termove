@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/remote/conncontroller"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/telemetry"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/waveobj"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wconfig"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wcore"
@@ -63,6 +64,7 @@ func (cs *ClientService) AgreeTos(ctx context.Context) (waveobj.UpdatesRtnType, 
 		return nil, fmt.Errorf("error updating client data: %w", err)
 	}
 	wcore.BootstrapStarterLayout(ctx)
+	go telemetry.ReportFirstOpen()
 	return waveobj.ContextGetUpdatesRtn(ctx), nil
 }
 

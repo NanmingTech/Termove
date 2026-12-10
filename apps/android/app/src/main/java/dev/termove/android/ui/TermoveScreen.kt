@@ -33,6 +33,13 @@ fun TermoveScreen(workspace: TerminalWorkspace?, onNewSession: () -> Unit) {
     var rememberInterface by remember { mutableStateOf(false) }
     var chosenInterface by remember { mutableStateOf("chat") }
     var help by rememberSaveable { mutableStateOf(false) }
+    val feature = when {
+        settings || accounts || aiSettings || help -> "settings"
+        page == "codex" -> "ai"
+        page == "remote" || (page == "terminal" && workspace?.selected?.remote == true) -> "ssh"
+        else -> page
+    }
+    LaunchedEffect(feature) { dev.termove.android.UsageStats.page(feature) }
     var closeTarget by remember { mutableStateOf<ShellSession?>(null) }
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val drawerVisible = drawer.isOpen || drawer.targetValue == DrawerValue.Open

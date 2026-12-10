@@ -12,7 +12,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/panichandler"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/telemetry/telemetrydata"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/daystr"
@@ -23,6 +22,7 @@ import (
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wconfig"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wstore"
+	"github.com/google/uuid"
 )
 
 const MaxTzNameLen = 50
@@ -61,30 +61,30 @@ type ActivityType struct {
 }
 
 type TelemetryData struct {
-	ActiveMinutes         int                          `json:"activeminutes"`
-	FgMinutes             int                          `json:"fgminutes"`
-	OpenMinutes           int                          `json:"openminutes"`
+	ActiveMinutes          int                          `json:"activeminutes"`
+	FgMinutes              int                          `json:"fgminutes"`
+	OpenMinutes            int                          `json:"openminutes"`
 	TermoveAIActiveMinutes int                          `json:"waveaiactiveminutes,omitempty"`
 	TermoveAIFgMinutes     int                          `json:"waveaifgminutes,omitempty"`
-	NumTabs               int                          `json:"numtabs"`
-	NumBlocks             int                          `json:"numblocks,omitempty"`
-	NumWindows            int                          `json:"numwindows,omitempty"`
-	NumWS                 int                          `json:"numws,omitempty"`
-	NumWSNamed            int                          `json:"numwsnamed,omitempty"`
-	NumSSHConn            int                          `json:"numsshconn,omitempty"`
-	NumWSLConn            int                          `json:"numwslconn,omitempty"`
-	NumMagnify            int                          `json:"nummagnify,omitempty"`
-	NewTab                int                          `json:"newtab"`
-	NumStartup            int                          `json:"numstartup,omitempty"`
-	NumShutdown           int                          `json:"numshutdown,omitempty"`
-	NumPanics             int                          `json:"numpanics,omitempty"`
-	NumAIReqs             int                          `json:"numaireqs,omitempty"`
-	SetTabTheme           int                          `json:"settabtheme,omitempty"`
-	Displays              []wshrpc.ActivityDisplayType `json:"displays,omitempty"`
-	Renderers             map[string]int               `json:"renderers,omitempty"`
-	Blocks                map[string]int               `json:"blocks,omitempty"`
-	WshCmds               map[string]int               `json:"wshcmds,omitempty"`
-	Conn                  map[string]int               `json:"conn,omitempty"`
+	NumTabs                int                          `json:"numtabs"`
+	NumBlocks              int                          `json:"numblocks,omitempty"`
+	NumWindows             int                          `json:"numwindows,omitempty"`
+	NumWS                  int                          `json:"numws,omitempty"`
+	NumWSNamed             int                          `json:"numwsnamed,omitempty"`
+	NumSSHConn             int                          `json:"numsshconn,omitempty"`
+	NumWSLConn             int                          `json:"numwslconn,omitempty"`
+	NumMagnify             int                          `json:"nummagnify,omitempty"`
+	NewTab                 int                          `json:"newtab"`
+	NumStartup             int                          `json:"numstartup,omitempty"`
+	NumShutdown            int                          `json:"numshutdown,omitempty"`
+	NumPanics              int                          `json:"numpanics,omitempty"`
+	NumAIReqs              int                          `json:"numaireqs,omitempty"`
+	SetTabTheme            int                          `json:"settabtheme,omitempty"`
+	Displays               []wshrpc.ActivityDisplayType `json:"displays,omitempty"`
+	Renderers              map[string]int               `json:"renderers,omitempty"`
+	Blocks                 map[string]int               `json:"blocks,omitempty"`
+	WshCmds                map[string]int               `json:"wshcmds,omitempty"`
+	Conn                   map[string]int               `json:"conn,omitempty"`
 }
 
 func (tdata TelemetryData) Value() (driver.Value, error) {
@@ -282,6 +282,9 @@ func RecordTEvent(ctx context.Context, tevent *telemetrydata.TEvent) error {
 		return err
 	}
 	tevent.EnsureTimestamps()
+	if err := recordUsage(ctx, tevent); err != nil {
+		return err
+	}
 
 	// Set AppFirstDay if on same calendar day as TOS agreement
 	tosAgreedTs := GetTosAgreedTs()

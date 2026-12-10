@@ -61,11 +61,23 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (BuildConfig.PUBLISHED_BUILD) FirstOpen.report(applicationContext)
+        UsageStats.resume(applicationContext)
         workspace?.files?.refreshStorage()
         workspace?.agents?.let { agents ->
             if (agents.account.connected) agents.account.refreshAccount()
             agents.refreshAccounts()
         }
+    }
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        UsageStats.input()
+    }
+
+    override fun onPause() {
+        UsageStats.pause()
+        super.onPause()
     }
 
     override fun onDestroy() {

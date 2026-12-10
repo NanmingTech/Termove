@@ -15,7 +15,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/joho/godotenv"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/authkey"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/blockcontroller"
@@ -49,6 +48,7 @@ import (
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wslconn"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wstore"
 	"github.com/NanmingTech/Termove/protocols/sessionhost/migration"
+	"github.com/joho/godotenv"
 )
 
 // these are set at build time
@@ -57,7 +57,7 @@ var BuildTime = "0"
 
 const InitialTelemetryWait = 10 * time.Second
 const TelemetryTick = 2 * time.Minute
-const TelemetryInterval = 4 * time.Hour
+const TelemetryInterval = 5 * time.Minute
 const TelemetryInitialCountsWait = 5 * time.Second
 const TelemetryCountsInterval = 1 * time.Hour
 const BackupCleanupTick = 2 * time.Minute
@@ -133,57 +133,18 @@ func telemetryLoop() {
 	}
 }
 
-func diagnosticLoop() {
-	defer func() {
-		panichandler.PanicHandler("diagnosticLoop", recover())
-	}()
-	if os.Getenv("TERMOVE_NOPING") != "" {
-		log.Printf("TERMOVE_NOPING set, disabling diagnostic ping\n")
-		return
-	}
-	var lastSentDate string
-	time.Sleep(InitialDiagnosticWait)
-	for {
-		currentDate := time.Now().Format("2006-01-02")
-		if lastSentDate == "" || lastSentDate != currentDate {
-			if sendDiagnosticPing() {
-				lastSentDate = currentDate
-			}
-		}
-		time.Sleep(DiagnosticTick)
-	}
-}
-
-func sendDiagnosticPing() bool {
-	ctx, cancelFn := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancelFn()
-
-	rpcClient := wshclient.GetBareRpcClient()
-	isOnline, err := wshclient.NetworkOnlineCommand(rpcClient, &wshrpc.RpcOpts{Route: "electron", Timeout: 2000})
-	if err != nil || !isOnline {
-		return false
-	}
-	clientId := wstore.GetClientId()
-	usageTelemetry := telemetry.IsTelemetryEnabled()
-	wcloud.SendDiagnosticPing(ctx, clientId, usageTelemetry)
-	return true
-}
-
 func setupTelemetryConfigHandler() {
 	watcher := wconfig.GetWatcher()
 	if watcher == nil {
 		return
 	}
-	currentConfig := watcher.GetFullConfig()
-	currentTelemetryEnabled := currentConfig.Settings.TelemetryEnabled
-
-	watcher.RegisterUpdateHandler(func(newConfig wconfig.FullConfigType) {
-		newTelemetryEnabled := newConfig.Settings.TelemetryEnabled
-		if newTelemetryEnabled != currentTelemetryEnabled {
-			currentTelemetryEnabled = newTelemetryEnabled
-			wcore.GoSendNoTelemetryUpdate(newTelemetryEnabled)
+	clearDisabled := func(config wconfig.FullConfigType) {
+		if !config.Settings.TelemetryEnabled {
+			_ = telemetry.ClearUsage(context.Background())
 		}
-	})
+	}
+	clearDisabled(watcher.GetFullConfig())
+	watcher.RegisterUpdateHandler(clearDisabled)
 }
 
 func backupCleanupLoop() {
@@ -555,6 +516,7 @@ func main() {
 	}
 	if firstLaunch {
 		log.Printf("first launch detected")
+		telemetry.QueueFirstOpen()
 	}
 	err = clearTempFiles()
 	if err != nil {
@@ -580,11 +542,11 @@ func main() {
 	maybeStartPprofServer()
 	go stdinReadWatch()
 	go telemetryLoop()
-	go diagnosticLoop()
 	setupTelemetryConfigHandler()
 	go updateTelemetryCountsLoop()
 	go backupCleanupLoop()
 	go startupActivityUpdate(firstLaunch) // must be after startConfigWatcher()
+	go telemetry.ReportFirstOpen()
 	blocklogger.InitBlockLogger()
 	jobcontroller.InitJobController()
 	blockcontroller.InitBlockController()

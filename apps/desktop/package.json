@@ -7,7 +7,7 @@
     "productName": "Termove",
     "description": "Cross-device AI terminal by Nanming Tech",
     "license": "Apache-2.0",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "homepage": "https://termove.nanmingtech.com",
     "build": {
         "appId": "dev.commandline.termove"

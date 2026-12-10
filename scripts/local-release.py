@@ -67,7 +67,8 @@ def android(directory, env, commit, version):
     for edition in ("international", "domestic"):
         subprocess.run([sys.executable, "tools/prepare-runtime.py", "--distribution", edition,
                         "--ndk", sdk / "ndk/28.2.13676358"], cwd=ANDROID, env=env, check=True)
-        subprocess.run(["./gradlew", "assembleDebug", "-PtermoveDistribution=" + edition, "-PtermoveAbi=arm64-v8a"],
+        subprocess.run(["./gradlew", "assembleDebug", "-PtermoveDistribution=" + edition, "-PtermoveAbi=arm64-v8a",
+                        "-PtermovePublication=true"],
                        cwd=ANDROID, env=env, check=True)
         apk = directory / f"Termove-{edition}-debug.apk"
         shutil.copyfile(ANDROID / "app/build/outputs/apk/debug/app-debug.apk", apk)

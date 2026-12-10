@@ -2,7 +2,7 @@
 export const siteOrigin = 'https://termove.nanmingtech.com';
 export const repository = 'NanmingTech/Termove-Releases';
 export const sourceRepository = 'https://github.com/NanmingTech/Termove';
-export const tag = 'v0.1.0';
+export const tag = 'v0.1.1';
 export const releases = `https://github.com/${repository}/releases`;
 export const sourceArchive = `${releases}/download/${tag}/Termove-Android-source.tar.gz`;
 export const desktopNotices = `${releases}/download/${tag}/Termove-desktop-notices.zip`;
@@ -31,7 +31,7 @@ export function releaseFilename(name, release = tag) {
 }
 
 export const routes = new Map();
-for (const release of new Set([legacyTag, tag])) {
+for (const release of new Set([legacyTag, 'v0.1.0', tag])) {
   for (const domestic of [false, true]) {
     for (const language of ['en', 'zh']) {
       for (const [, links] of downloadGroups(domestic, release)) {

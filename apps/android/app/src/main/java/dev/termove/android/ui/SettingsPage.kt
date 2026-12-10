@@ -4,13 +4,18 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.ui.platform.LocalContext
+import dev.termove.android.UsageStats
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import dev.termove.android.terminal.TerminalWorkspace
 
 @Composable
 internal fun SettingsPage(workspace: TerminalWorkspace, onAccounts: () -> Unit, onModels: () -> Unit, onClose: () -> Unit) {
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    val ctx = LocalContext.current
+    var usageEnabled by remember { mutableStateOf(UsageStats.enabled(ctx)) }
     FullPage("设置与运行环境", onClose) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
             SectionLabel("服务")
@@ -21,6 +26,9 @@ internal fun SettingsPage(workspace: TerminalWorkspace, onAccounts: () -> Unit, 
             ListItem(headlineContent={ Text("已装软件包") }, supportingContent={ Text(workspace.runtime.installedPackages() + "\n终端输入 pkg search 查看可装工具；pkg reset --yes 全部清掉") }, leadingContent={ TermoveIcon("terminal") })
             ListItem(headlineContent={ Text("本机文件") }, supportingContent={ Text("~") }, leadingContent={ TermoveIcon("folder") })
             SectionLabel("关于")
+            ListItem(headlineContent={ Text("使用统计") }, supportingContent={ Text("按随机安装编号向南溟科技发送使用时长和功能次数") },
+                trailingContent={ Switch(checked=usageEnabled, onCheckedChange={ UsageStats.enable(ctx, it); usageEnabled=it }) })
+            QuietButton(onClick = { uriHandler.openUri("https://termove.nanmingtech.com/zh#privacy") }) { Text("隐私政策") }
             ListItem(headlineContent={ Text("Termove ${dev.termove.android.BuildConfig.VERSION_NAME}") }, supportingContent={ Text("南溟科技 · Nanming Tech") })
             ListItem(headlineContent={ Text("开源许可") }, supportingContent={ Text("GPL-3.0-only · Termux 终端组件（含 Apache-2.0 部分）") })
         }

@@ -3,6 +3,15 @@ import { tag } from './downloads.mjs';
 // Keep every English/Chinese pair together. Product claims come from the task
 // and the runtime checks recorded in README.md, not upstream marketing.
 export const copy = {
+  privacy: { en: 'Privacy policy', zh: '隐私政策' },
+  firstOpenPrivacy: {
+    en: 'Starting with 0.1.1, Termove sends Nanming Tech the platform, app version and edition once on first use of a new installation. Our website uses Cloudflare to receive the request and count first opens by day. The counter stores no IP address, account, device identifier or terminal content. Network providers process connection information such as IP addresses to deliver the request. On desktop the counter follows your usage statistics preference. Contact Nanming Tech using the feedback form below.',
+    zh: '从 0.1.1 起，新安装的 Termove 在首次使用时向南溟科技发送平台、应用版本和发行版。官网通过 Cloudflare 接收请求，按日统计首次打开次数。计数记录不保存 IP 地址、账号、设备标识或终端内容。网络服务商在传输请求时会处理 IP 地址等连接信息。桌面端遵循使用统计设置。如需联系南溟科技，请使用下方的反馈表单。',
+  },
+  usagePrivacy: {
+    en: 'When usage statistics are enabled, Nanming Tech also receives daily foreground and active time and counters for terminal, SSH, files and AI, with platform, app version, edition and a random installation ID. We use these totals to see how features are used over time. The ID applies to one installation or desktop profile. Commands, file paths, host addresses and conversations are excluded. Desktop uses the usage statistics setting. Android users can opt in under Settings. Turning it off clears pending usage data and the local ID. The website processes reports through Cloudflare Analytics Engine.',
+    zh: '启用使用统计后，南溟科技还会收到按天汇总的前台时长、活跃时长和终端、SSH、文件、AI 的功能计数，以及平台、版本、发行版和随机安装编号，用于了解功能在一段时间内的使用情况。编号对应一次安装或一个桌面配置，不关联账号。上报不含命令正文、文件路径、连接地址和对话。桌面沿用使用统计开关；安卓可在设置中开启。关闭后会清除本机待发送的使用统计和随机编号。官网使用 Cloudflare Analytics Engine 处理报表。',
+  },
   sourceCode: { en: 'Source code', zh: '源代码' },
   skip: { en: 'Skip to content', zh: '跳到正文' },
   navigation: { en: 'Main navigation', zh: '主导航' },

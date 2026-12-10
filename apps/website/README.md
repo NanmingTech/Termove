@@ -90,10 +90,14 @@ npm test
 node apps/website/scripts/downloads.mjs                 # 最近 7 天，默认看人
 node apps/website/scripts/downloads.mjs --days 30       # 支持 1–92 天
 node apps/website/scripts/downloads.mjs --days 7 --bots # 只看识别出的爬虫
+node apps/website/scripts/downloads.mjs --days 7 --first-opens # 已上报的首次打开次数
+node apps/website/scripts/downloads.mjs --days 7 --usage # 按随机安装号、UTC 日、版本、平台和指标查看累计值
 ```
 
 - **官网点击数**统计这段时间内到达有效下载地址的 GET 请求。一个人点两次就计两次，取消下载也会留下点击记录。报表按 UTC 日期、安装包（发行标签和文件名）、来源网站和国家汇总两版点击，按 Analytics Engine 的采样权重计数。
 - **GitHub 累计下载数**来自公开发布仓库当前发行标签下每个安装包的 `download_count`，包括官网、GitHub、其他来源和机器人。迁移之前的 GitHub 计数保留在原仓库，官网点击历史仍在同一数据集。它不受报表天数或爬虫开关影响。两组数字都不能证明安装成功。
+- **首次打开次数**使用独立的 `termove-first-open` 索引，按收到请求的 UTC 日期、平台、版本及发行版汇总。重装、清除数据或新建桌面配置可能再次计数。桌面尊重现有统计开关。网络中断且结果不明时宁可漏计，避免重复计数。公开接口没有设备身份验证，因此不能用来核实独立人数。
+- **使用统计**使用 `termove-usage`，每个安装、日期、平台、版本、发行版和指标取累计最大值，重传相同快照只计一次。时长单位为秒，桌面按已有的活跃/前台分钟估算；安卓按前台时间和最近一分钟的交互估算。桌面计终端/文件块创建、SSH 连接、AI 面板打开和命令次数；安卓计进入终端、远程、文件、AI 页及其活跃时长。安卓设置主动开启，桌面沿用使用统计开关。编号仅用于此报表，重装、换配置或关闭后重开可能生成新编号。
 - 记录使用 `nanming_site_visits`。国际版的网站名是 `termove`，国内版是 `termove-cn`。`blob2` 里的下载路径带有页面语言、发行标签和文件名。例如 `/domestic/download/zh/v0.14.17/Termove-domestic-debug.apk` 来自国内中文页。标签 v0.14.17 中两个 APK 的应用版本都是 v0.8.0。
 - 从外站进入官网时，服务器只把来源主机名和认可的公开推广标签带到语言切换和下载链接。小红书和 X 的推广链接可分别加 `?utm_source=xiaohongshu` 和 `?utm_source=x`。可用标签在 `cloudflare/_worker.js` 的 `campaigns` 中维护。浏览器未提供来源且没有有效标签时显示 `direct`。服务器不保存 IP、完整 User-Agent、Cookie、来源页面的完整 URL 或点击者标识。
 - 本地运行预览后可打开 `http://127.0.0.1:4173/zh?utm_source=x` 检查下载按钮，或用 `curl -I http://127.0.0.1:4173/download/zh/v0.14.17/Termove-international-debug.apk` 查看 302 和目标地址。本地预览不会写入线上数据集。

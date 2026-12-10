@@ -1,6 +1,7 @@
 import { routes, siteOrigin, tag } from '../src/downloads.mjs';
 import { notFound } from '../src/not-found.mjs';
 import { describeVisit } from './visit.js';
+import { receiveUsage } from './usage.js';
 import { createFeedbackHandler } from './feedback.js';
 
 const handleFeedback = createFeedbackHandler();
@@ -58,6 +59,25 @@ function count(request, env, ctx, url, site) {
 
 async function serve(request, env, ctx, submitFeedback) {
   const url = new URL(request.url);
+  if (url.pathname === '/api/usage') {
+    if (url.origin !== siteOrigin || url.search) return new Response(null, {status:404});
+    return receiveUsage(request, env);
+  }
+  if (url.pathname.startsWith('/api/first-open/')) {
+    const match = /^\/api\/first-open\/(0\.1\.1)\/(android\/(?:domestic|international)|(?:windows|macos|linux)\/desktop)$/.exec(url.pathname);
+    if (!match || url.origin !== siteOrigin || url.search) return new Response(null, { status: 404 });
+    if (request.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } });
+    if (request.headers.has('Transfer-Encoding') || Number(request.headers.get('Content-Length')) > 0) {
+      return new Response(null, { status: 400 });
+    }
+    const [platform, edition] = match[2].split('/');
+    try {
+      await env.VISITS.writeDataPoint({ indexes: ['termove-first-open'], blobs: [platform, match[1], edition], doubles: [1] });
+      return new Response(null, { status: 204 });
+    } catch {
+      return new Response(null, { status: 503 });
+    }
+  }
   const feedback = feedbackRoute.exec(url.pathname);
   if (['termbay.nanmingtech.com', 'waddle.nanmingtech.com'].includes(url.hostname)) {
     if (feedback && request.method === 'POST') return submitFeedback(request, env, feedback, attribution(request, url));

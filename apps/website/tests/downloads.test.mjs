@@ -7,6 +7,28 @@ import { report } from '../scripts/downloads.mjs';
 
 const origin = 'https://termove.nanmingtech.com';
 const path = '/download/en/v0.14.17/Termove-domestic-debug.apk';
+test('first open records only the published build dimensions on the production origin', async () => {
+  const points = [];
+  const env = { VISITS: { writeDataPoint: point => points.push(point) }, ASSETS: { fetch: () => new Response(null, { status: 404 }) } };
+  const route = '/api/first-open/0.1.1/android/domestic';
+  const request = (url, method = 'POST') => worker.fetch(new Request(url, {
+    method, headers: { 'CF-Connecting-IP': '192.0.2.4', Cookie: 'private=1' },
+  }), env, {});
+  assert.equal((await request(origin + route)).status, 204);
+  assert.equal((await request(origin + route, 'GET')).status, 405);
+  for (const url of [origin + route + '?id=abc', origin + route.replace('android', 'windows'),
+    origin + route.replace('0.1.1', '1.2.3'), 'https://preview.pages.dev' + route]) {
+    assert.equal((await request(url)).status, 404);
+  }
+  assert.deepEqual(points, [{ indexes: ['termove-first-open'], blobs: ['android', '0.1.1', 'domestic'], doubles: [1] }]);
+  for (const pair of ['android/international', 'macos/desktop', 'windows/desktop', 'linux/desktop']) {
+    assert.equal((await request(origin + route.replace('android/domestic', pair))).status, 204);
+  }
+  const previous = '/download/en/v0.1.0/Termove-international-debug.apk';
+  const redirect = await request(origin + previous, 'HEAD');
+  assert.equal(redirect.status, 302);
+  assert.equal(redirect.headers.get('Location'), 'https://github.com/NanmingTech/Termove-Releases/releases/download/v0.1.0/Termove-international-debug.apk');
+});
 const assets = { fetch(request) {
   const pagePath = new URL(request.url).pathname;
   const download = pagePath === '/zh' ? path.replace('/en/', '/zh/') : path;

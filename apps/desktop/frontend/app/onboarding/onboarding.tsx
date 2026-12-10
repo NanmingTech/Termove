@@ -39,6 +39,7 @@ const InitPage = ({
     const telemetrySetting = useSettingsKeyAtom("telemetry:enabled");
     const clientData = useAtomValue(ClientModel.getInstance().clientAtom);
     const [telemetryEnabled, setTelemetryEnabled] = useState<boolean>(!!telemetrySetting);
+    const [savingPreference, setSavingPreference] = useState(false);
     const setPageName = useSetAtom(pageNameAtom);
 
     const handleStarClick = async () => {
@@ -68,10 +69,11 @@ const InitPage = ({
     };
 
     const setTelemetry = (value: boolean) => {
+        setSavingPreference(true);
         fireAndForget(() =>
             telemetryUpdateFn(value).then(() => {
                 setTelemetryEnabled(value);
-            })
+            }).finally(() => setSavingPreference(false))
         );
     };
 
@@ -155,21 +157,22 @@ const InitPage = ({
                         </div>
                         <div className="flex flex-col items-start gap-1 flex-1">
                             <div className="text-secondary leading-5">
-                                Anonymous usage data helps us improve features you use.
+                                Share usage time and feature counts with Nanming Tech using a random installation ID.
                                 <br />
                                 <a
                                     className="text-secondary! hover:underline!"
                                     target="_blank"
-                                    href="https://www.waveterm.dev/privacy"
+                                    href="https://termove.nanmingtech.com/#privacy"
                                     rel="noopener"
                                 >
-                                    Privacy Policy
+                                    Termove privacy policy
                                 </a>
                             </div>
                             <label className="flex items-center gap-2 cursor-pointer text-secondary">
                                 <input
                                     type="checkbox"
                                     checked={telemetryEnabled}
+                                    disabled={savingPreference}
                                     onChange={(e) => setTelemetry(e.target.checked)}
                                     className="cursor-pointer accent-gray-500"
                                 />
@@ -181,7 +184,7 @@ const InitPage = ({
             </OverlayScrollbarsComponent>
             <footer className={`unselectable flex-shrink-0 ${isCompact ? "mt-2" : "mt-5"}`}>
                 <div className="flex flex-row items-center justify-center [&>button]:!px-5 [&>button]:!py-2 [&>button]:text-sm [&>button:not(:first-child)]:ml-2.5">
-                    <Button className="font-[600]" onClick={acceptTos}>
+                    <Button className="font-[600]" disabled={savingPreference} onClick={acceptTos}>
                         Continue
                     </Button>
                 </div>

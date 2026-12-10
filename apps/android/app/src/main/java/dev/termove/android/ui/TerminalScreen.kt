@@ -36,6 +36,10 @@ fun TerminalScreen(workspace: TerminalWorkspace?, onNewSession: () -> Unit, onAi
     val input = remember { InputState() }
     var terminalView by remember { mutableStateOf<TerminalView?>(null) }
     var aiContext by remember { mutableStateOf<TerminalContext?>(null) }
+    DisposableEffect(aiContext != null) {
+        dev.termove.android.UsageStats.aiSheet(aiContext != null)
+        onDispose { dev.termove.android.UsageStats.aiSheet(false) }
+    }
     var diagnose by remember { mutableStateOf(false) }
     var needsAi by remember { mutableStateOf(false) }
     var aiError by remember { mutableStateOf<String?>(null) }

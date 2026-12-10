@@ -16,8 +16,9 @@ android {
         applicationId = "dev.termove.mobile"
         minSdk = 26
         targetSdk = 35
-        versionCode = 10
-        versionName = "0.1.0"
+        versionCode = 11
+        versionName = "0.1.1"
+        buildConfigField("boolean", "PUBLISHED_BUILD", (providers.gradleProperty("termovePublication").orNull == "true").toString())
         buildConfigField("boolean", "BUNDLED_AGENTS", (distribution == "international").toString())
         testInstrumentationRunner = "dev.termove.android.TermoveTestRunner"
         ndk { abiFilters += listOf(providers.gradleProperty("termoveAbi").getOrElse("arm64-v8a")) }

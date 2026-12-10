@@ -18,6 +18,8 @@ test('each language has real local navigation, complete images, and platform-spe
       const html = await readFile(join(dir, file), 'utf8');
       assert.match(html, file === 'index.html' ? /<html lang="en">/ : /<html lang="zh-CN">/);
       assert.equal([...html.matchAll(/<h1\b/g)].length, 1);
+      assert.match(html, /href="#privacy"/);
+      assert.match(html, file === 'index.html' ? /count first opens by day/ : /按日统计首次打开次数/);
       assert.match(html, /href="\.\/" lang="en"/);
       assert.match(html, /href="\.\/zh" lang="zh-CN"/);
       assert.equal([...html.matchAll(/aria-current="page"/g)].length, 1);
@@ -39,12 +41,12 @@ test('each language has real local navigation, complete images, and platform-spe
         assert.ok(alt.length > 20);
       }
       const downloads = html.match(/<section id="downloads"[\s\S]*?<\/section>/)[0];
-      assert.match(downloads, /releases\/tag\/v0\.1\.0/);
+      assert.match(downloads, /releases\/tag\/v0\.1\.1/);
       assert.doesNotMatch(html, /v0\.14\.17|v0\.8\.0|安装后显示 TermBay/);
-      const prefix = `${dir === domestic ? '/domestic' : ''}/download/${file === 'index.html' ? 'en' : 'zh'}/v0.1.0/`;
+      const prefix = `${dir === domestic ? '/domestic' : ''}/download/${file === 'index.html' ? 'en' : 'zh'}/v0.1.1/`;
       const files = [];
       for (const [, href] of downloads.matchAll(/href="([^"]+)"/g)) {
-        if (href === 'https://github.com/NanmingTech/Termove-Releases/releases/tag/v0.1.0') continue;
+        if (href === 'https://github.com/NanmingTech/Termove-Releases/releases/tag/v0.1.1') continue;
         const { origin, pathname: path } = new URL(href);
         assert.equal(origin, 'https://termove.nanmingtech.com');
         assert.ok(path.startsWith(prefix));
@@ -55,7 +57,7 @@ test('each language has real local navigation, complete images, and platform-spe
           VISITS: { writeDataPoint: point => records.push(point) },
         }, { waitUntil: task => pending.push(task) });
         assert.equal(result.status, 302);
-        assert.equal(result.headers.get('Location'), 'https://github.com/NanmingTech/Termove-Releases/releases/download/v0.1.0/' + filename);
+        assert.equal(result.headers.get('Location'), 'https://github.com/NanmingTech/Termove-Releases/releases/download/v0.1.1/' + filename);
         assert.match(result.headers.get('Cache-Control'), /no-store/);
         await Promise.all(pending);
         assert.equal(records.length, 1);
@@ -66,8 +68,8 @@ test('each language has real local navigation, complete images, and platform-spe
       assert.match(downloads, file === 'index.html' ? /without storing IP addresses or using cookies/ : /不保存 IP 地址，不使用 cookie/);
       assert.deepEqual(files, [
         ...(dir === international ? ['Termove-international-debug.apk'] : []), 'Termove-domestic-debug.apk',
-        'Termove-darwin-arm64-0.1.0.dmg', 'Termove-darwin-x64-0.1.0.dmg',
-        'Termove-win32-x64-0.1.0.exe', 'termove-linux-x86_64-0.1.0.AppImage', 'termove-linux-amd64-0.1.0.deb',
+        'Termove-darwin-arm64-0.1.1.dmg', 'Termove-darwin-x64-0.1.1.dmg',
+        'Termove-win32-x64-0.1.1.exe', 'termove-linux-x86_64-0.1.1.AppImage', 'termove-linux-amd64-0.1.1.deb',
       ]);
       assert.equal([...downloads.matchAll(/class="download-row"/g)].length, 4);
       assert.doesNotMatch(html, /<script\b(?! type="application\/ld\+json">)|<iframe\b/);
@@ -196,7 +198,7 @@ test('sitemap, cards, language clusters and visible answers describe the same of
       const [app, faq] = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)[1])['@graph'];
       assert.equal(app['@id'], origin + '/#software');
       assert.equal(app.publisher['@id'], 'https://nanmingtech.com/#organization');
-      assert.equal(app.downloadUrl, 'https://github.com/NanmingTech/Termove-Releases/releases/tag/v0.1.0');
+      assert.equal(app.downloadUrl, 'https://github.com/NanmingTech/Termove-Releases/releases/tag/v0.1.1');
       for (const text of [html, llms]) {
         assert.doesNotMatch(text, /github\.com\/wu-zhonghua\//i);
         assert.match(text, /Termove-Android-source\.tar\.gz/);

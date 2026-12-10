@@ -41,6 +41,8 @@ Claude 侧用 `/dev` skill（[.claude/skills/dev/SKILL.md](../../.claude/skills/
 
 | 文档 | 标题 | 状态 | 上一份 |
 |---|---|---|---|
+| [2026-12-10-02-usage](2026-12-10-02-usage.md) | 按安装查看使用时长与功能 | 已实现 | [2026-12-10-01](2026-12-10-01-first-open.md) |
+| [2026-12-10-01-first-open](2026-12-10-01-first-open.md) | Termove 0.1.1 首次打开计数与发布 | 已实现 | [2026-12-09-07](2026-12-09-07-unified-version-0-1-0.md) |
 | [2026-12-09-09-nanming-github-migration](2026-12-09-09-nanming-github-migration.md) | GitHub 迁到 NanmingTech，官网与应用链接同步更新 | 已实现 | [2026-12-09-08](2026-12-09-08-public-source-first-commit.md) |
 | [2026-12-09-08-public-source-first-commit](2026-12-09-08-public-source-first-commit.md) | 公开 0.1.0 源码，并从首次提交重新开始 | 已实现 | [2026-12-09-07](2026-12-09-07-unified-version-0-1-0.md) |
 | [2026-12-09-07-unified-version-0-1-0](2026-12-09-07-unified-version-0-1-0.md) | 今天的版本统一为 0.1.0，并同步 GitHub 和官网 | 已实现 | [2026-12-09-06](2026-12-09-06-web-homepage.md) |

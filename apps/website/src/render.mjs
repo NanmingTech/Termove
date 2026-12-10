@@ -160,11 +160,18 @@ export function render({ language, distribution, screenshots }) {
       <dl>${questions(language).map(([question, answer]) =>
         `<dt>${escapeHTML(question)}</dt><dd>${escapeHTML(answer)}</dd>`).join('')}</dl>
     </section>
+    <section id="privacy" aria-labelledby="privacy-title">
+      <h2 id="privacy-title" class="section-title">${t('privacy')}</h2>
+      <p>${t('firstOpenPrivacy')}</p>
+      <p>${t('usagePrivacy')}</p>
+      <p>${t('downloadPrivacy')} ${feedbackPrivacy(language)}</p>
+    </section>
     ${feedbackForm(domestic, language)}
   </main>
   <footer class="site-footer">
     <div class="container footer-inner">
       <div class="footer-brand"><strong>Termove</strong><p>${t('byline').replace('{company}', `<a href="https://nanmingtech.com/">${t('company')}</a>`)}</p></div>
+      <a class="nav-link" href="#privacy">${t('privacy')}</a>
       <div class="licenses"><a href="${sourceArchive}">${t('androidLicense')}</a><a href="${desktopNotices}">${t('desktopLicense')}</a></div>
       <a class="nav-link" href="${sourceRepository}">${t('sourceCode')}</a>
       <a class="nav-link" href="${releases}">${t('releases')}</a>

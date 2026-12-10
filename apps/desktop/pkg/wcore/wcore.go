@@ -17,10 +17,9 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/NanmingTech/Termove/apps/desktop/pkg/panichandler"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wavejwt"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/waveobj"
-	"github.com/NanmingTech/Termove/apps/desktop/pkg/wcloud"
+
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wps"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wstore"
 )
@@ -41,6 +40,8 @@ func EnsureInitialData() (bool, error) {
 			return false, fmt.Errorf("error creating client: %w", err)
 		}
 		firstLaunch = true
+	} else if err != nil {
+		return false, fmt.Errorf("error reading client: %w", err)
 	}
 	if client.TempOID == "" {
 		log.Println("client.TempOID is empty")
@@ -143,22 +144,6 @@ func ResolveBlockIdFromPrefix(ctx context.Context, tabId string, blockIdPrefix s
 	}
 
 	return "", fmt.Errorf("widget_id not found: %q", blockIdPrefix)
-}
-
-func GoSendNoTelemetryUpdate(telemetryEnabled bool) {
-	go func() {
-		defer func() {
-			panichandler.PanicHandler("GoSendNoTelemetryUpdate", recover())
-		}()
-		ctx, cancelFn := context.WithTimeout(context.Background(), 5*time.Second)
-		defer cancelFn()
-		clientId := wstore.GetClientId()
-		err := wcloud.SendNoTelemetryUpdate(ctx, clientId, !telemetryEnabled)
-		if err != nil {
-			log.Printf("[error] sending no-telemetry update: %v\n", err)
-			return
-		}
-	}()
 }
 
 func InitMainServer() error {

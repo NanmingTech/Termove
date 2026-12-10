@@ -21,7 +21,7 @@ def stage_site(work):
     shutil.copyfile(root / 'cloudflare/_headers', staged / '_headers')
     # Wrangler bundles the entry and its imports. Only site/ is uploaded as assets.
     (work / 'cloudflare').mkdir()
-    for name in ['_worker.js', 'visit.js', 'feedback.js', 'lark.js', 'delivery-error.js']:
+    for name in ['_worker.js', 'visit.js', 'usage.js', 'feedback.js', 'lark.js', 'delivery-error.js']:
         shutil.copyfile(root / 'cloudflare' / name, work / 'cloudflare' / name)
     (work / 'src').mkdir()
     for name in ['downloads.mjs', 'feedback.mjs', 'not-found.mjs']:

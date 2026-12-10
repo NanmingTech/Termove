@@ -75,6 +75,8 @@ const AboutModalV = ({ versionString, updaterChannel, onClose }: AboutModalVProp
                     </a>
                 </div>
                 <div className="items-center gap-4 self-stretch w-full text-center">
+                    <a className="text-accent" href="https://termove.nanmingtech.com/#privacy" target="_blank" rel="noopener">Privacy Policy</a>
+                    <br />
                     &copy; {currentDate.getFullYear()} Command Line Inc.
                 </div>
             </div>

@@ -54,6 +54,27 @@ export async function visitReport(days, token, request = fetch) {
       row.path, row.referrer || '—', row.source, row.crawler || '—', row.reads]));
 }
 
+async function firstOpens(days, token) {
+  checkDays(days);
+  const rows = await query(`SELECT toDate(timestamp) AS day, blob1 AS platform, blob2 AS version,
+    blob3 AS edition, SUM(_sample_interval) AS opens FROM nanming_site_visits
+    WHERE index1 = 'termove-first-open' AND timestamp > NOW() - INTERVAL '${days}' DAY
+    GROUP BY day, platform, version, edition ORDER BY day DESC, platform, edition FORMAT JSON`, token, fetch);
+  table(`Termove · reported first opens · last ${days} days`, ['day (UTC)', 'platform', 'version', 'edition', 'opens'],
+    rows.map(row => [row.day, row.platform, row.version, row.edition, row.opens]));
+}
+
+async function usage(days, token) {
+  checkDays(days);
+  const since = new Date(Date.now() - (days - 1) * 86400000).toISOString().slice(0, 10);
+  const rows = await query(`SELECT blob1 AS install, blob2 AS day, blob3 AS platform, blob4 AS version,
+    blob5 AS edition, blob6 AS metric, MAX(double1) AS total FROM nanming_site_visits
+    WHERE index1 = 'termove-usage' AND blob2 >= '${since}' AND timestamp >= NOW() - INTERVAL '${days}' DAY
+    GROUP BY install, day, platform, version, edition, metric ORDER BY day DESC, install, metric FORMAT JSON`, token, fetch);
+  table('Termove · daily usage by installation', ['install', 'UTC day', 'platform', 'version', 'edition', 'metric', 'total'],
+    rows.map(r => [r.install, r.day, r.platform, r.version, r.edition, r.metric, r.total]));
+}
+
 export async function report(days, bots, token, request = fetch) {
   checkDays(days);
   const where = `timestamp > NOW() - INTERVAL '${days}' DAY
@@ -94,8 +115,10 @@ export async function report(days, bots, token, request = fetch) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    const { values } = parseArgs({ options: { days: { type: 'string', default: '7' }, bots: { type: 'boolean' }, visits: { type: 'boolean' } } });
-    if (values.visits) await visitReport(Number(values.days), await readToken());
+    const { values } = parseArgs({ options: { days: { type: 'string', default: '7' }, bots: { type: 'boolean' }, visits: { type: 'boolean' }, 'first-opens': { type: 'boolean' }, usage: {type:'boolean'} } });
+    if (values.usage) await usage(Number(values.days), await readToken());
+    else if (values['first-opens']) await firstOpens(Number(values.days), await readToken());
+    else if (values.visits) await visitReport(Number(values.days), await readToken());
     else await report(Number(values.days), values.bots, await readToken());
   } catch (error) {
     console.error(error.message);
