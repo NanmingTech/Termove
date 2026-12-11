@@ -41,7 +41,7 @@ Claude 侧用 `/dev` skill（[.claude/skills/dev/SKILL.md](../../.claude/skills/
 
 | 文档 | 标题 | 状态 | 上一份 |
 |---|---|---|---|
-| [2026-12-11-04-release-0-2-0](2026-12-11-04-release-0-2-0.md) | Termove 0.2.0 统一发行 | 待实现 | [产品体验改进](2026-12-11-03-product-feedback.md) |
+| [2026-12-11-04-release-0-2-0](2026-12-11-04-release-0-2-0.md) | Termove 0.2.0 统一发行 | 已实现 | [产品体验改进](2026-12-11-03-product-feedback.md) |
 | [2026-12-11-03-product-feedback](2026-12-11-03-product-feedback.md) | 桌面、移动端和团队协作的使用体验改进 | 验收通过 | [跨设备终端与个人 AI](2026-12-11-01-terminal-workflows.md)、[右侧 AI](2026-12-11-02-desktop-ai-right.md) |
 | [2026-12-11-02-desktop-ai-right](2026-12-11-02-desktop-ai-right.md) | 桌面 AI 默认从右侧打开 | 验收通过 | [桌面个人 AI 入口](2026-12-11-01-terminal-workflows.md) |
 | [2026-12-11-01-terminal-workflows](2026-12-11-01-terminal-workflows.md) | 跨设备终端、个人 AI 和远程运维工作区 | 验收通过 | [跨设备会话](2026-12-06-04-cross-device-sessions.md)、[移动端账号](2026-11-22-04-bundled-agents-and-accounts.md) |
