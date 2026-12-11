@@ -1,5 +1,8 @@
 package dev.termove.android.ui
 
+import androidx.compose.ui.res.stringResource
+import dev.termove.android.R
+
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
@@ -40,15 +43,25 @@ import dev.termove.android.files.FileEntry
 import dev.termove.android.terminal.TerminalWorkspace
 import java.io.File
 
+private fun entryDetails(entry: FileEntry): String {
+    val size = if (entry.directory) "文件夹" else formatSize(entry.size)
+    return if (entry.modified > 0L) size + " · " + java.text.DateFormat.getDateInstance().format(java.util.Date(entry.modified)) else size
+}
+
 @Composable
 fun FileBrowserScreen(workspace: TerminalWorkspace, onTerminal: () -> Unit, navigationEnabled: Boolean = true) {
+    val uiResources = androidx.compose.ui.platform.LocalContext.current.resources
     val browser = workspace.files
     val context = LocalContext.current
     var pathInput by remember { mutableStateOf<String?>(null) }
     var menu by remember { mutableStateOf(false) }
     var grid by rememberSaveable { mutableStateOf(false) }
     var storageHelp by rememberSaveable { mutableStateOf(false) }
-    var importFolder by remember { mutableStateOf<FileEntry?>(null) }
+    var search by rememberSaveable { mutableStateOf<String?>(null) }
+    var sort by rememberSaveable { mutableStateOf("名称") }
+    var edit by remember { mutableStateOf<String?>(null) }
+    var editSource by remember { mutableStateOf<FileEntry?>(null) }
+    var newName by remember { mutableStateOf("") }
     var folderActions by remember { mutableStateOf<FileEntry?>(null) }
     val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> uri?.let(browser::authorize) }
     val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(browser::chooseFile) }
@@ -76,9 +89,9 @@ fun FileBrowserScreen(workspace: TerminalWorkspace, onTerminal: () -> Unit, navi
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (browser.showingLocations) Text("位置", Modifier.weight(1f).padding(8.dp), style = MaterialTheme.typography.titleMedium)
+                if (browser.showingLocations) Text(stringResource(R.string.mobile_locations), Modifier.weight(1f).padding(8.dp), style = MaterialTheme.typography.titleMedium)
                 else {
-                    QuietButton(onClick = { browser.showLocations() }) { Text("位置") }
+                    QuietButton(onClick = { browser.showLocations() }) { Text(stringResource(R.string.mobile_locations)) }
                     val scroll = rememberScrollState()
                     LaunchedEffect(browser.path, scroll.maxValue) { scroll.scrollTo(scroll.maxValue) }
                     Row(Modifier.weight(1f).horizontalScroll(scroll), verticalAlignment = Alignment.CenterVertically) {
@@ -90,40 +103,49 @@ fun FileBrowserScreen(workspace: TerminalWorkspace, onTerminal: () -> Unit, navi
                         }
                     }
                 }
-                if (!browser.showingLocations) ToolIcon(if(grid) "list" else "grid", if(grid) "切换列表" else "切换网格") { grid=!grid }
+                if (!browser.showingLocations) ToolIcon(if(grid) "list" else "grid", if(grid) uiResources.getString(R.string.mobile_show_list) else uiResources.getString(R.string.mobile_show_grid)) { grid=!grid }
                 Box {
-                    ToolIcon("more", "文件选项") { menu = true }
+                    ToolIcon("more", uiResources.getString(R.string.mobile_file_options)) { menu = true }
                     DropdownMenu(menu, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(text = { Text("输入路径") }, onClick = { menu = false; pathInput = current?.takeIf { it.local }?.file?.path ?: browser.home.path })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.mobile_enter_path)) }, onClick = { menu = false; pathInput = shortPath(current?.takeIf { it.local }?.file?.path ?: browser.home.path, browser.home) })
                         if (!browser.showingLocations) {
-                            DropdownMenuItem(text = { Text("刷新") }, onClick = { menu = false; browser.refreshStorage(force = true) })
-                            DropdownMenuItem(text = { Text(if (browser.showHidden) "隐藏隐藏文件" else "显示隐藏文件") }, onClick = { menu = false; browser.showHidden = !browser.showHidden })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.mobile_search_files)) }, onClick = { menu = false; search = "" })
+                            DropdownMenuItem(text = { Text("排序 · $sort") }, onClick = { menu = false; sort = if (sort == "名称") uiResources.getString(R.string.mobile_last_modified) else uiResources.getString(R.string.mobile_name) })
+                            if (current?.local == true && current.file.canWrite()) for (action in listOf("新建文件", "新建文件夹")) {
+                                DropdownMenuItem(text = { Text(action) }, onClick = { menu = false; editSource = null; newName = ""; edit = action })
+                            }
+                            DropdownMenuItem(text = { Text(stringResource(R.string.mobile_refresh)) }, onClick = { menu = false; browser.refreshStorage(force = true) })
+                            DropdownMenuItem(text = { Text(if (browser.showHidden) uiResources.getString(R.string.mobile_hide_hidden_files) else uiResources.getString(R.string.mobile_show_hidden_files)) }, onClick = { menu = false; browser.showHidden = !browser.showHidden })
                             if (current?.local == true) {
-                                DropdownMenuItem(text = { Text("查看完整路径") }, onClick = { menu = false; browser.report(current.file.path) })
-                                DropdownMenuItem(text = { Text("切换当前终端到此目录") }, onClick = { menu = false; browser.current?.takeIf { it.local && !browser.loading && browser.error == null }?.let { terminal(it.file, false) } })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.mobile_copy_full_path)) }, onClick = { menu = false; context.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText(uiResources.getString(R.string.mobile_path), current.file.path)); browser.report(uiResources.getString(R.string.mobile_full_path_copied)) })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.mobile_show_full_path)) }, onClick = { menu = false; browser.report(current.file.path) })
+                                DropdownMenuItem(text = { Text(stringResource(R.string.mobile_switch_current_terminal_to_this_folder)) }, onClick = { menu = false; browser.current?.takeIf { it.local && !browser.loading && browser.error == null }?.let { terminal(it.file, false) } })
                             }
                         }
-                        DropdownMenuItem(text = { Text("手机存储授权") }, onClick = { menu = false; storageHelp = true })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.mobile_phone_storage_permission)) }, onClick = { menu = false; storageHelp = true })
                     }
                 }
             }
             if (!browser.showingLocations) Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(browser.locationLabel(), Modifier.weight(1f), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                ToolIcon("up", "上一级") { if (browser.path.size > 1) browser.up() else browser.showLocations() }
+                ToolIcon("up", uiResources.getString(R.string.mobile_parent_folder)) { if (browser.path.size > 1) browser.up() else browser.showLocations() }
             }
             browser.notice?.let { notice ->
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(notice, Modifier.weight(1f), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    QuietButton(onClick = { browser.clearNotice() }) { Text("收起") }
+                    QuietButton(onClick = { browser.clearNotice() }) { Text(stringResource(R.string.mobile_collapse)) }
                 }
             }
             if (browser.importBusy) Column(Modifier.padding(horizontal = 16.dp)) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("${if (browser.cancelling) "正在取消" else "正在复制"} · ${browser.progress?.entries ?: 0} 项", Modifier.weight(1f), fontSize = 12.sp)
-                    QuietButton(onClick = { browser.cancelImport() }, enabled = !browser.cancelling) { Text("取消导入") }
+                    Text("${if (browser.cancelling) uiResources.getString(R.string.mobile_cancelling) else uiResources.getString(R.string.mobile_copying)} · ${browser.progress?.entries ?: 0} 项 · ${browser.progress?.name.orEmpty()} · ${formatSize(browser.progress?.bytes)}", Modifier.weight(1f), fontSize = 12.sp)
+                    QuietButton(onClick = { browser.cancelImport() }, enabled = !browser.cancelling) { Text(stringResource(R.string.mobile_cancel_import)) }
                 }
             }
+            if (!browser.showingLocations && browser.moreEntries) QuietButton(onClick = browser::more) { Text("已浏览 ${browser.entries.size} 项 · 加载更多") }
+            if (!browser.showingLocations && search != null) OutlinedTextField(search.orEmpty(), { search = it }, label = { Text(stringResource(R.string.mobile_search_loaded_files)) },
+                singleLine = true, trailingIcon = { QuietButton(onClick = { search = null }) { Text(stringResource(R.string.mobile_close)) } })
             if (browser.showingLocations) LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
                     LocationCard("手机存储", if (browser.storageAllowed) "已授权" else "未授权") {
@@ -138,7 +160,7 @@ fun FileBrowserScreen(workspace: TerminalWorkspace, onTerminal: () -> Unit, navi
                 item { LocationCard("Termove 文件", "本机") { browser.openLocal(browser.home) } }
                 item {
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                    Text("其他来源", style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.mobile_other_sources), style = MaterialTheme.typography.titleSmall)
                 }
                 items(browser.grants, key = { it.uri.toString() }) { grant ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -146,13 +168,13 @@ fun FileBrowserScreen(workspace: TerminalWorkspace, onTerminal: () -> Unit, navi
                             Text(grant.name)
                             Text("系统授权来源${if (grant.persistent) "" else " · 临时"}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        QuietButton(onClick = { browser.forget(grant); browser.showLocations() }, modifier = Modifier.semantics { contentDescription = "移除文件夹入口 ${grant.name}" }) { Text("移除") }
+                        QuietButton(onClick = { browser.forget(grant); browser.showLocations() }, modifier = Modifier.semantics { contentDescription = "移除文件夹入口 ${grant.name}" }) { Text(stringResource(R.string.mobile_remove)) }
                     }
                 }
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SecondaryButton(onClick = { folderPicker.launch(null) }, modifier = Modifier.weight(1f)) { Text("添加来源") }
-                        QuietButton(onClick = { filePicker.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f)) { Text("选择文件") }
+                        SecondaryButton(onClick = { folderPicker.launch(null) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.mobile_add_source)) }
+                        QuietButton(onClick = { filePicker.launch(arrayOf("*/*")) }, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.mobile_choose_file)) }
                     }
                 }
             } else {
@@ -161,13 +183,14 @@ fun FileBrowserScreen(workspace: TerminalWorkspace, onTerminal: () -> Unit, navi
                         browser.loading -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                         browser.error != null -> Column(Modifier.align(Alignment.Center).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Text(browser.error!!, color = MaterialTheme.colorScheme.error)
-                            Text("目录不可用时不会自动创建副本。", fontSize = 12.sp)
-                            if (current?.local == true && browser.locationLabel().startsWith("手机存储")) QuietButton(onClick = { storageHelp = true }) { Text("检查存储授权") }
-                            QuietButton(onClick = { browser.showLocations() }) { Text("返回位置") }
+                            Text(stringResource(R.string.mobile_unavailable_folders_are_never_copied_automatically), fontSize = 12.sp)
+                            if (current?.local == true && browser.locationLabel().startsWith("手机存储")) QuietButton(onClick = { storageHelp = true }) { Text(stringResource(R.string.mobile_check_storage_permission)) }
+                            QuietButton(onClick = { browser.showLocations() }) { Text(stringResource(R.string.mobile_back_to_locations)) }
                         }
                         else -> {
-                            val shown = browser.entries.filter { browser.showHidden || !it.name.startsWith('.') }
-                            if (shown.isEmpty()) Text("文件夹是空的", Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            val filtered = browser.entries.filter { (browser.showHidden || !it.name.startsWith('.')) && it.name.contains(search.orEmpty(), true) }
+                            val shown = if (sort == "最近修改") filtered.sortedByDescending { it.modified } else filtered
+                            if (shown.isEmpty()) Text(if (!search.isNullOrEmpty()) uiResources.getString(R.string.mobile_no_matching_files) else if (browser.entries.isNotEmpty()) uiResources.getString(R.string.mobile_only_hidden_files_here_show_them_from_the_menu) else uiResources.getString(R.string.mobile_this_folder_is_empty), Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (grid) LazyVerticalGrid(GridCells.Adaptive(148.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 items(shown, key = { it.uri.toString() }) { entry ->
@@ -176,9 +199,9 @@ fun FileBrowserScreen(workspace: TerminalWorkspace, onTerminal: () -> Unit, navi
                                             Column(Modifier.fillMaxWidth().clickable { browser.enter(entry) }.padding(16.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                                                 FileGlyph(entry.directory)
                                                 Text(entry.name, maxLines=2, overflow=TextOverflow.Ellipsis)
-                                                Text(if(entry.directory) "文件夹" else formatSize(entry.size), style=MaterialTheme.typography.bodySmall, color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                                Text(entryDetails(entry), style=MaterialTheme.typography.bodySmall, color=MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
-                                            if(entry.directory) QuietButton(onClick={ folderActions=entry }, modifier=Modifier.semantics { contentDescription="文件夹 ${entry.name} 的操作" }) { Text("在此打开…") }
+                                            QuietButton(onClick={ folderActions=entry }, modifier=Modifier.semantics { contentDescription= if(entry.directory) "文件夹 ${entry.name} 的操作" else "文件 ${entry.name} 的操作" }) { Text(stringResource(R.string.mobile_actions)) }
                                         }
                                     }
                                 }
@@ -188,9 +211,9 @@ fun FileBrowserScreen(workspace: TerminalWorkspace, onTerminal: () -> Unit, navi
                                         FileGlyph(entry.directory)
                                         Column(Modifier.weight(1f).padding(vertical=12.dp)) {
                                             Text(entry.name, maxLines=2, overflow=TextOverflow.Ellipsis)
-                                            Text(if(entry.directory) "文件夹" else formatSize(entry.size), style=MaterialTheme.typography.bodySmall, color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                            Text(entryDetails(entry), style=MaterialTheme.typography.bodySmall, color=MaterialTheme.colorScheme.onSurfaceVariant)
                                         }
-                                        if(entry.directory) ToolIcon("more", "文件夹 ${entry.name} 的操作") { folderActions=entry }
+                                        ToolIcon("more", if(entry.directory) "文件夹 ${entry.name} 的操作" else "文件 ${entry.name} 的操作") { folderActions=entry }
                                     }
                                     HorizontalDivider(Modifier.padding(start=52.dp, end=8.dp))
                                 }
@@ -201,47 +224,65 @@ fun FileBrowserScreen(workspace: TerminalWorkspace, onTerminal: () -> Unit, navi
                 if (current != null && !browser.loading && browser.error == null) {
                     HorizontalDivider()
                     if (current.local) Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PrimaryButton(onClick = { browser.current?.takeIf { it.local && !browser.loading && browser.error == null }?.let { terminal(it.file, true) } }, modifier = Modifier.semantics { contentDescription = "在当前文件夹打开终端" }) { TermoveIcon("terminal", tint=MaterialTheme.colorScheme.onPrimary); Spacer(Modifier.width(8.dp)); Text("打开终端") }
+                        PrimaryButton(onClick = { browser.current?.takeIf { it.local && !browser.loading && browser.error == null }?.let { terminal(it.file, true) } }, modifier = Modifier.semantics { contentDescription = uiResources.getString(R.string.mobile_open_terminal_in_current_folder) }) { TermoveIcon("terminal", tint=MaterialTheme.colorScheme.onPrimary); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.mobile_open_terminal)) }
                     } else Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("此来源需先复制到 Termove 才能运行命令", Modifier.weight(1f), fontSize = 12.sp)
-                        QuietButton(onClick = { importFolder = current }, enabled = !browser.importBusy) { Text("复制到 Termove…") }
+                        Text(stringResource(R.string.mobile_copy_this_source_into_termove_before_running_commands_here), Modifier.weight(1f), fontSize = 12.sp)
+                        QuietButton(onClick = { browser.requestImport(current) }, enabled = !browser.importBusy) { Text(stringResource(R.string.mobile_copy_to_termove)) }
                     }
                 }
             }
         }
     }
-    if (storageHelp) AlertDialog(onDismissRequest = { storageHelp = false }, title = { Text("直接访问手机存储") }, text = {
+    if (storageHelp) AlertDialog(onDismissRequest = { storageHelp = false }, title = { Text(stringResource(R.string.mobile_access_phone_storage)) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(if (browser.phoneStorage.supported) "在系统设置中为 Termove 开启“所有文件访问权限”，即可直接使用下载、文档等手机原文件夹，无需复制。" else "直接访问手机存储需要 Android 11 或更新版本。当前可使用 Termove 文件或系统选择器来源。")
-            Text("授权也适用于 Termove 中运行的终端。其他 App 的私有数据仍无法访问；可以随时在系统设置中关闭授权。", fontSize = 13.sp)
+            Text(if (browser.phoneStorage.supported) uiResources.getString(R.string.mobile_allow_access_to_all_files_in_system_settings_to_open) else uiResources.getString(R.string.mobile_direct_storage_access_requires_android_11_or_later_use_termove))
+            Text(stringResource(R.string.mobile_this_permission_also_applies_to_terminals_you_run_in), fontSize = 13.sp)
         }
     }, confirmButton = { if (browser.phoneStorage.supported) PrimaryButton(onClick = {
         storageHelp = false
         runCatching { storageSettings.launch(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${context.packageName}"))) }
             .onFailure { browser.report("无法打开授权页，请从系统设置中打开 Termove 的所有文件访问权限。") }
-    }) { Text("前往系统设置") } }, dismissButton = { QuietButton(onClick = { storageHelp = false }) { Text("暂不授权") } })
-    folderActions?.let { entry ->
-        AlertDialog(onDismissRequest = { folderActions = null }, title = { Text(entry.name) }, confirmButton = {
-            if (entry.local) Row {
-                PrimaryButton(onClick = { folderActions = null; terminal(entry.file, true) }, modifier = Modifier.semantics { contentDescription = "在所选文件夹打开终端" }) { Text("打开终端") }
-            } else PrimaryButton(onClick = { folderActions = null; importFolder = entry }, modifier = Modifier.semantics { contentDescription = "复制所选文件夹" }) { Text("复制到 Termove…") }
-        }, dismissButton = { QuietButton(onClick = { folderActions = null }) { Text("取消") } })
+    }) { Text(stringResource(R.string.mobile_open_system_settings)) } }, dismissButton = { QuietButton(onClick = { storageHelp = false }) { Text(stringResource(R.string.mobile_skip_permission)) } })
+    edit?.let { action ->
+        AlertDialog(onDismissRequest = { edit = null }, title = { Text(action) }, text = { Column {
+            Text(current?.file?.path.orEmpty())
+            OutlinedTextField(newName, { newName = it }, label = { Text(stringResource(R.string.mobile_name)) }, singleLine = true)
+        } }, confirmButton = { QuietButton(enabled = current != null && newName.isNotBlank(), onClick = {
+            current?.let { browser.editEntry(it, editSource, newName, action == "新建文件夹") }; edit = null
+        }) { Text(stringResource(R.string.mobile_save)) } }, dismissButton = { QuietButton(onClick = { edit = null }) { Text(stringResource(R.string.mobile_cancel)) } })
     }
-    importFolder?.let { folder ->
-        AlertDialog(onDismissRequest = { importFolder = null }, title = { Text("复制到 Termove？") }, text = {
-            Text("${folder.name}\n\n这个系统来源不能直接作为命令的工作目录。复制完成后进入 Termove 中的副本；修改不会写回原文件。手机上的普通目录可以从“位置 → 手机存储”直接打开。")
-        }, confirmButton = { PrimaryButton(onClick = { importFolder = null; browser.import(folder) }, enabled = !browser.importBusy) { Text("复制并打开") } },
-            dismissButton = { QuietButton(onClick = { importFolder = null }) { Text("取消") } })
+    folderActions?.let { entry ->
+        AlertDialog(onDismissRequest = { folderActions = null }, title = { Text(entry.name) }, text = { Column {
+            QuietButton(onClick = { context.getSystemService(android.content.ClipboardManager::class.java).setPrimaryClip(android.content.ClipData.newPlainText(uiResources.getString(R.string.mobile_locations), if(entry.local) entry.file.path else entry.uri.toString())); folderActions = null }) { Text(stringResource(R.string.mobile_copy_path)) }
+            if (entry.local && current?.file?.canWrite() == true) QuietButton(onClick = { editSource = entry; newName = entry.name; folderActions = null; edit = uiResources.getString(R.string.mobile_rename) }) { Text(stringResource(R.string.mobile_rename)) }
+        } }, confirmButton = {
+            if (entry.local && !entry.directory) { QuietButton(onClick = { folderActions = null; browser.enter(entry) }) { Text(stringResource(R.string.mobile_view_file)) } }
+            else if (entry.local) Row {
+                PrimaryButton(onClick = { folderActions = null; terminal(entry.file, true) }, modifier = Modifier.semantics { contentDescription = uiResources.getString(R.string.mobile_open_terminal_in_selected_folder) }) { Text(stringResource(R.string.mobile_open_terminal)) }
+            } else PrimaryButton(onClick = { folderActions = null; browser.requestImport(entry) }, modifier = Modifier.semantics { contentDescription = uiResources.getString(R.string.mobile_copy_selected_folder) }) { Text(stringResource(R.string.mobile_copy_to_termove)) }
+        }, dismissButton = { QuietButton(onClick = { folderActions = null }) { Text(stringResource(R.string.mobile_cancel)) } })
+    }
+    browser.pendingImport?.let { folder ->
+        AlertDialog(onDismissRequest = browser::dismissImport, title = { Text(stringResource(R.string.mobile_copy_to_termove_2)) }, text = {
+            Column {
+                Text(stringResource(R.string.mobile_copy_details, folder.name))
+                browser.previousCopy?.let { copy ->
+                    Text(shortPath(copy.path, browser.home))
+                    QuietButton(onClick = browser::openPreviousCopy) { Text(stringResource(R.string.mobile_open_previous_copy)) }
+                }
+            }
+        }, confirmButton = { PrimaryButton(onClick = { browser.import(folder) }, enabled = !browser.importBusy) { Text(stringResource(R.string.mobile_copy_and_open)) } },
+            dismissButton = { QuietButton(onClick = browser::dismissImport) { Text(stringResource(R.string.mobile_cancel)) } })
     }
     pathInput?.let { value ->
-        AlertDialog(onDismissRequest = { pathInput = null }, title = { Text("打开本机路径") },
-            text = { OutlinedTextField(value = value, onValueChange = { pathInput = it }, singleLine = true, label = { Text("绝对路径或 ~/目录") }) },
+        AlertDialog(onDismissRequest = { pathInput = null }, title = { Text(stringResource(R.string.mobile_open_local_path)) },
+            text = { OutlinedTextField(value = value, onValueChange = { pathInput = it }, singleLine = true, label = { Text(stringResource(R.string.mobile_absolute_path_or_folder)) }) },
             confirmButton = { PrimaryButton(onClick = {
                 val input = value.trim()
                 val file = when { input == "~" -> browser.home; input.startsWith("~/") -> File(browser.home, input.removePrefix("~/")); else -> File(input) }
                 if (!file.isAbsolute) browser.report("请输入绝对路径，或使用 ~/ 开头。") else browser.openLocal(file)
                 pathInput = null
-            }) { Text("打开") } }, dismissButton = { QuietButton(onClick = { pathInput = null }) { Text("取消") } })
+            }) { Text(stringResource(R.string.mobile_open)) } }, dismissButton = { QuietButton(onClick = { pathInput = null }) { Text(stringResource(R.string.mobile_cancel)) } })
     }
 
 }

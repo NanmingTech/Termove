@@ -9,15 +9,12 @@ import (
 	"bufio"
 	"context"
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strings"
 	"syscall"
 	"time"
 
-	"github.com/creack/pty"
 	"github.com/google/uuid"
 )
 
@@ -75,52 +72,13 @@ func Launch(ctx context.Context, executable, name, cwd string) (*Info, error) {
 	return Inspect(ctx, id)
 }
 
-func RunStandalone(id, name, cwd string, ready *os.File) error {
+func newSessionShell() (*exec.Cmd, error) {
 	shell := os.Getenv("SHELL")
 	if shell == "" {
 		shell = "/bin/sh"
 	}
 	if !filepath.IsAbs(shell) {
-		return fmt.Errorf("SHELL must be an absolute path")
+		return nil, fmt.Errorf("SHELL must be an absolute path")
 	}
-	cmd := exec.Command(shell, "-l")
-	cmd.Dir = cwd
-	for _, item := range os.Environ() {
-		if !strings.HasPrefix(item, "TERMOVE_") {
-			cmd.Env = append(cmd.Env, item)
-		}
-	}
-	cmd.Env = append(cmd.Env, "TERM=xterm-256color", "COLORTERM=truecolor")
-	original, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: 80, Rows: 24})
-	if err != nil {
-		return err
-	}
-	terminal, err := MakeBoundedPty(original)
-	if err != nil {
-		original.Close()
-		cmd.Process.Kill()
-		cmd.Wait()
-		return err
-	}
-	defer terminal.Close()
-	go cmd.Wait()
-	host, err := Start(id, name, 80, 24, Callbacks{
-		Input: func(data []byte) error { _, err := terminal.Write(data); return err },
-		Resize: func(cols, rows int) error {
-			return pty.Setsize(terminal, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
-		},
-		Terminate: func() { terminal.Close() }, Takeover: func() {},
-	})
-	if err != nil {
-		return err
-	}
-	defer host.Close()
-	if ready != nil {
-		fmt.Fprintln(ready, id)
-		ready.Close()
-	}
-	io.Copy(host, terminal)
-	host.End()
-	time.Sleep(10 * time.Minute)
-	return nil
+	return exec.Command(shell, "-l"), nil
 }

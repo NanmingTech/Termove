@@ -6,6 +6,8 @@ import {
     sessionTerminal,
     validateSessionConnection,
 } from "./sessionconfig";
+import { readSessionLink, sessionLink, relayPairingLink } from "./sessionlink";
+import { connectionHint, taskUpdates } from "./sessionwatch";
 
 describe("session connection paths", () => {
     const direct = { ...DefaultSessionConnection, host: "mac.tailnet.ts.net", user: "alice" };
@@ -31,6 +33,55 @@ describe("session connection paths", () => {
         expect(block.meta["cmd:runonstart"]).toBe(false);
         expect(block.meta["term:durable"]).toBe(false);
         expect(block.meta.cmd).toContain("'/a path/wsh'");
+    });
+    it("shares only the public SSH endpoints and selected task", () => {
+        const id = "e6f2cce8-cf10-4cb5-9cfb-8f29f12251e7";
+        const draft = {
+            ...direct,
+            mode: "jump" as const,
+            identity: "/private/key",
+            jumpIdentity: "/private/jump",
+            jumpHost: "bridge.example",
+            jumpUser: "bob",
+        };
+        const link = sessionLink(draft, id);
+        expect(link).not.toContain("private");
+        const restored = readSessionLink(link);
+        expect(restored.sessionId).toBe(id);
+        expect(restored.draft.jumpHost).toBe("bridge.example");
+        expect(restored.draft.identity).toBe("");
+        for (const field of ["identity=key", "id=wrong", "host=duplicate", "command=oops"])
+            expect(() => readSessionLink(link + "&" + field)).toThrow();
+    });
+    it("notifies on host-observed changes and preserves unknown status", () => {
+        const task: SessionInfo = {
+            version: 1,
+            id: "s",
+            name: "Shell",
+            created: 1,
+            claimed: true,
+            running: true,
+            rows: 24,
+            cols: 80,
+        };
+        expect(taskUpdates(task, { ...task, running: false })).toEqual(["Ended · exit status unavailable"]);
+        expect(taskUpdates(task, { ...task, running: false, exitcode: 0 })).toEqual(["Completed"]);
+        expect(taskUpdates(task, { ...task, running: false, exitcode: 3 })).toEqual(["Failed · exit 3"]);
+        expect(taskUpdates(task, { ...task, approvalat: 2, pendingapprovals: 1 })).toEqual([
+            "Team access request waiting for your approval.",
+        ]);
+        expect(taskUpdates(task, task)).toEqual([]);
+        expect(connectionHint("dial tcp: i/o timeout", false)).toContain("unreachable");
+        expect(connectionHint("authentication failed", false)).toContain("authentication");
+        expect(connectionHint('no route for "conn:test-host"', false)).toContain("socket forwarding");
+    });
+    it("limits the personal relay QR to a public HTTPS origin and an optional task",()=>{
+        const id="e6f2cce8-cf10-4cb5-9cfb-8f29f12251e7";
+        const u=new URL(relayPairingLink("https://relay.example:9443",id));
+        expect(u.hostname).toBe("relay");expect([...u.searchParams.keys()]).toEqual(["endpoint","id"]);
+        expect(u.searchParams.get("endpoint")).toBe("https://relay.example:9443");expect(u.searchParams.get("id")).toBe(id);
+        for(const endpoint of ["http://relay.example","https://u:p@relay.example","https://relay.example/path","https://relay.example/?token=secret"])
+            expect(()=>relayPairingLink(endpoint)).toThrow();
     });
     it("offers saved SSH aliases without losing their identities or showing wildcard patterns", () => {
         const choices = savedSessionConnections(["work", "work", "*", "wsl://Ubuntu", "hidden"], {

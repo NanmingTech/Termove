@@ -3,6 +3,9 @@
   "$defs": {
     "ConnKeywords": {
       "properties": {
+        "display:name": {
+          "type": "string"
+        },
         "conn:wshenabled": {
           "type": "boolean"
         },

@@ -869,6 +869,7 @@ declare global {
     // wshrpc.ConnConfigRequest
     type ConnConfigRequest = {
         host: string;
+        remove?: boolean;
         metamaptype: MetaType;
     };
 
@@ -880,6 +881,7 @@ declare global {
 
     // wconfig.ConnKeywords
     type ConnKeywords = {
+        "display:name"?: string;
         "conn:wshenabled"?: boolean;
         "conn:askbeforewshinstall"?: boolean;
         "conn:wshpath"?: string;
@@ -1049,6 +1051,7 @@ declare global {
 
     // wshrpc.FileOpts
     type FileOpts = {
+        expectedsha256?: string;
         maxsize?: number;
         circular?: boolean;
         ijson?: boolean;
@@ -1295,6 +1298,7 @@ declare global {
         "vdom:route"?: string;
         "vdom:persist"?: boolean;
         "onboarding:githubstar"?: boolean;
+        "onboarding:simplestarter"?: boolean;
         "onboarding:lastversion"?: string;
         count?: number;
     };
@@ -1400,6 +1404,12 @@ declare global {
         unknown?: boolean;
     };
 
+    // sessionhost.RelayDevice
+    type RelayDevice = {
+        id: string;
+        name: string;
+    };
+
     // wshrpc.RemoteInfo
     type RemoteInfo = {
         clientarch: string;
@@ -1460,6 +1470,21 @@ declare global {
         optional: boolean;
     };
 
+    // wshrpc.SessionDeviceList
+    type SessionDeviceList = {
+        devices: RelayDevice[];
+        credential?: string;
+        enrolledid?: string;
+    };
+
+    // wshrpc.SessionDeviceRequest
+    type SessionDeviceRequest = {
+        connection: string;
+        action: string;
+        id?: string;
+        name?: string;
+    };
+
     // wshrpc.SessionInfo
     type SessionInfo = {
         version: number;
@@ -1469,6 +1494,9 @@ declare global {
         device?: string;
         claimed: boolean;
         running: boolean;
+        exitcode?: number;
+        approvalat?: number;
+        pendingapprovals?: number;
         rows: number;
         cols: number;
     };
@@ -1486,6 +1514,29 @@ declare global {
         cwd?: string;
     };
 
+    // wshrpc.SessionTaskRequest
+    type SessionTaskRequest = {
+        connection: string;
+        id: string;
+        action: string;
+    };
+
+    // wshrpc.SessionTeamRequest
+    type SessionTeamRequest = {
+        connection: string;
+        sessionid: string;
+        command: TeamCommand;
+    };
+
+    // wshrpc.SessionTeamRoster
+    type SessionTeamRoster = {
+        createdUrl?: string;
+        invitations: TeamInvitation[];
+        members: TeamMember[];
+        resources: TeamResource[];
+        audit: TeamAudit[];
+    };
+
     // wconfig.SettingsType
     type SettingsType = {
         "app:*"?: boolean;
@@ -1499,6 +1550,8 @@ declare global {
         "app:disablectrlshiftarrows"?: boolean;
         "app:disablectrlshiftdisplay"?: boolean;
         "app:focusfollowscursor"?: string;
+        "app:hidestatusbar"?: boolean;
+        "app:language"?: string;
         "app:tabbar"?: string;
         "feature:waveappbuilder"?: boolean;
         "ai:*"?: boolean;
@@ -1796,6 +1849,49 @@ declare global {
         name: string;
         layoutstate: string;
         blockids: string[];
+    };
+
+    // sessionhost.TeamAudit
+    type TeamAudit = {
+        at: number;
+        actor: string;
+        action: string;
+        target: string;
+    };
+
+    // sessionhost.TeamCommand
+    type TeamCommand = {
+        action: string;
+        id?: string;
+        minutes?: number;
+        title?: string;
+        text?: string;
+    };
+
+    // sessionhost.TeamInvitation
+    type TeamInvitation = {
+        id: string;
+        url: string;
+        expires: number;
+        closed?: boolean;
+    };
+
+    // sessionhost.TeamMember
+    type TeamMember = {
+        id: string;
+        name: string;
+        role: string;
+        requested: boolean;
+        invitation: string;
+        notice?: string;
+    };
+
+    // sessionhost.TeamResource
+    type TeamResource = {
+        id: string;
+        kind: string;
+        title: string;
+        text: string;
     };
 
     // waveobj.TermSize

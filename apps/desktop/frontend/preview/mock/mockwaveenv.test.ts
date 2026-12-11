@@ -1,6 +1,7 @@
 import { base64ToString } from "@/util/util";
 import { describe, expect, it, vi } from "vitest";
 import { DefaultMockFilesystem } from "./mockfilesystem";
+import { makeMockTermoveEnv } from "./mockwaveenv";
 
 const { showPreviewContextMenu } = vi.hoisted(() => ({
     showPreviewContextMenu: vi.fn(),
@@ -11,8 +12,7 @@ vi.mock("../preview-contextmenu", () => ({
 }));
 
 describe("makeMockTermoveEnv", () => {
-    it("uses the preview context menu by default", async () => {
-        const { makeMockTermoveEnv } = await import("./mockwaveenv");
+    it("uses the preview context menu by default", () => {
         const env = makeMockTermoveEnv();
         const menu = [{ label: "Open" }];
         const event = { stopPropagation: vi.fn() } as any;
@@ -29,7 +29,6 @@ describe("makeMockTermoveEnv", () => {
     });
 
     it("implements file info, read, list, and join commands", async () => {
-        const { makeMockTermoveEnv } = await import("./mockwaveenv");
         const env = makeMockTermoveEnv();
 
         const bashrcInfo = await env.rpc.FileInfoCommand(null as any, {
@@ -70,7 +69,6 @@ describe("makeMockTermoveEnv", () => {
     });
 
     it("implements file list and read stream commands", async () => {
-        const { makeMockTermoveEnv } = await import("./mockwaveenv");
         const env = makeMockTermoveEnv();
 
         const listPackets: CommandRemoteListEntriesRtnData[] = [];
@@ -85,7 +83,6 @@ describe("makeMockTermoveEnv", () => {
     });
 
     it("implements secrets commands with in-memory storage", async () => {
-        const { makeMockTermoveEnv } = await import("./mockwaveenv");
         const env = makeMockTermoveEnv({ platform: "linux" });
 
         await env.rpc.SetSecretsCommand(

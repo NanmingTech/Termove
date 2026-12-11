@@ -1,6 +1,10 @@
 package dev.termove.android.ui
 
+import androidx.compose.ui.res.stringResource
+import dev.termove.android.R
+
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -30,13 +34,19 @@ import dev.termove.android.terminal.TerminalWorkspace
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CommandSheet(workspace: TerminalWorkspace, initialContext: TerminalContext, diagnose: Boolean = false, onDismiss: () -> Unit, onRun: () -> Unit, onAccounts: () -> Unit = {}) {
+    val uiResources = androidx.compose.ui.platform.LocalContext.current.resources
     val client = workspace.suggestions
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
     var snapshot by remember { mutableStateOf(initialContext) }
     var question by remember { mutableStateOf(if (diagnose) "解释刚才命令失败的原因（退出码 ${initialContext.exitCode}），给出修法；如有必要给出待确认的修复命令。" else "") }
     // Publish the initial editor value with the generated command, rather than
     // overwriting a possible user edit from a later effect.
-    var draft by remember(client.command) { mutableStateOf(client.command) }
+    var editor by remember(client.command) { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(client.command, androidx.compose.ui.text.TextRange(client.command.length))) }
+    val draft = editor.text
     var error by remember { mutableStateOf<String?>(null) }
+    val prefs = remember { context.getSharedPreferences("command_editor", android.content.Context.MODE_PRIVATE) }
+    var enterRuns by remember { mutableStateOf(prefs.getBoolean("enter_runs", true)) }
     var showContext by remember { mutableStateOf(false) }
     var submitted by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -76,7 +86,7 @@ fun CommandSheet(workspace: TerminalWorkspace, initialContext: TerminalContext, 
         if (client.busy || question.isBlank()) return
         if (diagnose && stale != null) { error = stale; return }
         runCatching { workspace.captureContext() }.fold(onSuccess = {
-            snapshot = it; error = null; submitted = false; draft = ""
+            snapshot = it; error = null; submitted = false; editor = androidx.compose.ui.text.input.TextFieldValue("")
             client.generate(it, question)
         }, onFailure = { error = it.message })
     }
@@ -90,51 +100,67 @@ fun CommandSheet(workspace: TerminalWorkspace, initialContext: TerminalContext, 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(Modifier.semantics { testTagsAsResourceId = true }.testTag("ai-content").fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)
             .padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(if (diagnose) "让 AI 看看 · 解释报错" else "问 AI · 生成命令", style = MaterialTheme.typography.titleLarge)
+            Text(if (diagnose) uiResources.getString(R.string.mobile_ask_ai_explain_error) else uiResources.getString(R.string.mobile_ask_ai_generate_command), style = MaterialTheme.typography.titleLarge)
+            Text(if (client.useCodex) uiResources.getString(R.string.mobile_service_local_codex_personal_account) else "服务：${client.settings.profile().endpoint} · 使用个人 API Key", style = MaterialTheme.typography.bodySmall)
             if (workspace.agents != null) Row {
-                FilterChip(selected = !client.useCodex, onClick = { client.selectCodex(false) }, label = { Text("内置模型") })
+                FilterChip(selected = !client.useCodex, onClick = { client.selectCodex(false) }, label = { Text(stringResource(R.string.mobile_api_provider)) })
                 Spacer(Modifier.width(8.dp))
                 FilterChip(selected = client.useCodex, onClick = { client.selectCodex(true) }, label = { Text("Codex") })
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween) {
-                QuietButton(onClick={ onDismiss(); onAccounts() }) { TermoveIcon("settings"); Spacer(Modifier.width(8.dp)); Text(if(client.useCodex) "账号与模型设置" else client.settings.selected.label) }
-                QuietButton(onClick={ showContext=!showContext }) { Text(if(showContext) "收起本次上下文" else "查看本次上下文") }
+                QuietButton(onClick=onAccounts) { TermoveIcon("settings"); Spacer(Modifier.width(8.dp)); Text(if(client.useCodex) uiResources.getString(R.string.mobile_accounts_and_models) else client.settings.selected.label) }
+                QuietButton(onClick={ showContext=!showContext }) { Text(if(showContext) uiResources.getString(R.string.mobile_hide_request_context) else uiResources.getString(R.string.mobile_view_request_context)) }
             }
             if (showContext) {
                 Text(shortPath(snapshot.cwd, workspace.runtime.home), fontFamily=FontFamily.Monospace, fontSize=12.sp)
                 OutlinedTextField(value = snapshot.transcript, onValueChange = {}, readOnly = true,
-                    label = { Text("最近终端内容（最多 12,000 字符）") }, maxLines = 6,
+                    label = { Text(stringResource(R.string.mobile_recent_terminal_output_up_to_12_000_characters)) }, maxLines = 6,
                     modifier = Modifier.fillMaxWidth(), textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp))
             }
             OutlinedTextField(value = question, onValueChange = { question = it }, enabled = !client.busy,
-                label = { Text("想去哪里，或想做什么？") }, placeholder = { Text("描述任务") },
+                label = { Text(if (diagnose) uiResources.getString(R.string.mobile_what_do_you_want_to_know_about_this_error) else uiResources.getString(R.string.mobile_where_do_you_want_to_go_or_what_do)) }, placeholder = { Text(stringResource(R.string.mobile_describe_the_task)) },
                 modifier = Modifier.fillMaxWidth().focusRequester(focus).testTag("ai-question"), minLines = 2, maxLines = 4,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { generate() }))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if(client.command.isBlank()) PrimaryButton(onClick={ generate() }, enabled=question.isNotBlank() && !client.busy) { Text(if(client.busy) "正在生成…" else if(diagnose) "分析报错" else "生成命令") }
-                else QuietButton(onClick={ generate() }, enabled=question.isNotBlank() && !client.busy) { Text("重新生成") }
-                if (client.busy) QuietButton(onClick = { client.cancel() }) { Text("停止生成") }
-                QuietButton(onClick = onDismiss) { Text("取消") }
+                if(client.command.isBlank()) PrimaryButton(onClick={ generate() }, enabled=question.isNotBlank() && !client.busy) { Text(if(client.busy) uiResources.getString(R.string.mobile_generating) else if(diagnose) uiResources.getString(R.string.mobile_diagnose_error) else uiResources.getString(R.string.mobile_generate_command)) }
+                else QuietButton(onClick={ generate() }, enabled=question.isNotBlank() && !client.busy) { Text(stringResource(R.string.mobile_generate_again)) }
+                if (client.busy) QuietButton(onClick = { client.cancel() }) { Text(stringResource(R.string.mobile_stop_generation)) }
+                QuietButton(onClick = onDismiss) { Text(stringResource(R.string.mobile_cancel)) }
             }
             if (client.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             (error ?: client.error)?.let { Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp) }
             if (client.explanation.isNotBlank()) Text(client.explanation, fontSize = 13.sp)
             if (client.command.isNotBlank()) {
-                OutlinedTextField(value = draft, onValueChange = { draft = it },
-                    label = { Text("待执行命令 · 可编辑") }, minLines = 3, maxLines = 9,
+                OutlinedTextField(value = editor, onValueChange = { editor = it },
+                    label = { Text(stringResource(R.string.mobile_command_draft)) }, minLines = 3, maxLines = 9,
                     textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace, fontSize = 13.sp),
                     modifier = Modifier.fillMaxWidth().focusRequester(draftFocus)
                         .bringIntoViewRequester(draftVisibility).onFocusChanged { draftFocused = it.isFocused }
                         .onSizeChanged { draftSize = it }.testTag("ai-command").onPreviewKeyEvent {
-                        if (it.key == Key.Enter && !it.isShiftPressed) {
+                        if (enterRuns && it.key == Key.Enter && !it.isShiftPressed) {
                             if (it.type == KeyEventType.KeyDown && it.nativeKeyEvent.repeatCount == 0) run()
                             true
                         } else false
-                    }, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go, autoCorrectEnabled = false), keyboardActions = KeyboardActions(onGo = { run() }))
+                    }, keyboardOptions = KeyboardOptions(imeAction = if (enterRuns) ImeAction.Go else ImeAction.Default, autoCorrectEnabled = false), keyboardActions = KeyboardActions(onGo = { if (enterRuns) run() }))
                 if (stale != null) Text(stale, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
-                Text("Enter 运行 · Shift+Enter 换行", fontSize = 11.sp)
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                    QuietButton(onClick = {
+                        val from = editor.selection.min
+                        val inserted = draft.replaceRange(from, editor.selection.max, "\n")
+                        editor = androidx.compose.ui.text.input.TextFieldValue(inserted, androidx.compose.ui.text.TextRange(from + 1))
+                        draftFocus.requestFocus()
+                    }) { Text(stringResource(R.string.mobile_insert_newline)) }
+                    QuietButton(onClick = { clipboard.setPrimaryClip(android.content.ClipData.newPlainText("命令", draft)) }) { Text(stringResource(R.string.mobile_copy_command)) }
+                    QuietButton(onClick = {
+                        workspace.insertDraft(snapshot, draft).onSuccess { onRun() }.onFailure { error = it.message }
+                    }, enabled = stale == null && draft.isNotBlank()) { Text(stringResource(R.string.mobile_insert_into_terminal)) }
+                }
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Switch(checked = enterRuns, onCheckedChange = { enterRuns = it; prefs.edit().putBoolean("enter_runs", it).apply() })
+                    Text(if (enterRuns) uiResources.getString(R.string.mobile_enter_runs_shift_enter_inserts_a_newline) else uiResources.getString(R.string.mobile_enter_adds_a_newline_tap_run_to_execute), fontSize = 12.sp)
+                }
                 PrimaryButton(onClick = { run() }, enabled = stale == null && draft.isNotBlank() && !submitted && !client.busy,
-                    modifier = Modifier.fillMaxWidth().testTag("ai-run")) { Text("运行命令 ↵") }
+                    modifier = Modifier.fillMaxWidth().testTag("ai-run")) { Text(stringResource(R.string.mobile_run_command)) }
             }
         }
     }

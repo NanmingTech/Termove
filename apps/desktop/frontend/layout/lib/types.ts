@@ -256,6 +256,7 @@ export interface LayoutTreeSplitVerticalAction extends LayoutTreeAction {
     newNode: LayoutNode;
     position: "before" | "after";
     focused?: boolean;
+    targetNodeSize?: number;
     insertIntoGroup?: boolean;
 }
 
@@ -380,6 +381,7 @@ export interface TileLayoutContents {
      * A callback that is called when a node gets deleted from the LayoutTreeState.
      * @param data The contents of the node that was deleted.
      */
+    canCloseNode?: (data: TabLayoutData) => boolean;
     onNodeDelete?: (data: TabLayoutData) => Promise<void>;
     /**
      * A callback for getting the cursor point in reference to the current window. This removes Electron as a runtime dependency, allowing for better integration with Storybook.

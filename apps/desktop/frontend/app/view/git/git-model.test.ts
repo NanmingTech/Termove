@@ -31,6 +31,12 @@ describe("getGitFileBucket", () => {
 });
 
 describe("groupGitFiles", () => {
+    it("keeps both diffs accessible for a partially staged file", () => {
+        const file = { path: "partial.txt", indexstatus: "M", worktreestatus: "M", status: "modified" };
+        const groups = groupGitFiles([file]);
+        expect(groups.staged).toEqual([file]);
+        expect(groups.changes).toEqual([file]);
+    });
     it("keeps file order inside vscode-style groups", () => {
         const grouped = groupGitFiles([
             { path: "b.txt", indexstatus: "M", worktreestatus: ".", status: "modified" },

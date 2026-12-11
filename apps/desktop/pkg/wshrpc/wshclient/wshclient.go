@@ -819,9 +819,27 @@ func RemoteSessionCreateCommand(w *wshutil.WshRpc, data wshrpc.SessionRequest, o
 	return resp, err
 }
 
+// command "remotesessiondevices", wshserver.RemoteSessionDevicesCommand
+func RemoteSessionDevicesCommand(w *wshutil.WshRpc, data wshrpc.SessionDeviceRequest, opts *wshrpc.RpcOpts) (*wshrpc.SessionDeviceList, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.SessionDeviceList](w, "remotesessiondevices", data, opts)
+	return resp, err
+}
+
 // command "remotesessionlist", wshserver.RemoteSessionListCommand
 func RemoteSessionListCommand(w *wshutil.WshRpc, opts *wshrpc.RpcOpts) (*wshrpc.SessionListData, error) {
 	resp, err := sendRpcRequestCallHelper[*wshrpc.SessionListData](w, "remotesessionlist", nil, opts)
+	return resp, err
+}
+
+// command "remotesessiontask", wshserver.RemoteSessionTaskCommand
+func RemoteSessionTaskCommand(w *wshutil.WshRpc, data wshrpc.SessionTaskRequest, opts *wshrpc.RpcOpts) (string, error) {
+	resp, err := sendRpcRequestCallHelper[string](w, "remotesessiontask", data, opts)
+	return resp, err
+}
+
+// command "remotesessionteam", wshserver.RemoteSessionTeamCommand
+func RemoteSessionTeamCommand(w *wshutil.WshRpc, data wshrpc.SessionTeamRequest, opts *wshrpc.RpcOpts) (*wshrpc.SessionTeamRoster, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.SessionTeamRoster](w, "remotesessionteam", data, opts)
 	return resp, err
 }
 
@@ -890,9 +908,27 @@ func SessionCreateCommand(w *wshutil.WshRpc, data wshrpc.SessionRequest, opts *w
 	return resp, err
 }
 
+// command "sessiondevices", wshserver.SessionDevicesCommand
+func SessionDevicesCommand(w *wshutil.WshRpc, data wshrpc.SessionDeviceRequest, opts *wshrpc.RpcOpts) (*wshrpc.SessionDeviceList, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.SessionDeviceList](w, "sessiondevices", data, opts)
+	return resp, err
+}
+
 // command "sessionlist", wshserver.SessionListCommand
 func SessionListCommand(w *wshutil.WshRpc, data wshrpc.SessionRequest, opts *wshrpc.RpcOpts) (*wshrpc.SessionListData, error) {
 	resp, err := sendRpcRequestCallHelper[*wshrpc.SessionListData](w, "sessionlist", data, opts)
+	return resp, err
+}
+
+// command "sessiontask", wshserver.SessionTaskCommand
+func SessionTaskCommand(w *wshutil.WshRpc, data wshrpc.SessionTaskRequest, opts *wshrpc.RpcOpts) (string, error) {
+	resp, err := sendRpcRequestCallHelper[string](w, "sessiontask", data, opts)
+	return resp, err
+}
+
+// command "sessionteam", wshserver.SessionTeamCommand
+func SessionTeamCommand(w *wshutil.WshRpc, data wshrpc.SessionTeamRequest, opts *wshrpc.RpcOpts) (*wshrpc.SessionTeamRoster, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.SessionTeamRoster](w, "sessionteam", data, opts)
 	return resp, err
 }
 

@@ -1,6 +1,7 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { uiText } from "@/app/store/ui-language";
 import { Tooltip } from "@/app/element/tooltip";
 import { ContextMenuModel } from "@/app/store/contextmenu";
 import { globalStore } from "@/app/store/jotaiStore";
@@ -390,10 +391,10 @@ export class ProcessViewerViewModel implements ViewModel {
     async sendSignal(pid: number, signal: string, killLabel?: boolean) {
         const conn = globalStore.get(this.connection);
         const route = makeConnRoute(conn);
-        const label = killLabel ? "Killed" : `sent ${signal}`;
+        if ((killLabel || signal === "SIGKILL") && !window.confirm(uiText(`Send ${signal} to process ${pid} on ${conn || "this computer"}?`, `向 ${conn || "本机"} 上的进程 ${pid} 发送 ${signal}？`))) return;
         try {
             await this.env.rpc.RemoteProcessSignalCommand(TabRpcClient, { pid, signal }, { route });
-            this.setActionStatus({ pid, message: `Process #${pid} ${label}`, isError: false });
+            this.setActionStatus({ pid, message: `${signal} sent to process #${pid}`, isError: false });
         } catch (e) {
             this.setActionStatus({ pid, message: String(e), isError: true });
         }
@@ -936,12 +937,9 @@ export const ProcessViewerView: React.FC<ViewComponentProps<ProcessViewerViewMod
                             { label: "SIGUSR2", click: () => model.sendSignal(pid, "SIGUSR2") },
                         ],
                     });
-                    menu.push({ type: "separator" });
-                    menu.push({
-                        label: "Kill Process",
-                        click: () => model.sendSignal(pid, "SIGTERM", true),
-                    });
                 }
+                menu.push({ type: "separator" });
+                menu.push({ label: "End process…", click: () => model.sendSignal(pid, "SIGTERM", true) });
 
                 menu.push({ type: "separator" });
                 menu.push(...model.getSettingsMenuItems());

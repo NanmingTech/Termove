@@ -13,11 +13,12 @@ internal object FirstOpen {
     private val busy = AtomicBoolean()
 
     fun report(context: Context) {
+        if (!BuildConfig.PUBLISHED_BUILD) return
         if (!busy.compareAndSet(false, true)) return
         thread(name = "first-open", isDaemon = true) {
             try {
                 val prefs = context.getSharedPreferences("first_open", Context.MODE_PRIVATE)
-                sendIfNew(prefs, { newInstallPath(context) }, ::send)
+                sendIfNew(prefs, { newInstallPath(context) }, BuildConfig.PUBLISHED_BUILD) { send(it) }
             } catch (_: Exception) {
                 // Startup and the terminal work offline.
             } finally {
@@ -34,8 +35,8 @@ internal object FirstOpen {
         return "${BuildConfig.VERSION_NAME}/android/$edition"
     }
 
-    internal fun sendIfNew(prefs: SharedPreferences, newInstallPath: () -> String?, send: (String) -> Boolean) {
-        if (prefs.getBoolean("done", false)) return
+    internal fun sendIfNew(prefs: SharedPreferences, newInstallPath: () -> String?, published: Boolean, send: (String) -> Boolean) {
+        if (!published || prefs.getBoolean("done", false)) return
         val path = prefs.getString("pending", null) ?: newInstallPath()
         if (path == null) {
             prefs.edit().putBoolean("done", true).commit()
@@ -47,8 +48,8 @@ internal object FirstOpen {
     }
 
     // False means no event was recorded and the next foreground launch can retry.
-    private fun send(path: String): Boolean {
-        val connection = URL("https://termove.nanmingtech.com/api/first-open/$path").openConnection() as HttpURLConnection
+    internal fun send(path: String, open: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }): Boolean {
+        val connection = open(URL("https://termove.nanmingtech.com/api/first-open/$path"))
         try {
             connection.instanceFollowRedirects = false
             connection.connectTimeout = 5000

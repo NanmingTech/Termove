@@ -46,6 +46,7 @@ import { computeTheme, DefaultTermTheme, isLikelyOnSameHost, trimTerminalSelecti
 import { TermWrap, WebGLSupported } from "./termwrap";
 
 export class TermViewModel implements ViewModel {
+    journalVisible = jotai.atom(false);
     viewType: string;
     nodeModel: BlockNodeModel;
     tabModel: TabModel;
@@ -285,7 +286,7 @@ export class TermViewModel implements ViewModel {
             const shellProcStatus = get(this.shellProcStatus);
             const connStatus = get(this.connStatus);
             const isCmd = get(this.isCmdController);
-            const rtn: IconButtonDecl[] = [];
+            const rtn: IconButtonDecl[] = [{ elemtype: "iconbutton", icon: "clock-rotate-left", title: "Command history and templates", click: () => globalStore.set(this.journalVisible, true) }];
 
             const isAIPanelOpen = get(WorkspaceLayoutModel.getInstance().panelVisibleAtom);
             if (isAIPanelOpen) {
@@ -861,6 +862,8 @@ export class TermViewModel implements ViewModel {
             menu.push({ type: "separator" });
         }
 
+        menu.splice(hasSelection ? 1 : 0, 0, { label: "Paste", click: () => getApi().nativePaste() });
+        menu.push({ label: "Command history and templates…", click: () => globalStore.set(this.journalVisible, true) });
         const hoveredLinkUri = this.termRef.current?.hoveredLinkUri;
         if (hoveredLinkUri) {
             let hoveredURL: URL = null;
@@ -892,12 +895,6 @@ export class TermViewModel implements ViewModel {
             }
         }
 
-        menu.push({
-            label: "Paste",
-            click: () => {
-                getApi().nativePaste();
-            },
-        });
 
         menu.push({ type: "separator" });
 

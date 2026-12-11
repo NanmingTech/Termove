@@ -1,4 +1,4 @@
-import { routes, siteOrigin, tag } from '../src/downloads.mjs';
+import { routes, siteOrigin, statisticsVersions, tag } from '../src/downloads.mjs';
 import { notFound } from '../src/not-found.mjs';
 import { describeVisit } from './visit.js';
 import { receiveUsage } from './usage.js';
@@ -64,8 +64,8 @@ async function serve(request, env, ctx, submitFeedback) {
     return receiveUsage(request, env);
   }
   if (url.pathname.startsWith('/api/first-open/')) {
-    const match = /^\/api\/first-open\/(0\.1\.1)\/(android\/(?:domestic|international)|(?:windows|macos|linux)\/desktop)$/.exec(url.pathname);
-    if (!match || url.origin !== siteOrigin || url.search) return new Response(null, { status: 404 });
+    const match = /^\/api\/first-open\/([^/]+)\/(android\/(?:domestic|international)|(?:windows|macos|linux)\/desktop)$/.exec(url.pathname);
+    if (!match || !statisticsVersions.has(match[1]) || url.origin !== siteOrigin || url.search) return new Response(null, { status: 404 });
     if (request.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } });
     if (request.headers.has('Transfer-Encoding') || Number(request.headers.get('Content-Length')) > 0) {
       return new Response(null, { status: 400 });

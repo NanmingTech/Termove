@@ -28,6 +28,7 @@ const ConnectionsFile = "connections.json"
 const ProfilesFile = "profiles.json"
 
 var configWriteLock sync.Mutex
+var connectionUpdateLock sync.Mutex
 
 const AnySchema = `
 {
@@ -68,7 +69,10 @@ type SettingsType struct {
 	AppDisableCtrlShiftArrows     bool   `json:"app:disablectrlshiftarrows,omitempty"`
 	AppDisableCtrlShiftDisplay    bool   `json:"app:disablectrlshiftdisplay,omitempty"`
 	AppFocusFollowsCursor         string `json:"app:focusfollowscursor,omitempty" jsonschema:"enum=off,enum=on,enum=term"`
-	AppTabBar                     string `json:"app:tabbar,omitempty" jsonschema:"enum=top,enum=left"`
+	AppHideStatusBar              bool   `json:"app:hidestatusbar,omitempty"`
+
+	AppLanguage string `json:"app:language,omitempty" jsonschema:"enum=system,enum=en,enum=zh"`
+	AppTabBar   string `json:"app:tabbar,omitempty" jsonschema:"enum=top,enum=left"`
 
 	FeatureTermoveAppBuilder bool `json:"feature:waveappbuilder,omitempty"`
 
@@ -304,8 +308,8 @@ type AIModeConfigType struct {
 	AzureDeployment    string   `json:"ai:azuredeployment,omitempty"`
 	Capabilities       []string `json:"ai:capabilities,omitempty" jsonschema:"enum=pdfs,enum=images,enum=tools"`
 	SwitchCompat       []string `json:"ai:switchcompat,omitempty"`
-	TermoveAICloud      bool     `json:"waveai:cloud,omitempty"`
-	TermoveAIPremium    bool     `json:"waveai:premium,omitempty"`
+	TermoveAICloud     bool     `json:"waveai:cloud,omitempty"`
+	TermoveAIPremium   bool     `json:"waveai:premium,omitempty"`
 }
 
 type AIModeConfigUpdate struct {
@@ -376,13 +380,14 @@ type FullConfigType struct {
 	TermThemes     map[string]TermThemeType        `json:"termthemes"`
 	Connections    map[string]ConnKeywords         `json:"connections"`
 	Bookmarks      map[string]WebBookmark          `json:"bookmarks"`
-	TermoveAIModes  map[string]AIModeConfigType     `json:"waveai"`
+	TermoveAIModes map[string]AIModeConfigType     `json:"waveai"`
 	ConfigErrors   []ConfigError                   `json:"configerrors" configfile:"-"`
 	Version        string                          `json:"version" configfile:"-"`
 	BuildTime      string                          `json:"buildtime" configfile:"-"`
 }
 
 type ConnKeywords struct {
+	DisplayName             string `json:"display:name,omitempty"`
 	ConnWshEnabled          *bool  `json:"conn:wshenabled,omitempty"`
 	ConnAskBeforeWshInstall *bool  `json:"conn:askbeforewshinstall,omitempty"`
 	ConnWshPath             string `json:"conn:wshpath,omitempty"`
@@ -882,6 +887,8 @@ func SetBaseConfigValue(toMerge waveobj.MetaMapType) error {
 }
 
 func SetConnectionsConfigValue(connName string, toMerge waveobj.MetaMapType) error {
+	connectionUpdateLock.Lock()
+	defer connectionUpdateLock.Unlock()
 	m, cerrs := ReadTermoveHomeConfigFile(ConnectionsFile)
 	if len(cerrs) > 0 {
 		return fmt.Errorf("error reading config file: %v", cerrs[0])
@@ -897,6 +904,20 @@ func SetConnectionsConfigValue(connName string, toMerge waveobj.MetaMapType) err
 		connData[configKey] = val
 	}
 	m[connName] = connData
+	return WriteTermoveHomeConfigFile(ConnectionsFile, m)
+}
+
+func RemoveSavedConnection(name string) error {
+	connectionUpdateLock.Lock()
+	defer connectionUpdateLock.Unlock()
+	m, errs := ReadTermoveHomeConfigFile(ConnectionsFile)
+	if len(errs) > 0 {
+		return fmt.Errorf("reading saved hosts: %v", errs[0])
+	}
+	if _, ok := m[name]; !ok {
+		return fmt.Errorf("host is not in Termove saved connections")
+	}
+	delete(m, name)
 	return WriteTermoveHomeConfigFile(ConnectionsFile, m)
 }
 

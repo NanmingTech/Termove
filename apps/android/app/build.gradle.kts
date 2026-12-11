@@ -16,8 +16,8 @@ android {
         applicationId = "dev.termove.mobile"
         minSdk = 26
         targetSdk = 35
-        versionCode = 11
-        versionName = "0.1.1"
+        versionCode = 12
+        versionName = "0.2.0"
         buildConfigField("boolean", "PUBLISHED_BUILD", (providers.gradleProperty("termovePublication").orNull == "true").toString())
         buildConfigField("boolean", "BUNDLED_AGENTS", (distribution == "international").toString())
         testInstrumentationRunner = "dev.termove.android.TermoveTestRunner"
@@ -41,6 +41,7 @@ kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 dependencies {
     implementation(project(":terminal-view"))
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation(platform("androidx.compose:compose-bom:2025.08.01"))
     implementation("androidx.activity:activity-compose:1.10.1")
     implementation("androidx.compose.material3:material3")

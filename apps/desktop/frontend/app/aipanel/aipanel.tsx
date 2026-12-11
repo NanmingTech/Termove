@@ -8,25 +8,25 @@ import { ErrorBoundary } from "@/app/element/errorboundary";
 import { atoms, getSettingsKeyAtom } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
 import { useTabModelMaybe } from "@/app/store/tab-model";
+import { useUiText } from "@/app/store/ui-language";
 import { isBuilderWindow } from "@/app/store/windowtype";
 import { useTermoveEnv } from "@/app/waveenv/waveenv";
 import { checkKeyPressed, keydownWrapper } from "@/util/keyutil";
-import { isMacOS, isWindows } from "@/util/platformutil";
 import { cn } from "@/util/util";
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import * as jotai from "jotai";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useDrop } from "react-dnd";
-import { formatFileSizeError, isAcceptableFile, validateFileSize } from "./ai-utils";
+import { formatFileSizeError, getModeDisplayName, isAcceptableFile, validateFileSize } from "./ai-utils";
 import { AIDroppedFiles } from "./aidroppedfiles";
-import { AIModeDropdown } from "./aimode";
 import { AIPanelHeader } from "./aipanelheader";
 import { AIPanelInput } from "./aipanelinput";
 import { AIPanelMessages } from "./aipanelmessages";
 import { AIRateLimitStrip } from "./airatelimitstrip";
 import { TermoveUIMessage } from "./aitypes";
-import { BYOKAnnouncement } from "./byokannouncement";
+import { codexInPanel } from "./draft-routing";
+import { PersonalAISetup } from "./personalaisetup";
 import { TelemetryRequiredMessage } from "./telemetryrequired";
 import { TermoveAIModel } from "./waveai-model";
 
@@ -55,15 +55,18 @@ const AIBlockMask = memo(() => {
 AIBlockMask.displayName = "AIBlockMask";
 
 const AIDragOverlay = memo(() => {
+    const t = useUiText();
     return (
         <div
             key="drag-overlay"
-            className="absolute inset-0 bg-accent/20 border-2 border-dashed border-accent rounded-lg flex items-center justify-center z-10 p-4"
+            className="absolute inset-0 bg-accent/15 backdrop-blur-[2px] border-2 border-dashed border-accent rounded-lg flex items-center justify-center z-20 p-4"
         >
             <div className="text-accent text-center">
-                <i className="fa fa-upload text-3xl mb-2"></i>
-                <div className="text-lg font-semibold">Drop files here</div>
-                <div className="text-sm">Images, PDFs, and text/code files supported</div>
+                <i className="fa fa-upload text-2xl mb-2"></i>
+                <div className="text-sm font-semibold">{t("Drop files to attach", "松开以添加附件")}</div>
+                <div className="text-xs text-secondary mt-1">
+                    {t("Images, PDFs, and text/code files supported", "支持图片、PDF 及文本/代码文件")}
+                </div>
             </div>
         </div>
     );
@@ -71,116 +74,106 @@ const AIDragOverlay = memo(() => {
 
 AIDragOverlay.displayName = "AIDragOverlay";
 
-const KeyCap = memo(({ children, className }: { children: React.ReactNode; className?: string }) => {
+function isLocalEndpoint(endpoint?: string): boolean {
+    if (!endpoint) return false;
+    try {
+        const host = new URL(endpoint).hostname;
+        return host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]";
+    } catch {
+        return false;
+    }
+}
+
+const AIProviderStatusBar = memo(({ config, onConfigure }: { config?: AIModeConfigType; onConfigure: () => void }) => {
+    const t = useUiText();
+    if (!config) return null;
+    const isLocal = isLocalEndpoint(config["ai:endpoint"]);
+    const modelName = config["ai:model"] || getModeDisplayName(config);
+    const billingLabel = isLocal
+        ? t("Local model", "本地模型")
+        : t("Personal API account", "个人 API 账号");
+
     return (
-        <kbd
-            className={cn(
-                "px-1.5 py-0.5 text-xs bg-zinc-700 border border-zinc-600 rounded-sm shadow-sm font-mono",
-                className
-            )}
-        >
-            {children}
-        </kbd>
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-white/10 bg-white/[0.02] px-3 py-1.5 text-[11px] text-secondary">
+            <div className="flex min-w-0 items-center gap-1.5">
+                <i
+                    className={cn("fa text-[10px] shrink-0 text-accent/80", isLocal ? "fa-server" : "fa-key")}
+                    aria-hidden="true"
+                />
+                <span className="truncate font-medium text-primary/90" title={modelName}>
+                    {modelName}
+                </span>
+                <span className="opacity-40 shrink-0">·</span>
+                <span className="truncate text-muted">{billingLabel}</span>
+            </div>
+            <button
+                type="button"
+                onClick={onConfigure}
+                className="shrink-0 rounded px-1.5 py-0.5 text-[11px] text-secondary hover:bg-white/10 hover:text-primary transition-colors cursor-pointer"
+                title={t("Manage personal models", "管理个人模型")}
+            >
+                {t("Models", "模型设置")}
+            </button>
+        </div>
     );
 });
+AIProviderStatusBar.displayName = "AIProviderStatusBar";
 
-KeyCap.displayName = "KeyCap";
+const AIWelcomeMessage = memo(({ model }: { model: TermoveAIModel }) => {
+    const t = useUiText();
+    const suggestions = [
+        {
+            icon: "fa-bug",
+            label: t("Explain the latest terminal error", "解释当前终端里的报错"),
+            prompt: t("Explain the latest error in my terminal and how to fix it.", "帮我分析当前终端里最新的报错，并给出修复方法。"),
+        },
+        {
+            icon: "fa-terminal",
+            label: t("Write a shell command", "帮我写一条 Shell 命令"),
+            prompt: t("Write a shell command to ", "帮我写一条命令用来"),
+        },
+        {
+            icon: "fa-folder-open",
+            label: t("Summarize files in this workspace", "分析当前工作区文件"),
+            prompt: t("Summarize the key files and current state of this workspace.", "帮我梳理当前工作区的核心文件和状态。"),
+        },
+    ];
 
-const AIWelcomeMessage = memo(() => {
-    const modKey = isMacOS() ? "⌘" : "Alt";
-    const aiModeConfigs = jotai.useAtomValue(atoms.waveaiModeConfigAtom);
-    const hasCustomModes = Object.keys(aiModeConfigs).some((key) => !key.startsWith("waveai@"));
+    const applyPrompt = (prompt: string) => {
+        globalStore.set(model.inputAtom, prompt);
+        model.focusInput();
+    };
+
     return (
-        <div className="text-secondary py-8">
-            <div className="text-center">
-                <i className="fa fa-sparkles text-4xl text-accent mb-2 block"></i>
-                <p className="text-lg font-bold text-primary">Welcome to Termove AI</p>
+        <div className="flex flex-1 flex-col items-center justify-center px-5 py-8 text-center">
+            <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl border border-accent/25 bg-accent/15 text-accent">
+                <i className="fa fa-sparkles text-base" aria-hidden="true" />
             </div>
-            <div className="mt-4 text-left max-w-md mx-auto">
-                <p className="text-sm mb-6">
-                    Termove AI is your terminal assistant with context. I can read your terminal output, analyze widgets,
-                    access files, and help you solve problems faster.
-                </p>
-                <div className="bg-accent/10 border border-accent/30 rounded-lg p-4">
-                    <div className="text-sm font-semibold mb-3 text-accent">Getting Started:</div>
-                    <div className="space-y-3 text-sm">
-                        <div className="flex items-start gap-3">
-                            <div className="w-4 text-center flex-shrink-0">
-                                <i className="fa-solid fa-plug text-accent"></i>
-                            </div>
-                            <div>
-                                <span className="font-bold">Widget Context</span>
-                                <div className="">When ON, I can read your terminal and analyze widgets.</div>
-                                <div className="">When OFF, I'm sandboxed with no system access.</div>
-                            </div>
-                        </div>
-                        <div className="flex items-start gap-3">
-                            <div className="w-4 text-center flex-shrink-0">
-                                <i className="fa-solid fa-file-import text-accent"></i>
-                            </div>
-                            <div>Drag & drop files or images for analysis</div>
-                        </div>
-                        <div className="flex items-start gap-3">
-                            <div className="w-4 text-center flex-shrink-0">
-                                <i className="fa-solid fa-keyboard text-accent"></i>
-                            </div>
-                            <div className="space-y-1">
-                                <div>
-                                    <KeyCap>{modKey}</KeyCap>
-                                    <KeyCap className="ml-1">K</KeyCap>
-                                    <span className="ml-1.5">to start a new chat</span>
-                                </div>
-                                <div>
-                                    <KeyCap>{modKey}</KeyCap>
-                                    <KeyCap className="ml-1">Shift</KeyCap>
-                                    <KeyCap className="ml-1">A</KeyCap>
-                                    <span className="ml-1.5">to toggle panel</span>
-                                </div>
-                                <div>
-                                    {isWindows() ? (
-                                        <>
-                                            <KeyCap>Alt</KeyCap>
-                                            <KeyCap className="ml-1">0</KeyCap>
-                                            <span className="ml-1.5">to focus</span>
-                                        </>
-                                    ) : (
-                                        <>
-                                            <KeyCap>Ctrl</KeyCap>
-                                            <KeyCap className="ml-1">Shift</KeyCap>
-                                            <KeyCap className="ml-1">0</KeyCap>
-                                            <span className="ml-1.5">to focus</span>
-                                        </>
-                                    )}
-                                </div>
-                            </div>
-                        </div>
-                        <div className="flex items-start gap-3">
-                            <div className="w-4 text-center flex-shrink-0">
-                                <i className="fa-brands fa-discord text-accent"></i>
-                            </div>
-                            <div>
-                                Questions or feedback?{" "}
-                                <a
-                                    target="_blank"
-                                    href="https://discord.gg/XfvZ334gwU"
-                                    rel="noopener"
-                                    className="text-accent hover:underline cursor-pointer"
-                                >
-                                    Join our Discord
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-                {!hasCustomModes && <BYOKAnnouncement />}
-                <div className="mt-4 text-center text-[12px] text-muted">
-                    BETA: Free to use. Daily limits keep our costs in check.
-                </div>
+            <h3 className="text-sm font-semibold text-primary">
+                {t("How can I help?", "有什么可以帮你？")}
+            </h3>
+            <p className="mt-1.5 max-w-[260px] text-xs leading-5 text-secondary">
+                {t(
+                    "Ask about your terminal, drop files to analyze, or toggle context to inspect active panes.",
+                    "可以直接提问、拖入文件分析，或开启上下文让 AI 读取当前终端内容。"
+                )}
+            </p>
+            <div className="mt-5 flex w-full max-w-[280px] flex-col gap-1.5">
+                {suggestions.map((item) => (
+                    <button
+                        key={item.label}
+                        type="button"
+                        onClick={() => applyPrompt(item.prompt)}
+                        className="flex items-center gap-2.5 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-left text-xs text-secondary hover:border-white/20 hover:bg-white/[0.08] hover:text-primary transition-colors cursor-pointer"
+                    >
+                        <i className={cn("fa w-3.5 text-center text-[11px] text-accent/80 shrink-0", item.icon)} aria-hidden="true" />
+                        <span className="truncate">{item.label}</span>
+                    </button>
+                ))}
             </div>
         </div>
     );
 });
-
 AIWelcomeMessage.displayName = "AIWelcomeMessage";
 
 const AIBuilderWelcomeMessage = memo(() => {
@@ -202,6 +195,7 @@ const AIBuilderWelcomeMessage = memo(() => {
 AIBuilderWelcomeMessage.displayName = "AIBuilderWelcomeMessage";
 
 const AIErrorMessage = memo(() => {
+    const t = useUiText();
     const model = TermoveAIModel.getInstance();
     const errorMessage = jotai.useAtomValue(model.errorMessage);
 
@@ -210,23 +204,26 @@ const AIErrorMessage = memo(() => {
     }
 
     return (
-        <div className="px-4 py-2 text-red-400 bg-red-900/20 border-l-4 border-red-500 mx-2 mb-2 relative">
-            <button
-                onClick={() => model.clearError()}
-                className="absolute top-2 right-2 text-red-400 hover:text-red-300 cursor-pointer z-10"
-                aria-label="Close error"
-            >
-                <i className="fa fa-times text-sm"></i>
-            </button>
-            <div className="text-sm pr-6 max-h-[100px] overflow-y-auto">
+        <div className="mx-2.5 mb-2 flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-950/40 px-3 py-2 text-red-300">
+            <i className="fa fa-circle-exclamation mt-0.5 shrink-0 text-xs text-red-400" aria-hidden="true" />
+            <div className="min-w-0 flex-1 text-xs leading-5 max-h-[100px] overflow-y-auto break-words">
                 {errorMessage}
                 <button
+                    type="button"
                     onClick={() => model.clearChat()}
-                    className="ml-2 text-xs text-red-300 hover:text-red-200 cursor-pointer underline"
+                    className="ml-2 text-xs text-red-200 hover:text-white cursor-pointer underline"
                 >
-                    New Chat
+                    {t("New Chat", "新对话")}
                 </button>
             </div>
+            <button
+                type="button"
+                onClick={() => model.clearError()}
+                className="shrink-0 rounded p-0.5 text-red-400 hover:bg-red-500/20 hover:text-red-200 cursor-pointer"
+                aria-label={t("Close error", "关闭错误提示")}
+            >
+                <i className="fa fa-times text-xs" aria-hidden="true" />
+            </button>
         </div>
     );
 });
@@ -252,9 +249,11 @@ type AIPanelComponentInnerProps = {
 };
 
 const AIPanelComponentInner = memo(({ roundTopLeft }: AIPanelComponentInnerProps) => {
+    const t = useUiText();
     const [isDragOver, setIsDragOver] = useState(false);
     const [isReactDndDragOver, setIsReactDndDragOver] = useState(false);
     const [initialLoadDone, setInitialLoadDone] = useState(false);
+    const [choosingProvider, setChoosingProvider] = useState(false);
     const model = TermoveAIModel.getInstance();
     const containerRef = useRef<HTMLDivElement>(null);
     const waveEnv = useTermoveEnv();
@@ -266,12 +265,19 @@ const AIPanelComponentInner = memo(({ roundTopLeft }: AIPanelComponentInnerProps
     const isPanelVisible = jotai.useAtomValue(model.getPanelVisibleAtom());
     const tabModel = useTabModelMaybe();
     const [tabBorderColor, tabActiveBorderColor] = useTabBackground(waveEnv, tabModel?.tabId);
-    const defaultMode = jotai.useAtomValue(getSettingsKeyAtom("waveai:defaultmode")) ?? "waveai@balanced";
+    const currentMode = jotai.useAtomValue(model.currentAIMode);
     const aiModeConfigs = jotai.useAtomValue(model.aiModeConfigs);
+    const missingKeyMode = jotai.useAtomValue(model.missingKeyMode);
+    const showCodex = jotai.useAtomValue(codexInPanel);
+    const hasProvider = Boolean(aiModeConfigs[currentMode]) && missingKeyMode !== currentMode;
+    const allowAccess = model.inBuilder ? telemetryEnabled : hasProvider && !choosingProvider;
+    const currentConfig = aiModeConfigs[currentMode];
 
-    const hasCustomModes = Object.keys(aiModeConfigs).some((key) => !key.startsWith("waveai@"));
-    const isUsingCustomMode = !defaultMode.startsWith("waveai@");
-    const allowAccess = telemetryEnabled || (hasCustomModes && isUsingCustomMode);
+    useEffect(() => {
+        if (!model.inBuilder && isPanelVisible && currentMode) {
+            model.hasModeCredential(currentMode).catch(() => model.setError("Could not open your system keyring. Unlock it and try again."));
+        }
+    }, [model, isPanelVisible, currentMode]);
 
     const { messages, sendMessage, status, setMessages, error, stop } = useChat<TermoveUIMessage>({
         transport: new DefaultChatTransport({
@@ -299,6 +305,8 @@ const AIPanelComponentInner = memo(({ roundTopLeft }: AIPanelComponentInnerProps
         },
     });
 
+    const isBusy = status === "streaming" || status === "submitted";
+
     model.registerUseChatData(sendMessage, setMessages, status, stop);
 
     // console.log("AICHAT messages", messages);
@@ -306,7 +314,7 @@ const AIPanelComponentInner = memo(({ roundTopLeft }: AIPanelComponentInnerProps
     (window as any).aichatstatus = status;
 
     const handleKeyDown = (waveEvent: TermoveKeyboardEvent): boolean => {
-        if (checkKeyPressed(waveEvent, "Cmd:k")) {
+        if (containerRef.current?.contains(document.activeElement) && !containerRef.current.querySelector("[data-provider-setup]") && checkKeyPressed(waveEvent, "Cmd:k")) {
             model.clearChat();
             return true;
         }
@@ -353,7 +361,7 @@ const AIPanelComponentInner = memo(({ roundTopLeft }: AIPanelComponentInnerProps
     }, [model]);
 
     useEffect(() => {
-        model.ensureRateLimitSet();
+        if (model.inBuilder) model.ensureRateLimitSet();
     }, [model]);
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -530,7 +538,7 @@ const AIPanelComponentInner = memo(({ roundTopLeft }: AIPanelComponentInnerProps
 
     const handleClick = (e: React.MouseEvent) => {
         const target = e.target as HTMLElement;
-        const isInteractive = target.closest('button, a, input, textarea, select, [role="button"], [tabindex]');
+        const isInteractive = target.closest('button, a, input, textarea, select, label, [role="button"], [tabindex]');
 
         if (isInteractive) {
             return;
@@ -551,16 +559,26 @@ const AIPanelComponentInner = memo(({ roundTopLeft }: AIPanelComponentInnerProps
 
     const showBlockMask = isLayoutMode && showOverlayBlockNums;
     const borderColor = isFocused ? (tabActiveBorderColor ?? null) : (tabBorderColor ?? null);
+    const headerProviderLabel = showCodex && !allowAccess
+        ? "Codex"
+        : allowAccess && !model.inBuilder && currentConfig
+          ? getModeDisplayName(currentConfig)
+          : undefined;
+    const handleHeaderSwitchProvider = showCodex && !allowAccess
+        ? () => globalStore.set(codexInPanel, false)
+        : allowAccess && !model.inBuilder
+          ? () => setChoosingProvider(true)
+          : undefined;
 
     return (
         <div
             ref={containerRef}
             data-waveai-panel="true"
             className={cn(
-                "@container bg-zinc-900/70 flex flex-col relative",
+                "@container bg-zinc-900/90 flex flex-col relative overflow-hidden",
                 model.inBuilder ? "mt-0 h-full" : "mt-1 h-[calc(100%-4px)]",
                 (isDragOver || isReactDndDragOver) && "bg-zinc-800 border-accent",
-                isFocused && !borderColor ? "border-2 border-accent" : "border-2 border-transparent"
+                isFocused && !borderColor ? "border-[1.5px] border-accent" : "border-[1.5px] border-white/12"
             )}
             style={{
                 borderTopLeftRadius: roundTopLeft ? 10 : 0,
@@ -582,34 +600,72 @@ const AIPanelComponentInner = memo(({ roundTopLeft }: AIPanelComponentInnerProps
             <ConfigChangeModeFixer />
             {(isDragOver || isReactDndDragOver) && allowAccess && <AIDragOverlay />}
             {showBlockMask && <AIBlockMask />}
-            <AIPanelHeader />
-            <AIRateLimitStrip />
+            <AIPanelHeader
+                providerLabel={headerProviderLabel}
+                onSwitchProvider={handleHeaderSwitchProvider}
+                switchProviderDisabled={allowAccess && isBusy}
+                onNewChat={allowAccess ? () => model.clearChat() : undefined}
+            />
+            {model.inBuilder && <AIRateLimitStrip />}
 
             <div key="main-content" className="flex-1 flex flex-col min-h-0">
                 {!allowAccess ? (
-                    <TelemetryRequiredMessage />
+                    model.inBuilder ? <TelemetryRequiredMessage /> : initialLoadDone && isPanelVisible && (
+                        <>
+                            {!showCodex && messages.length > 0 && (
+                                <div className="max-h-[40%] shrink-0 overflow-y-auto border-b border-white/10">
+                                    <AIPanelMessages
+                                        messages={messages}
+                                        status={status}
+                                        showModePicker={false}
+                                        headerLabel={t("Previous conversation", "历史对话")}
+                                        onContextMenu={(e) => handleTermoveAIContextMenu(e, true)}
+                                    />
+                                </div>
+                            )}
+                            <PersonalAISetup
+                                hasHistory={messages.length > 0}
+                                onDone={() => setChoosingProvider(false)}
+                                backToChat={choosingProvider && hasProvider}
+                                onCancel={() => {
+                                    if (choosingProvider && hasProvider) setChoosingProvider(false);
+                                    else model.closeTermoveAIPanel();
+                                }}
+                            />
+                        </>
+                    )
                 ) : (
                     <>
+                        {!model.inBuilder && (
+                            <AIProviderStatusBar
+                                config={currentConfig}
+                                onConfigure={() => void model.openTermoveAIConfig()}
+                            />
+                        )}
                         {messages.length === 0 && initialLoadDone ? (
                             <div
-                                className="flex-1 overflow-y-auto p-2 relative"
+                                className="flex flex-1 flex-col overflow-y-auto"
                                 onContextMenu={(e) => handleTermoveAIContextMenu(e, true)}
                             >
-                                <div className="absolute top-2 left-2 z-10">
-                                    <AIModeDropdown />
-                                </div>
-                                {model.inBuilder ? <AIBuilderWelcomeMessage /> : <AIWelcomeMessage />}
+                                {model.inBuilder ? <AIBuilderWelcomeMessage /> : <AIWelcomeMessage model={model} />}
                             </div>
                         ) : (
                             <AIPanelMessages
                                 messages={messages}
                                 status={status}
+                                showModePicker={false}
                                 onContextMenu={(e) => handleTermoveAIContextMenu(e, true)}
                             />
                         )}
                         <AIErrorMessage />
                         <AIDroppedFiles model={model} />
-                        <AIPanelInput onSubmit={handleSubmit} status={status} model={model} />
+                        <AIPanelInput
+                            onSubmit={handleSubmit}
+                            status={status}
+                            model={model}
+                            hasMessages={messages.length > 0}
+                            onSwitchProvider={!model.inBuilder ? () => setChoosingProvider(true) : undefined}
+                        />
                     </>
                 )}
             </div>

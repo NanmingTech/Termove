@@ -282,7 +282,7 @@ class FileViewingIntegrationTest {
                     main { workspace.files.selected == null && agents.selected === panel } && visible("图片缩略图 ${image.name}")
                 }
                 click("回到终端")
-                click("${panel.label} · 对话进行中 · 返回对话")
+                click("${panel.label} · 返回对话")
                 await { visible("图片缩略图 ${image.name}") }
                 scenario.recreate()
                 await { visible("图片缩略图 ${image.name}") }
@@ -309,11 +309,11 @@ class FileViewingIntegrationTest {
                 main { workspace.files.select(access.local(file)) }
                 await("media prepared $name") { visible("播放") }
                 click("播放"); await { visible("暂停") }
-                await { nodes().any { it.text?.toString()?.matches(Regex("[1-7] / 8 秒")) == true } }
+                await { nodes().any { it.text?.toString()?.matches(Regex("00:0[1-7] / 00:08")) == true } }
                 click("暂停"); await { visible("播放") }
                 val slider = nodes().first { it.actionList.any { action -> action.id == AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id } }
                 assertTrue(slider.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SET_PROGRESS.id, android.os.Bundle().apply { putFloat(AccessibilityNodeInfo.ACTION_ARGUMENT_PROGRESS_VALUE, 2000f) }))
-                await { nodes().any { it.text?.toString()?.startsWith("2 / 8") == true } }
+                await { nodes().any { it.text?.toString()?.startsWith("00:02 / 00:08") == true } }
                 click("返回"); await { main { workspace.files.selected == null } && !visible(name) }
             }
         }

@@ -65,9 +65,8 @@ interface WorkspaceEditorProps {
     icon: string;
     color: string;
     focusInput: boolean;
-    onTitleChange: (newTitle: string) => void;
-    onColorChange: (newColor: string) => void;
-    onIconChange: (newIcon: string) => void;
+    onSave: (name: string, color: string, icon: string) => void;
+    onCancel: () => void;
     onDeleteWorkspace: () => void;
 }
 const WorkspaceEditorComponent = ({
@@ -75,13 +74,16 @@ const WorkspaceEditorComponent = ({
     icon,
     color,
     focusInput,
-    onTitleChange,
-    onColorChange,
-    onIconChange,
+    onSave,
+    onCancel,
     onDeleteWorkspace,
 }: WorkspaceEditorProps) => {
     const inputRef = useRef<HTMLInputElement>(null);
 
+    const [name, setName] = useState(title);
+    const [chosenColor, setColor] = useState(color);
+    const [chosenIcon, setIcon] = useState(icon);
+    useEffect(() => { setName(title); setColor(color); setIcon(icon); }, [title, icon, color, focusInput]);
     const [colors, setColors] = useState<string[]>([]);
     const [icons, setIcons] = useState<string[]>([]);
 
@@ -102,17 +104,19 @@ const WorkspaceEditorComponent = ({
     }, [focusInput]);
 
     return (
-        <div className="workspace-editor">
+        <div className="workspace-editor" onKeyDown={e => { if (e.key === "Escape") { e.stopPropagation(); onCancel(); } }}>
             <Input
                 ref={inputRef}
-                className={clsx("py-[3px]", { error: title === "" })}
-                onChange={onTitleChange}
-                value={title}
+                className={clsx("py-[3px]", { error: !name.trim() })}
+                onChange={setName}
+                onKeyDown={e => { if (e.key === "Enter" && name.trim()) onSave(name.trim(), chosenColor, chosenIcon); }}
+                value={name}
                 autoFocus
                 autoSelect
             />
-            <ColorSelector selectedColor={color} colors={colors} onSelect={onColorChange} />
-            <IconSelector selectedIcon={icon} icons={icons} onSelect={onIconChange} />
+            <ColorSelector selectedColor={chosenColor} colors={colors} onSelect={setColor} />
+            <IconSelector selectedIcon={chosenIcon} icons={icons} onSelect={setIcon} />
+            <div><Button disabled={!name.trim()} onClick={() => onSave(name.trim(), chosenColor, chosenIcon)}>Save</Button> <Button onClick={onCancel}>Cancel</Button></div>
             <div className="delete-ws-btn-wrapper">
                 <Button className="ghost red text-[12px] bold" onClick={onDeleteWorkspace}>
                     Delete workspace

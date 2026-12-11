@@ -243,28 +243,16 @@ function switchBlockInDirection(direction: NavigateDirection) {
     const layoutModel = getLayoutModelForStaticTab();
     const focusType = FocusManager.getInstance().getFocusType();
 
-    if (direction === NavigateDirection.Left) {
-        const numBlocks = globalStore.get(layoutModel.numLeafs);
-        if (focusType === "waveai") {
-            return;
+    if (focusType === "waveai") {
+        if (direction === NavigateDirection.Left) {
+            FocusManager.getInstance().requestNodeFocus();
+            FocusManager.getInstance().refocusNode();
         }
-        if (numBlocks === 1) {
-            FocusManager.getInstance().requestTermoveAIFocus();
-            setTimeout(() => {
-                FocusManager.getInstance().refocusNode();
-            }, 10);
-            return;
-        }
-    }
-
-    if (direction === NavigateDirection.Right && focusType === "waveai") {
-        FocusManager.getInstance().requestNodeFocus();
         return;
     }
 
-    const inTermoveAI = focusType === "waveai";
-    const navResult = layoutModel.switchNodeFocusInDirection(direction, inTermoveAI);
-    if (navResult.atLeft) {
+    const navResult = layoutModel.switchNodeFocusInDirection(direction);
+    if (navResult.atRight) {
         FocusManager.getInstance().requestTermoveAIFocus();
         setTimeout(() => {
             FocusManager.getInstance().refocusNode();
@@ -639,7 +627,13 @@ function registerGlobalKeys() {
         );
         return true;
     });
+    globalKeyMap.set(isWindows() || getApi().getPlatform() === "linux" ? "Ctrl:," : "Cmd:,", () => {
+        fireAndForget(() => createBlock({meta: {view: "waveconfig"}}, false, true));
+        return true;
+    });
     globalKeyMap.set("F2", () => {
+        const target = document.activeElement;
+        if (target?.closest("input,textarea,[contenteditable=true],.view-term,.monaco-editor")) return false;
         const tabModel = getActiveTabModel();
         if (tabModel?.startRenameCallback != null) {
             tabModel.startRenameCallback();

@@ -3,6 +3,7 @@
 
 import { ContextMenuModel } from "@/app/store/contextmenu";
 import { globalStore } from "@/app/store/jotaiStore";
+import { uiText, useUiText } from "@/app/store/ui-language";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import {
     TreeView,
@@ -189,8 +190,8 @@ function DirectoryTableHeaderCell({ header }: DirectoryTableHeaderCellProps) {
 declare module "@tanstack/react-table" {
     interface TableMeta<TData extends RowData> {
         updateName: (path: string, isDir: boolean) => void;
-        newFile: () => void;
-        newDirectory: () => void;
+        newFile: (folder?: string) => void;
+        newDirectory: (folder?: string) => void;
     }
 }
 
@@ -204,8 +205,8 @@ interface DirectoryTableProps {
     setSelectedPath: (_: string, isDir?: boolean) => void;
     setRefreshVersion: React.Dispatch<React.SetStateAction<number>>;
     entryManagerOverlayPropsAtom: PrimitiveAtom<EntryManagerOverlayProps>;
-    newFile: () => void;
-    newDirectory: () => void;
+    newFile: (folder?: string) => void;
+    newDirectory: (folder?: string) => void;
 }
 
 const columnHelper = createColumnHelper<FileInfo>();
@@ -223,6 +224,7 @@ function DirectoryTable({
     newFile,
     newDirectory,
 }: DirectoryTableProps) {
+    const t = useUiText();
     const env = useTermoveEnv<PreviewEnv>();
     const fullConfig = useAtomValue(env.atoms.fullConfigAtom);
     const defaultSort = useAtomValue(env.getSettingsKeyAtom("preview:defaultsort")) ?? "name";
@@ -260,42 +262,42 @@ function DirectoryTable({
             }),
             columnHelper.accessor("name", {
                 cell: (info) => <span className="dir-table-name ellipsis">{info.getValue()}</span>,
-                header: () => <span className="dir-table-head-name">Name</span>,
+                header: () => <span className="dir-table-head-name">{t("Name", "名称")}</span>,
                 sortingFn: "alphanumeric",
                 size: 200,
                 minSize: 90,
             }),
             columnHelper.accessor("modestr", {
                 cell: (info) => <span className="dir-table-modestr">{info.getValue()}</span>,
-                header: () => <span>Perm</span>,
+                header: () => <span>{t("Perm", "权限")}</span>,
                 size: 91,
                 minSize: 90,
                 sortingFn: "alphanumeric",
             }),
             columnHelper.accessor("modtime", {
                 cell: (info) => <span className="dir-table-lastmod">{getLastModifiedTime(info.getValue())}</span>,
-                header: () => <span>Last Modified</span>,
+                header: () => <span>{t("Last Modified", "修改时间")}</span>,
                 size: 91,
                 minSize: 65,
                 sortingFn: "datetime",
             }),
             columnHelper.accessor("size", {
                 cell: (info) => <span className="dir-table-size">{getBestUnit(info.getValue())}</span>,
-                header: () => <span className="dir-table-head-size">Size</span>,
+                header: () => <span className="dir-table-head-size">{t("Size", "大小")}</span>,
                 size: 55,
                 minSize: 50,
                 sortingFn: "auto",
             }),
             columnHelper.accessor("mimetype", {
                 cell: (info) => <span className="dir-table-type ellipsis">{cleanMimetype(info.getValue() ?? "")}</span>,
-                header: () => <span className="dir-table-head-type">Type</span>,
+                header: () => <span className="dir-table-head-type">{t("Type", "类型")}</span>,
                 size: 97,
                 minSize: 97,
                 sortingFn: "alphanumeric",
             }),
             columnHelper.accessor("path", {}),
         ],
-        [fullConfig]
+        [fullConfig, t]
     );
 
     const setEntryManagerProps = useSetAtom(entryManagerOverlayPropsAtom);
@@ -483,19 +485,19 @@ function TableBody({
             const fileName = finfo.path.split("/").pop();
             const menu: ContextMenuItem[] = [
                 {
-                    label: "New File",
+                    label: uiText("New File", "新建文件"),
                     click: () => {
-                        table.options.meta.newFile();
+                        table.options.meta.newFile(finfo.isdir ? finfo.path : finfo.dir);
                     },
                 },
                 {
-                    label: "New Folder",
+                    label: uiText("New Folder", "新建文件夹"),
                     click: () => {
-                        table.options.meta.newDirectory();
+                        table.options.meta.newDirectory(finfo.isdir ? finfo.path : finfo.dir);
                     },
                 },
                 {
-                    label: "Rename",
+                    label: uiText("Rename", "重命名"),
                     click: () => {
                         table.options.meta.updateName(finfo.path, finfo.isdir);
                     },
@@ -504,19 +506,19 @@ function TableBody({
                     type: "separator",
                 },
                 {
-                    label: "Copy File Name",
+                    label: uiText("Copy File Name", "复制文件名"),
                     click: () => fireAndForget(() => navigator.clipboard.writeText(fileName)),
                 },
                 {
-                    label: "Copy Full File Name",
+                    label: uiText("Copy Full File Name", "复制完整路径"),
                     click: () => fireAndForget(() => navigator.clipboard.writeText(finfo.path)),
                 },
                 {
-                    label: "Copy File Name (Shell Quoted)",
+                    label: uiText("Copy File Name (Shell Quoted)", "复制文件名（Shell 转义）"),
                     click: () => fireAndForget(() => navigator.clipboard.writeText(shellQuote([fileName]))),
                 },
                 {
-                    label: "Copy Full File Name (Shell Quoted)",
+                    label: uiText("Copy Full File Name (Shell Quoted)", "复制完整路径（Shell 转义）"),
                     click: () => fireAndForget(() => navigator.clipboard.writeText(shellQuote([finfo.path]))),
                 },
             ];
@@ -526,15 +528,15 @@ function TableBody({
                     type: "separator",
                 },
                 {
-                    label: "Default Settings",
+                    label: uiText("Default Settings", "默认设置"),
                     submenu: makeDirectoryDefaultMenuItems(model),
                 },
                 {
                     type: "separator",
                 },
                 {
-                    label: "Delete",
-                    click: () => handleFileDelete(model, finfo.path, false, setErrorMsg),
+                    label: uiText("Delete", "删除"),
+                    click: () => handleFileDelete(model, finfo.path, !!finfo.isdir, setErrorMsg),
                 }
             );
             ContextMenuModel.getInstance().showContextMenu(menu, e);
@@ -550,7 +552,7 @@ function TableBody({
         <div className="dir-table-body" ref={bodyRef}>
             {(searchActive || search !== "") && (
                 <div className="flex rounded-[3px] py-1 px-2 bg-warning text-black" ref={warningBoxRef}>
-                    <span>{search === "" ? "Type to search (Esc to cancel)" : `Searching for "${search}"`}</span>
+                    <span>{search === "" ? uiText("Type to search (Esc to cancel)", "输入以查找（Esc 取消）") : uiText(`Searching for "${search}"`, `正在查找“${search}”`)}</span>
                     <div
                         className="ml-auto bg-transparent flex justify-center items-center flex-col p-0.5 rounded-md hover:bg-hoverbg focus:bg-hoverbg focus-within:bg-hoverbg cursor-pointer"
                         onClick={() => {
@@ -678,8 +680,8 @@ interface DirectoryTreeProps {
     dirPath: string;
     refreshVersion: number;
     entryManagerOverlayPropsAtom: PrimitiveAtom<EntryManagerOverlayProps>;
-    newFile: () => void;
-    newDirectory: () => void;
+    newFile: (folder?: string) => void;
+    newDirectory: (folder?: string) => void;
 }
 
 function DirectoryTree({
@@ -788,7 +790,7 @@ function DirectoryTree({
                         onComplete: model.refreshCallback,
                         onError: (error) =>
                             setErrorMsg({
-                                status: "Download Failed",
+                                status: uiText("Download Failed", "下载失败"),
                                 text: error.message,
                                 level: "error",
                             }),
@@ -797,19 +799,19 @@ function DirectoryTree({
             };
             const menu: ContextMenuItem[] = [
                 {
-                    label: "New File",
+                    label: uiText("New File", "新建文件"),
                     click: () => {
-                        newFile();
+                        newFile(node.isDirectory ? node.path : node.path.slice(0, node.path.lastIndexOf("/")) || "/");
                     },
                 },
                 {
-                    label: "New Folder",
+                    label: uiText("New Folder", "新建文件夹"),
                     click: () => {
-                        newDirectory();
+                        newDirectory(node.isDirectory ? node.path : node.path.slice(0, node.path.lastIndexOf("/")) || "/");
                     },
                 },
                 {
-                    label: "Rename",
+                    label: uiText("Rename", "重命名"),
                     click: () => {
                         updateName(filePath, node.isDirectory);
                     },
@@ -818,19 +820,19 @@ function DirectoryTree({
                     type: "separator",
                 },
                 {
-                    label: "Copy File Name",
+                    label: uiText("Copy File Name", "复制文件名"),
                     click: () => fireAndForget(() => navigator.clipboard.writeText(fileName)),
                 },
                 {
-                    label: "Copy Full File Name",
+                    label: uiText("Copy Full File Name", "复制完整路径"),
                     click: () => fireAndForget(() => navigator.clipboard.writeText(filePath)),
                 },
                 {
-                    label: "Copy File Name (Shell Quoted)",
+                    label: uiText("Copy File Name (Shell Quoted)", "复制文件名（Shell 转义）"),
                     click: () => fireAndForget(() => navigator.clipboard.writeText(shellQuote([fileName]))),
                 },
                 {
-                    label: "Copy Full File Name (Shell Quoted)",
+                    label: uiText("Copy Full File Name (Shell Quoted)", "复制完整路径（Shell 转义）"),
                     click: () => fireAndForget(() => navigator.clipboard.writeText(shellQuote([filePath]))),
                 },
             ];
@@ -840,15 +842,15 @@ function DirectoryTree({
                     type: "separator",
                 },
                 {
-                    label: "Default Settings",
+                    label: uiText("Default Settings", "默认设置"),
                     submenu: makeDirectoryDefaultMenuItems(model),
                 },
                 {
                     type: "separator",
                 },
                 {
-                    label: "Delete",
-                    click: () => handleFileDelete(model, filePath, false, setErrorMsg),
+                    label: uiText("Delete", "删除"),
+                    click: () => handleFileDelete(model, filePath, !!node.isDirectory, setErrorMsg),
                 }
             );
             ContextMenuModel.getInstance().showContextMenu(menu, e);
@@ -935,7 +937,7 @@ function DirectoryTree({
         <div className="dir-tree-panel" ref={panelRef} style={treeColumnStyle}>
             {(searchActive || search !== "") && (
                 <div className="flex rounded-[3px] py-1 px-2 bg-warning text-black">
-                    <span>{search === "" ? "Type to search (Esc to cancel)" : `Searching for "${search}"`}</span>
+                    <span>{search === "" ? uiText("Type to search (Esc to cancel)", "输入以查找（Esc 取消）") : uiText(`Searching for "${search}"`, `正在查找“${search}”`)}</span>
                     <div
                         className="ml-auto bg-transparent flex justify-center items-center flex-col p-0.5 rounded-md hover:bg-hoverbg focus:bg-hoverbg focus-within:bg-hoverbg cursor-pointer"
                         onClick={() => {
@@ -947,9 +949,11 @@ function DirectoryTree({
                     </div>
                 </div>
             )}
+            {!showHiddenFiles && data?.length > 0 && data.some(f => f.name?.startsWith(".") && f.name !== "..") && data.every(f => f.name?.startsWith(".")) &&
+                <button onClick={() => globalStore.set(model.showHiddenFiles, true)}>{uiText("Only hidden files here · Show hidden files", "此处只有隐藏文件 · 显示隐藏文件")}</button>}
             <DirectoryTreeHeader sortSpec={sortSpec} onSort={handleSort} onResizeStart={handleColumnResizeStart} />
             <TreeView
-                key={`${dirPath}:${search}:${showHiddenFiles}`}
+                key={dirPath}
                 rootIds={treeData.rootIds}
                 initialNodes={treeData.initialNodes}
                 fetchDir={fetchDir}
@@ -1031,7 +1035,7 @@ function DirectoryTreeSortButton({
                 <button
                     type="button"
                     className="dir-tree-head-resize"
-                    aria-label={`Resize ${label} column`}
+                    aria-label={uiText(`Resize ${label} column`, `调整${label}列宽`)}
                     onClick={(event) => event.stopPropagation()}
                     onPointerDown={(event) => onResizeStart(resizeColumn, event)}
                 />
@@ -1049,6 +1053,7 @@ function DirectoryTreeHeader({
     onSort: (field: TreeSortField) => void;
     onResizeStart: (column: DirectoryTreeResizeHandleColumn, event: React.PointerEvent<HTMLButtonElement>) => void;
 }) {
+    const t = useUiText();
     const modifiedColumn = DirectoryTreeSortColumns[0];
     const sizeColumn = DirectoryTreeSortColumns[1];
 
@@ -1056,7 +1061,7 @@ function DirectoryTreeHeader({
         <div className="dir-tree-head">
             <DirectoryTreeSortButton
                 field="name"
-                label="Name"
+                label={t("Name", "名称")}
                 sortSpec={sortSpec}
                 onSort={onSort}
                 resizeColumn="name"
@@ -1064,7 +1069,7 @@ function DirectoryTreeHeader({
             />
             <DirectoryTreeSortButton
                 field={modifiedColumn.field}
-                label={modifiedColumn.label}
+                label={t(modifiedColumn.label, "修改时间")}
                 sortSpec={sortSpec}
                 onSort={onSort}
                 resizeColumn="modified"
@@ -1072,7 +1077,7 @@ function DirectoryTreeHeader({
             />
             <DirectoryTreeSortButton
                 field={sizeColumn.field}
-                label={sizeColumn.label}
+                label={t(sizeColumn.label, "大小")}
                 sortSpec={sortSpec}
                 onSort={onSort}
                 resizeColumn="size"
@@ -1166,7 +1171,7 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                 } catch (e) {
                     console.error("Directory Read Error", e);
                     setErrorMsg({
-                        status: "Cannot Read Directory",
+                        status: uiText("Cannot Read Directory", "无法读取目录"),
                         text: `${e}`,
                     });
                 }
@@ -1238,19 +1243,19 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                 let errorMsg: ErrorMsg;
                 if (allowRetry) {
                     errorMsg = {
-                        status: "Confirm Overwrite File(s)",
-                        text: "This copy operation will overwrite an existing file. Would you like to continue?",
+                        status: uiText("Confirm Overwrite File(s)", "确认覆盖文件"),
+                        text: uiText("This copy operation will overwrite an existing file. Would you like to continue?", "复制将覆盖已有文件。要继续吗？"),
                         level: "warning",
                         buttons: [
                             {
-                                text: "Delete Then Copy",
+                                text: uiText("Delete Then Copy", "删除后复制"),
                                 onClick: async () => {
                                     data.opts.overwrite = true;
                                     await handleDropCopy(data, isDir);
                                 },
                             },
                             {
-                                text: "Sync",
+                                text: uiText("Sync", "同步"),
                                 onClick: async () => {
                                     data.opts.merge = true;
                                     await handleDropCopy(data, isDir);
@@ -1260,7 +1265,7 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                     };
                 } else {
                     errorMsg = {
-                        status: "Copy Failed",
+                        status: uiText("Copy Failed", "复制失败"),
                         text: copyError,
                         level: "error",
                     };
@@ -1311,44 +1316,34 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
     const dismiss = useDismiss(context);
     const { getReferenceProps, getFloatingProps } = useInteractions([dismiss]);
 
-    const newFile = useCallback(() => {
+    const chooseNewEntry = useCallback((type: EntryManagerType, folder = dirPath) => {
         setEntryManagerProps({
-            entryManagerType: EntryManagerType.NewFile,
-            onSave: (newName: string) => {
-                console.log(`newFile: ${newName}`);
+            targetFolder: folder,
+            entryManagerType: type,
+            onSave: (name: string) => {
+                if (!name?.trim() || name === "." || name === ".." || /[\\/\\\\]/.test(name)) {
+                    setErrorMsg({ status: uiText("Invalid name", "名称无效"), text: uiText("Enter a single file or folder name.", "请输入一个文件或文件夹的名称。") });
+                    return;
+                }
                 fireAndForget(async () => {
-                    await env.rpc.FileCreateCommand(
-                        TabRpcClient,
-                        {
-                            info: {
-                                path: await model.formatRemoteUri(`${dirPath}/${newName}`, globalStore.get),
-                            },
-                        },
-                        null
-                    );
-                    model.refreshCallback();
+                    try {
+                        const path = await model.formatRemoteUri(`${folder}/${name}`, globalStore.get);
+                        if (type === EntryManagerType.NewDirectory) {
+                            await env.rpc.FileMkdirCommand(TabRpcClient, { info: { path } });
+                        } else {
+                            const existing = await env.rpc.FileInfoCommand(TabRpcClient, {info: {path}});
+                            if (!existing.notfound) throw new Error(uiText("A file or folder with this name already exists.", "同名文件或文件夹已存在。"));
+                            await env.rpc.FileCreateCommand(TabRpcClient, { info: { path, opts: { expectedsha256: "absent" } } });
+                        }
+                        setEntryManagerProps(undefined);
+                        model.refreshCallback();
+                    } catch (e) { setErrorMsg({ status: uiText("Could not create entry", "创建失败"), text: String(e) }); }
                 });
-                setEntryManagerProps(undefined);
             },
         });
-    }, [dirPath]);
-    const newDirectory = useCallback(() => {
-        setEntryManagerProps({
-            entryManagerType: EntryManagerType.NewDirectory,
-            onSave: (newName: string) => {
-                console.log(`newDirectory: ${newName}`);
-                fireAndForget(async () => {
-                    await env.rpc.FileMkdirCommand(TabRpcClient, {
-                        info: {
-                            path: await model.formatRemoteUri(`${dirPath}/${newName}`, globalStore.get),
-                        },
-                    });
-                    model.refreshCallback();
-                });
-                setEntryManagerProps(undefined);
-            },
-        });
-    }, [dirPath]);
+    }, [dirPath, env.rpc, model, setEntryManagerProps, setErrorMsg]);
+    const newFile = useCallback((folder?: string) => chooseNewEntry(EntryManagerType.NewFile, folder), [chooseNewEntry]);
+    const newDirectory = useCallback((folder?: string) => chooseNewEntry(EntryManagerType.NewDirectory, folder), [chooseNewEntry]);
 
     const handleFileContextMenu = useCallback(
         (e: any) => {
@@ -1356,13 +1351,13 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
             e.stopPropagation();
             const menu: ContextMenuItem[] = [
                 {
-                    label: "New File",
+                    label: uiText("New File", "新建文件"),
                     click: () => {
                         newFile();
                     },
                 },
                 {
-                    label: "New Folder",
+                    label: uiText("New Folder", "新建文件夹"),
                     click: () => {
                         newDirectory();
                     },
@@ -1382,7 +1377,7 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                             onComplete: model.refreshCallback,
                             onError: (error) =>
                                 setErrorMsg({
-                                    status: "Download Failed",
+                                    status: uiText("Download Failed", "下载失败"),
                                     text: error.message,
                                     level: "error",
                                 }),
@@ -1407,7 +1402,7 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                     onComplete: model.refreshCallback,
                     onError: (error) =>
                         setErrorMsg({
-                            status: "Upload Failed",
+                            status: uiText("Upload Failed", "上传失败"),
                             text: error.message,
                             level: "error",
                         }),
@@ -1484,7 +1479,7 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                 {nativeDragActive && (
                     <div className="dir-upload-drop-overlay">
                         <i className="fa-solid fa-cloud-arrow-up" />
-                        <span>Drop files to upload</span>
+                        <span>{uiText("Drop files to upload", "拖入文件以上传")}</span>
                     </div>
                 )}
             </div>

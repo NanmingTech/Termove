@@ -60,6 +60,7 @@ class CodexController(
     var connecting by mutableStateOf(false); private set
     var signedIn by mutableStateOf(false); private set
     var accountType by mutableStateOf(""); private set
+    var accountEmail by mutableStateOf(""); private set
     var busy by mutableStateOf(false); private set
     var status by mutableStateOf("尚未连接"); private set
     var error by mutableStateOf<String?>(null); private set
@@ -122,6 +123,7 @@ class CodexController(
         call("account/read", JSONObject().put("refreshToken", false)) {
             authState = state
             signedIn = it.optJSONObject("account") != null
+            accountEmail = it.optJSONObject("account")?.optString("email").orEmpty()
             accountType = it.optJSONObject("account")?.optString("type").orEmpty()
             status = if (signedIn) "已就绪 · Termove 本机" else "已连接，请登录 ChatGPT"
             if (signedIn) { loginCode = null; loginUrl = null; loginId = null }

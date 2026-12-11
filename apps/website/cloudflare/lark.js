@@ -1,7 +1,8 @@
 import { DeliveryError } from './delivery-error.js';
 
 // Cloudflare's connect() and Cache are supplied by the production entry point.
-const address = 'hello@nanmingtech.com';
+const senderAddress = 'hello@nanmingtech.com';
+const recipientAddress = 'zhonghuawu@nanmingtech.com';
 const encode = new TextEncoder();
 
 function base64(text) {
@@ -11,7 +12,7 @@ function base64(text) {
 function messageData(mail, key) {
   const body = base64(mail.text.replace(/\r?\n/g, '\r\n')).match(/.{1,76}/g);
   return [
-    `From: Nanming Technology <${address}>`, `To: <${address}>`,
+    `From: Nanming Technology <${senderAddress}>`, `To: <${recipientAddress}>`,
     ...(mail.reply_to ? [`Reply-To: <${mail.reply_to}>`] : []),
     `Subject: =?UTF-8?B?${base64(mail.subject)}?=`,
     'Date: ' + new Date().toUTCString(),
@@ -72,10 +73,10 @@ export async function sendLark(mail, key, password, connect, cache) {
     stage = 'smtp_greeting';
     await expect('220');
     await command('smtp_ehlo', 'EHLO termove.nanmingtech.com', '250');
-    const login = base64('\0' + address + '\0' + password);
+    const login = base64('\0' + senderAddress + '\0' + password);
     await command('smtp_auth', 'AUTH PLAIN ' + login, '235');
-    await command('smtp_sender', 'MAIL FROM:<' + address + '>', '250');
-    await command('smtp_recipient', 'RCPT TO:<' + address + '>', '250');
+    await command('smtp_sender', 'MAIL FROM:<' + senderAddress + '>', '250');
+    await command('smtp_recipient', 'RCPT TO:<' + recipientAddress + '>', '250');
     await command('smtp_data', 'DATA', '354');
     stage = 'smtp_message';
     await writer.write(encode.encode(messageData(mail, key)));

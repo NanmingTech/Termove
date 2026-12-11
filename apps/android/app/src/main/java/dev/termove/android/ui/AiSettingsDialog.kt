@@ -1,5 +1,8 @@
 package dev.termove.android.ui
 
+import androidx.compose.ui.res.stringResource
+import dev.termove.android.R
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -17,6 +20,7 @@ import org.json.JSONArray
 
 @Composable
 fun AiSettingsDialog(store: AiSettings, initialProvider: AiProvider? = null, onDismiss: () -> Unit) {
+    val uiResources = androidx.compose.ui.platform.LocalContext.current.resources
     var provider by remember { mutableStateOf(initialProvider ?: store.selected) }
     var endpoint by remember { mutableStateOf(store.profile(initialProvider ?: store.selected).endpoint) }
     var model by remember { mutableStateOf(store.profile(initialProvider ?: store.selected).model) }
@@ -29,45 +33,57 @@ fun AiSettingsDialog(store: AiSettings, initialProvider: AiProvider? = null, onD
     var active by remember { mutableStateOf<AiClient?>(null) }
     val scope = rememberCoroutineScope()
     DisposableEffect(Unit) { onDispose { active?.cancel(); key = "" } }
-    FullPage("AI 模型", onDismiss) {
+    var pendingLeave by remember { mutableStateOf<(() -> Unit)?>(null) }
+    fun leave(action: () -> Unit) {
+        val profile = store.profile(provider)
+        if (key.isNotEmpty() || endpoint != profile.endpoint || model != profile.model) pendingLeave = action else action()
+    }
+    pendingLeave?.let { next ->
+        AlertDialog(onDismissRequest = { pendingLeave = null }, title = { Text(stringResource(R.string.mobile_unsaved_changes)) },
+            text = { Text(stringResource(R.string.mobile_continue_editing_and_save_your_changes_or_discard_this)) },
+            confirmButton = { QuietButton(onClick = { pendingLeave = null }) { Text(stringResource(R.string.mobile_keep_editing)) } },
+            dismissButton = { QuietButton(onClick = { pendingLeave = null; next() }) { Text(stringResource(R.string.mobile_discard_edits)) } })
+    }
+    FullPage(stringResource(R.string.mobile_ai_models), { leave(onDismiss) }) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            SectionLabel("服务与接口")
+            SectionLabel(stringResource(R.string.mobile_provider_and_endpoint))
             Box {
                 SecondaryButton(onClick = { providerMenu = true }, enabled = !testing) { Text(provider.label) }
                 DropdownMenu(providerMenu, { providerMenu = false }) {
                     AiProvider.entries.forEach { item -> DropdownMenuItem(text = { Text(item.label) }, onClick = {
-                        provider = item; val profile = store.profile(item)
+                        providerMenu = false
+                        leave { provider = item; val profile = store.profile(item)
                         endpoint = profile.endpoint; model = profile.model; hasKey = profile.hasKey
-                        key = ""; message = null; providerMenu = false
+                        key = ""; message = null }
                     }) }
                 }
             }
             OutlinedTextField(endpoint, { endpoint = it; message = null }, enabled = !testing, singleLine = true,
-                label = { Text("接口地址（HTTPS）") }, modifier = Modifier.fillMaxWidth())
-            Text("Base URL 或 /chat/completions", style = MaterialTheme.typography.bodySmall)
+                label = { Text(stringResource(R.string.mobile_endpoint_https)) }, modifier = Modifier.fillMaxWidth())
+            Text(stringResource(R.string.mobile_base_url_or_chat_completions), style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(model, { model = it; message = null }, enabled = !testing, singleLine = true,
-                label = { Text("模型名称") }, modifier = Modifier.fillMaxWidth())
+                label = { Text(stringResource(R.string.mobile_model_name)) }, modifier = Modifier.fillMaxWidth())
             if (provider.models.isNotEmpty()) Box {
-                QuietButton(onClick = { modelMenu = true }, enabled = !testing) { Text("选择模型") }
+                QuietButton(onClick = { modelMenu = true }, enabled = !testing) { Text(stringResource(R.string.mobile_choose_model)) }
                 DropdownMenu(modelMenu, { modelMenu = false }) {
                     provider.models.forEach { item -> DropdownMenuItem(text = { Text(item) }, onClick = { model = item; modelMenu = false; message = null }) }
                 }
             }
             OutlinedTextField(key, { key = it; message = null }, enabled = !testing, singleLine = true,
-                visualTransformation = PasswordVisualTransformation(), label = { Text(if (hasKey) "Key 已保存 · 留空保留，输入替换" else "API Key") },
+                visualTransformation = PasswordVisualTransformation(), label = { Text(if (hasKey) uiResources.getString(R.string.mobile_key_saved_leave_blank_to_keep_enter_a_value_to) else "API Key") },
                 modifier = Modifier.fillMaxWidth())
             if (hasKey) QuietButton(onClick = {
                 runCatching { store.deleteKey(provider) }.fold(onSuccess = { hasKey = false; key = ""; message = "已删除本机 Key。" }, onFailure = { message = it.message })
-            }, enabled = !testing) { Text("删除已保存的 Key") }
+            }, enabled = !testing) { Text(stringResource(R.string.mobile_delete_saved_key)) }
             var privacy by remember { mutableStateOf(false) }
-            QuietButton(onClick={ privacy=!privacy }) { Text("Key 与上下文隐私") }
-            if(privacy) Text("Key 加密保存在本机且不回显，只用于当前接口。生成和诊断发送路径及最近 12,000 字符，可在发送前查看；测试连接只发送测试消息，可能消耗服务商额度。", style=MaterialTheme.typography.bodySmall)
+            QuietButton(onClick={ privacy=!privacy }) { Text(stringResource(R.string.mobile_key_and_context_privacy)) }
+            if(privacy) Text(stringResource(R.string.mobile_keys_are_encrypted_on_this_device_and_bound_to), style=MaterialTheme.typography.bodySmall)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PrimaryButton(onClick = {
                     runCatching { store.save(provider, endpoint, model, key) }.fold(onSuccess = {
                         key = ""; hasKey = true; message = "已保存，终端 AI 将使用此模型。"
                     }, onFailure = { message = it.message ?: "保存失败，请重试。" })
-                }, enabled = !testing) { Text("保存") }
+                }, enabled = !testing) { Text(stringResource(R.string.mobile_save)) }
                 SecondaryButton(onClick = {
                     val credentials = runCatching { store.credentials(provider, endpoint, model, key) }.getOrElse { message = it.message; return@SecondaryButton }
                     val client = AiClient(); active = client; testing = true; message = null
@@ -81,9 +97,9 @@ fun AiSettingsDialog(store: AiSettings, initialProvider: AiProvider? = null, onD
                             message = (e as? AiFailure)?.message ?: "测试超时或已取消，请检查网络后重试。"
                         } finally { client.cancel(); active = null; testing = false }
                     }
-                }, enabled = !testing) { Text(if (testing) "测试中…" else "测试连接") }
+                }, enabled = !testing) { Text(if (testing) uiResources.getString(R.string.mobile_testing) else uiResources.getString(R.string.mobile_test_connection)) }
             }
-            if (testing) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (testing) { LinearProgressIndicator(Modifier.fillMaxWidth()); QuietButton(onClick = { active?.cancel() }) { Text(stringResource(R.string.mobile_cancel_connection_test)) } }
             message?.let { Text(it) }
         }
     }

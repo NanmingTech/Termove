@@ -156,6 +156,7 @@ const (
 	MetaKey_VDomPersist                      = "vdom:persist"
 
 	MetaKey_OnboardingGithubStar             = "onboarding:githubstar"
+	MetaKey_OnboardingSimpleStarter          = "onboarding:simplestarter"
 	MetaKey_OnboardingLastVersion            = "onboarding:lastversion"
 
 	MetaKey_Count                            = "count"

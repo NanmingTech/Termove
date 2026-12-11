@@ -51,6 +51,7 @@ const CSVView = ({ parentRef, filename, content }: CSVViewProps) => {
         tbodyHeight: 0,
     });
 
+    const [headerMode, setHeaderMode] = useState("auto");
     const [tableLoaded, setTableLoaded] = useState(false);
 
     const { listeners } = useTableNav();
@@ -62,14 +63,14 @@ const CSVView = ({ parentRef, filename, content }: CSVViewProps) => {
 
     // Parse the CSV data
     const parsedData = useMemo<CSVRow[]>(() => {
-        if (!state.content) return [];
+        if (!content) return [];
 
         // Trim the content and then check for headers based on the first row's content.
-        const trimmedContent = state.content.trim();
+        const trimmedContent = content.trim();
         const firstRow = trimmedContent.split("\n")[0];
 
         // This checks if the first row starts with a letter or a quote
-        const hasHeaders = !!firstRow.match(/^[a-zA-Z"]/);
+        const hasHeaders = headerMode === "yes" || (headerMode === "auto" && /^[\p{L}"]/u.test(firstRow));
 
         const results = Papa.parse(trimmedContent, { header: hasHeaders });
 
@@ -99,7 +100,7 @@ const CSVView = ({ parentRef, filename, content }: CSVViewProps) => {
                 })
             ) as CSVRow;
         });
-    }, [state.content]);
+    }, [content, headerMode]);
 
     // Column Definitions
     const columns = useMemo(() => {
@@ -150,6 +151,9 @@ const CSVView = ({ parentRef, filename, content }: CSVViewProps) => {
 
     return (
         <div className={clsx("csv-view ellipsis", { show: tableLoaded })} style={{ height: "auto" }}>
+            <label>First row <select aria-label="CSV header row" value={headerMode} onChange={e => setHeaderMode(e.target.value)}>
+                <option value="auto">Detect header</option><option value="yes">Column names</option><option value="no">Data</option>
+            </select></label>
             <table className="probe">
                 <tbody>
                     <tr ref={probeRef}>

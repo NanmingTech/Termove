@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 )
 
 type viewer struct {
@@ -29,6 +30,7 @@ type viewer struct {
 func (v *viewer) close() { v.once.Do(func() { close(v.done); v.conn.Close() }) }
 
 type Server struct {
+	team       *teamRoom
 	lock       sync.Mutex
 	info       Info
 	secret     string
@@ -83,12 +85,11 @@ func Start(id, name string, cols, rows int, callbacks Callbacks) (*Server, error
 		os.Remove(path)
 		return nil, err
 	}
-	listener, err := net.Listen("unix", socket)
+	listener, err := listenSession(socket)
 	if err != nil {
 		os.Remove(path)
 		return nil, err
 	}
-	os.Chmod(socket, 0600)
 	s := &Server{info: info, secret: secret, path: path, socket: socket, listener: listener, screen: makeScreen(cols, rows), callbacks: callbacks, done: make(chan struct{}), replies: make(chan []byte, 32), finished: make(chan struct{})}
 	go s.accept()
 	go s.paint()
@@ -99,7 +100,7 @@ func Start(id, name string, cols, rows int, callbacks Callbacks) (*Server, error
 
 func cleanLabel(value string) string {
 	value = strings.Map(func(r rune) rune {
-		if r < 32 || r == 127 {
+		if unicode.IsControl(r) || unicode.In(r, unicode.Bidi_Control) {
 			return -1
 		}
 		return r
@@ -110,7 +111,27 @@ func cleanLabel(value string) string {
 	return value
 }
 
-func (s *Server) Info() Info { s.lock.Lock(); defer s.lock.Unlock(); return s.info }
+func (s *Server) infoLocked() Info {
+	info := s.info
+	if s.team != nil {
+		s.expireTeam(time.Now())
+		info = s.info
+		for _, m := range s.team.members {
+			if m.Role == "pending" || m.Requested {
+				info.PendingApprovals++
+			}
+		}
+	}
+	return info
+}
+
+func (s *Server) Info() Info { s.lock.Lock(); defer s.lock.Unlock(); return s.infoLocked() }
+
+func (s *Server) RecordExitCode(code int) {
+	s.lock.Lock()
+	defer s.lock.Unlock()
+	s.info.ExitCode = &code
+}
 
 func (s *Server) Legacy(fn func() error) error {
 	return s.LegacyResize(0, 0, fn)
@@ -163,14 +184,17 @@ func (s *Server) Close() {
 	s.once.Do(func() {
 		close(s.done)
 		s.listener.Close()
-		s.screen.emulator.Close()
 		s.lock.Lock()
 		defer s.lock.Unlock()
+		s.screen.emulator.Close()
+		if s.team != nil {
+			s.team.listener.Close()
+		}
 		if s.owner != nil {
 			s.owner.close()
 		}
 		os.Remove(s.path)
-		os.Remove(s.socket)
+		removeEndpoint(s.socket)
 	})
 }
 
@@ -211,6 +235,15 @@ func (s *Server) serve(conn net.Conn) {
 	}
 	if subtle.ConstantTimeCompare([]byte(req.Auth), []byte(s.secret)) != 1 {
 		fail(fmt.Errorf("session authentication failed"))
+		return
+	}
+	if req.Op == "team" {
+		roster, err := s.manageTeam(req.Team)
+		if err != nil {
+			fail(err)
+		} else {
+			enc.Encode(Event{Type: "team", Team: roster})
+		}
 		return
 	}
 	if req.Op != "attach" {
@@ -263,12 +296,18 @@ func (s *Server) serve(conn net.Conn) {
 func (s *Server) query(op string) (Event, error) {
 	s.lock.Lock()
 	defer s.lock.Unlock()
-	info := s.info
+	info := s.infoLocked()
 	switch op {
 	case "info":
 		return Event{Type: "info", Info: &info}, nil
 	case "history":
 		return Event{Type: "history", Data: s.screen.scrollback() + s.screen.emulator.String() + "\n"}, nil
+	case "end":
+		if !s.info.Running {
+			return Event{Type: "ended"}, nil
+		}
+		s.callbacks.Terminate()
+		return Event{Type: "ending"}, nil
 	case "legacyterminate":
 		if s.info.Claimed {
 			return Event{}, ErrTakenOver
@@ -289,7 +328,10 @@ func (s *Server) attach(conn net.Conn, req Request) (*viewer, Event, error) {
 	if !validSize(req.Cols, req.Rows) {
 		return nil, Event{}, fmt.Errorf("invalid terminal size")
 	}
-	if (s.owner != nil || !s.info.Claimed) && !req.Takeover {
+	if s.team != nil {
+		s.expireTeam(time.Now())
+	}
+	if (s.owner != nil || (s.team != nil && s.team.controller != "") || !s.info.Claimed) && !req.Takeover {
 		return nil, Event{}, fmt.Errorf("session is controlled by another device; choose Take over")
 	}
 	lease, err := token()
@@ -306,6 +348,9 @@ func (s *Server) attach(conn net.Conn, req Request) (*viewer, Event, error) {
 		s.owner.close()
 	}
 	v := &viewer{conn: conn, lease: lease, frames: make(chan Event, 1), done: make(chan struct{})}
+	if s.team != nil && s.team.controller != "" {
+		s.releaseTeamControl("owner took over")
+	}
 	s.owner = v
 	s.info.Claimed, s.info.Device = true, cleanLabel(req.Device)
 	s.info.Cols, s.info.Rows = req.Cols, req.Rows

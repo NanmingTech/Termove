@@ -1,5 +1,8 @@
 package dev.termove.android.ui
 
+import androidx.compose.ui.res.stringResource
+import dev.termove.android.R
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -134,12 +137,12 @@ internal fun ToolIcon(name: String, label: String, enabled: Boolean = true, onCl
 }
 
 @Composable
-internal fun FullPage(title: String, onClose: () -> Unit, closeLabel: String = "完成", content: @Composable ColumnScope.() -> Unit) {
+internal fun FullPage(title: String, onClose: () -> Unit, closeLabel: String = stringResource(R.string.mobile_done), content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
                 Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(end=8.dp), verticalAlignment=Alignment.CenterVertically) {
-                    ToolIcon("back", "返回$title", onClick=onClose)
+                    ToolIcon("back", stringResource(R.string.mobile_go_back), onClick=onClose)
                     Text(title, Modifier.weight(1f), style=MaterialTheme.typography.titleLarge)
                     QuietButton(onClick=onClose) { Text(closeLabel) }
                 }

@@ -351,6 +351,67 @@ describe("makeCreateBlockPlacementAction", () => {
             },
         });
     });
+
+    it("rebalances main panes instead of creating a 9% sliver for default-placement views like remotetools and processviewer", () => {
+        const filesNode = newLayoutNode(undefined, 20, undefined, { blockId: "files" });
+        const terminalNode = newLayoutNode(undefined, 80, undefined, { blockId: "terminal" });
+        const rootNode = newLayoutNode(FlexDirection.Row, undefined, [filesNode, terminalNode]);
+        const remoteToolsNode = newLayoutNode(undefined, undefined, undefined, { blockId: "remotetools" });
+        const treeState = { rootNode, pendingBackendActions: [] };
+
+        const action = makeCreateBlockPlacementAction(rootNode, remoteToolsNode, "default", getBlockMeta);
+
+        expect(action).toMatchObject({
+            type: LayoutTreeActionType.SplitHorizontal,
+            targetNodeId: terminalNode.id,
+            newNode: remoteToolsNode,
+            position: "after",
+            focused: true,
+            rebalanceRootRow: {
+                fixedNodeId: filesNode.id,
+                fixedSize: 20,
+                remainingSize: 80,
+            },
+        });
+
+        splitHorizontal(treeState, action as LayoutTreeSplitHorizontalAction);
+        expect(treeState.rootNode.children?.map((node) => node.size)).toEqual([20, 40, 40]);
+    });
+
+    it("splits a lone main pane 50/50 for default-placement views when files are closed", () => {
+        const terminalNode = newLayoutNode(undefined, 80, undefined, { blockId: "terminal" });
+        const codexNode = newLayoutNode(undefined, undefined, undefined, { blockId: "codex" });
+        const treeState = { rootNode: terminalNode, pendingBackendActions: [] };
+
+        const action = makeCreateBlockPlacementAction(terminalNode, codexNode, "default", getBlockMeta);
+        splitHorizontal(treeState, action as LayoutTreeSplitHorizontalAction);
+
+        expect(treeState.rootNode.children?.map((node) => node.size)).toEqual([40, 40]);
+    });
+
+    it("splits a vertically stacked root 50/50 horizontally for default-placement views", () => {
+        const firstTerminal = newLayoutNode(undefined, 50, undefined, { blockId: "terminal" });
+        const secondTerminal = newLayoutNode(undefined, 50, undefined, { blockId: "terminal-2" });
+        const rootNode = newLayoutNode(FlexDirection.Column, undefined, [firstTerminal, secondTerminal]);
+        const toolNode = newLayoutNode(undefined, undefined, undefined, { blockId: "remotetools" });
+        const treeState = { rootNode, pendingBackendActions: [] };
+
+        const action = makeCreateBlockPlacementAction(rootNode, toolNode, "default", getBlockMeta);
+        splitHorizontal(treeState, action as LayoutTreeSplitHorizontalAction);
+
+        expect(treeState.rootNode.children?.map((node) => node.size)).toEqual([50, 50]);
+    });
+
+    it("places the first terminal cleanly even when non-terminal panes are open without files", () => {
+        const webNode = newLayoutNode(undefined, 100, undefined, { blockId: "web" });
+        const newTermNode = newLayoutNode(undefined, undefined, undefined, { blockId: "new-terminal" });
+        const treeState = { rootNode: webNode, pendingBackendActions: [] };
+
+        const action = makeCreateBlockPlacementAction(webNode, newTermNode, "terminal", getBlockMeta);
+        splitHorizontal(treeState, action as LayoutTreeSplitHorizontalAction);
+
+        expect(treeState.rootNode.children?.map((node) => node.size)).toEqual([50, 50]);
+    });
 });
 
 describe("applyInheritedBlockLocation", () => {
@@ -404,7 +465,7 @@ describe("applyInheritedBlockLocation", () => {
         });
     });
 
-    it("opens git on the most recently focused files directory", () => {
+    it("prefers the active terminal over previously focused Files", () => {
         const olderFilesNode = newLayoutNode(undefined, undefined, undefined, { blockId: "olderFiles" });
         const terminalNode = newLayoutNode(undefined, undefined, undefined, { blockId: "remoteTerminal" });
         const recentFilesNode = newLayoutNode(undefined, undefined, undefined, { blockId: "recentFiles" });
@@ -419,8 +480,8 @@ describe("applyInheritedBlockLocation", () => {
 
         expect(inherited.meta).toMatchObject({
             view: "git",
-            connection: "ssh:recent",
-            "cmd:cwd": "/srv/recent",
+            connection: "ssh:web",
+            "cmd:cwd": "/var/www",
         });
     });
 
@@ -430,9 +491,7 @@ describe("applyInheritedBlockLocation", () => {
         const rootNode = newLayoutNode(FlexDirection.Row, undefined, [filesNode, terminalNode]);
         const blockDef: BlockDef = { meta: { view: "git" } };
 
-        const inherited = applyInheritedBlockLocation(blockDef, rootNode, terminalNode.id, "git", getBlockMeta, [
-            terminalNode.id,
-        ]);
+        const inherited = applyInheritedBlockLocation(blockDef, rootNode, "", "git", getBlockMeta, []);
 
         expect(inherited.meta).toMatchObject({
             connection: "ssh:prod",

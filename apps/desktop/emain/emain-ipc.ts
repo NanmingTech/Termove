@@ -22,6 +22,10 @@ import {
 import { createBuilderWindow, getAllBuilderWindows, getBuilderWindowByWebContentsId } from "./emain-builder";
 import { callWithOriginalXdgCurrentDesktopAsync, unamePlatform } from "./emain-platform";
 import { getTermoveTabViewByWebContentsId } from "./emain-tabview";
+import { registerCodexPanel } from "./codex-panel";
+import { registerDesktopDiagnostics } from "./desktop-diagnostics";
+import { registerRemoteTools } from "./remote-tools";
+import { registerSessionWatches } from "./session-watches";
 import { handleCtrlShiftState } from "./emain-util";
 import { getTermoveVersion } from "./emain-wavesrv";
 import { createNewTermoveWindow, getTermoveWindowByWebContentsId } from "./emain-window";
@@ -193,6 +197,37 @@ function saveImageFileWithNativeDialog(
 }
 
 export function initIpcHandlers() {
+    registerCodexPanel();
+    registerDesktopDiagnostics();
+    registerRemoteTools();
+    registerSessionWatches();
+    electron.ipcMain.handle("test-saved-model", async (event, id: string, expectedEndpoint: string) => {
+        if (!getTermoveTabViewByWebContentsId(event.sender.id) || event.senderFrame !== event.sender.mainFrame)
+            throw new Error("Open model settings in a workspace.");
+        const mode = (await RpcApi.GetFullConfigCommand(ElectronWshClient)).waveai?.[id];
+        if (!mode || !expectedEndpoint || mode["ai:endpoint"] !== expectedEndpoint || mode["ai:provider"] === "wave")
+            return "Save the model and check the selected endpoint before testing.";
+        const url = new URL(expectedEndpoint);
+        if (url.username || url.password || url.search || url.hash ||
+            (url.protocol !== "https:" && !(url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))))
+            return "Use HTTPS or a loopback HTTP endpoint.";
+        if (!/\/(chat\/completions|responses)\/?$/.test(url.pathname)) return "This endpoint does not advertise an OpenAI-compatible model list.";
+        url.pathname = url.pathname.replace(/\/(chat\/completions|responses)\/?$/, "/models");
+        let token = mode["ai:apitoken"];
+        const name = mode["ai:apitokensecretname"];
+        if (!token && name) {
+            token = (await RpcApi.GetSecretsCommand(ElectronWshClient, [name]))[name];
+            if (!token) return "The selected credential is missing. Open Secrets to add it.";
+        }
+        try {
+            const response = await electron.net.fetch(url.href, { headers: token ? { Authorization: `Bearer ${token}` } : {},
+                redirect: "error", credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(8000) });
+            if (!response.ok) return `The provider returned HTTP ${response.status} for its model list.`;
+            const body = await response.json();
+            return Array.isArray(body.data) && body.data.some((m) => m.id === mode["ai:model"])
+                ? "Connected. The provider lists this model." : "Connected, but this model ID was not listed.";
+        } catch { return "Model list unavailable. Check the URL, certificate and local server."; }
+    });
     electron.ipcMain.on("open-external", (event, url) => {
         if (url && typeof url === "string") {
             fireAndForget(() =>
@@ -249,6 +284,32 @@ export function initIpcHandlers() {
         const streamingUrl =
             getWebServerEndpoint() + "/wave/stream-file/" + baseName + "?path=" + encodeURIComponent(payload.filePath);
         event.sender.downloadURL(streamingUrl);
+    });
+
+    electron.ipcMain.handle("verify-personal-openai-key", async (event, key: string, model: string) => {
+        if (!getTermoveTabViewByWebContentsId(event.sender.id) || event.senderFrame !== event.sender.mainFrame) {
+            return "Open AI settings in your Termove workspace.";
+        }
+        if (typeof key !== "string" || !key || key.length > 4096 || /\s/.test(key)) {
+            return "Enter a valid OpenAI API key.";
+        }
+        if (typeof model !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,199}$/.test(model)) return "Choose a valid OpenAI model in Settings.";
+        try {
+            const response = await electron.net.fetch(`https://api.openai.com/v1/models/${encodeURIComponent(model)}`, {
+                headers: { Authorization: `Bearer ${key}` },
+                redirect: "error",
+                credentials: "omit",
+                cache: "no-store",
+                signal: AbortSignal.timeout(10000),
+            });
+            if (response.status === 401) return "OpenAI rejected this key. Check it and try again.";
+            if (response.status === 403 || response.status === 404) return `This key cannot look up ${model}. Check its model access and permissions.`;
+            if (response.status === 429) return "OpenAI is rate limiting requests. Try again later.";
+            if (response.ok && (await response.json()).id === model) return null;
+        } catch {
+            return "Could not reach OpenAI. Check your network and try again.";
+        }
+        return `OpenAI could not verify access to ${model}. Try again later.`;
     });
 
     electron.ipcMain.handle("show-save-file-dialog", async (event, defaultPath: string) => {

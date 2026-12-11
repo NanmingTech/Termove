@@ -18,7 +18,7 @@ import {
 } from "./emain-activity";
 import { log } from "./emain-log";
 import { getElectronAppBasePath, isDev, unamePlatform } from "./emain-platform";
-import { getOrCreateWebViewForTab, getTermoveTabViewByWebContentsId, TermoveTabView } from "./emain-tabview";
+import { getOrCreateWebViewForTab, getTermoveTabView, getTermoveTabViewByWebContentsId, TermoveTabView } from "./emain-tabview";
 import { delay, ensureBoundsAreVisible, waveKeyToElectronKey } from "./emain-util";
 import { ElectronWshClient } from "./emain-wsh";
 import { updater } from "./updater";
@@ -144,6 +144,9 @@ function isNonEmptyUnsavedWorkspace(workspace: Workspace): boolean {
     return !workspace.name && !workspace.icon && workspace.tabids?.length > 1;
 }
 
+let firstWorkspaceShownMs: number = null;
+export function getFirstWorkspaceShownMs() { return firstWorkspaceShownMs; }
+
 export class TermoveBrowserWindow extends BaseWindow {
     waveWindowId: string;
     workspaceId: string;
@@ -213,6 +216,9 @@ export class TermoveBrowserWindow extends BaseWindow {
         }
 
         super(winOpts);
+        this.once("show", () => {
+            if (firstWorkspaceShownMs == null) firstWorkspaceShownMs = Math.round(process.uptime() * 1000);
+        });
 
         if (opts.unamePlatform === "win32") {
             this.setMenu(null);
@@ -770,14 +776,16 @@ ipcMain.handle("close-tab", async (event, workspaceId: string, tabId: string, co
         console.log(`close-tab: no window found for workspace ws=${workspaceId} tab=${tabId}`);
         return false;
     }
-    if (confirmClose) {
+    const contents = getTermoveTabView(tabId)?.webContents;
+    const dirty = contents && !contents.isDestroyed() && !(await contents.executeJavaScript('window.dispatchEvent(new Event("termove-check-drafts", {cancelable:true}))'));
+    if (confirmClose || dirty) {
         const choice = dialog.showMessageBoxSync(ww, {
             type: "question",
-            defaultId: 1, // Enter activates "Close Tab"
+            defaultId: dirty ? 0 : 1,
             cancelId: 0, // Esc activates "Cancel"
             buttons: ["Cancel", "Close Tab"],
             title: "Confirm",
-            message: "Are you sure you want to close this tab?",
+            message: dirty ? "Discard unsaved edits and close this tab?" : "Are you sure you want to close this tab?",
         });
         if (choice === 0) {
             return false;
@@ -827,7 +835,7 @@ ipcMain.on("delete-workspace", (event, workspaceId) => {
             type: "question",
             buttons: ["Cancel", "Delete Workspace"],
             title: "Confirm",
-            message: `Deleting workspace will also delete its contents.\n\nContinue?`,
+            message: workspaceList.length <= 1 ? "Delete the last saved workspace and its tabs? The workspace window may close." : "Delete this workspace and all its tabs and panels?",
         });
         if (choice === 0) {
             console.log("user cancelled workspace delete", workspaceId, ww?.waveWindowId);

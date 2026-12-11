@@ -1,11 +1,17 @@
 package dev.termove.android
 
+import android.content.Intent
+import android.net.Uri
 import android.os.SystemClock
 import android.os.Bundle
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.termove.android.remote.HostArchive
+import dev.termove.android.remote.RelayAddress
+import dev.termove.android.remote.RelayClient
+import dev.termove.android.remote.RelayProfiles
 import dev.termove.android.remote.RemoteConnection
 import dev.termove.android.remote.RemoteConnections
 import dev.termove.android.terminal.ShellSession
@@ -20,6 +26,68 @@ import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(AndroidJUnit4::class)
 class RemoteConnectionsIntegrationTest {
+    @Test fun encryptedHostArchiveMatchesDesktopAndKeepsIdentityOnDevice() {
+        val sample = """{"format":"termove-hosts-v1","salt":"AQEBAQEBAQEBAQEBAQEBAQ==","iv":"AgICAgICAgICAgIC","data":"f3Vp76BTDe6UNy2wDctRaucTLG34I+JLpZAgK8tWXNipBVkh0EZNhTv3XD8nnvBTmJz5Miygl/OyCljydPut4vUuJ5OsBK5Gicu5IESBZyRzDDpcKRLyojKlY9r0tfGi+VMchxYs63l3357zzpTQp5Q="}"""
+        val pass = "Termove QA 密码 abc"
+        val imported = HostArchive.decrypt(sample,pass).single()
+        assertEquals("host.example",imported.host)
+        assertEquals("QA",imported.group)
+        val archive = HostArchive.encrypt(listOf(imported.copy(identity="/private/key")),pass)
+        assertFalse(archive.contains("host.example"))
+        assertEquals("",HostArchive.decrypt(archive,pass).single().identity)
+    }
+
+    /** Opt-in disposable emulator-to-host HTTPS relay, with a separate credential in private test storage. */
+    @Test fun pairedRelayPhonePreviewsTakesOverAndLosesAccessAfterRevocation() {
+        val fixtureFile = File(instrumentation.targetContext.cacheDir,"relay-smoke-fixture.json")
+        assumeTrue("requires the disposable relay fixture", fixtureFile.isFile)
+        val fixture = JSONObject(fixtureFile.readText())
+        val link = fixture.getString("link")
+        val relay = RelayAddress.parse(link)
+        check(Uri.parse(relay.origin).host in setOf("10.0.2.2","127.0.0.1"))
+        val token = fixture.getString("credential")
+        val profiles = RelayProfiles(instrumentation.targetContext)
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(link), instrumentation.targetContext, MainActivity::class.java)
+        fun enter(index: Int, value: String) {
+            await("Relay input is not editable") {
+                val node=nodes().filter { it.isEditable }.getOrNull(index) ?: return@await false
+                node.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+                })
+            }
+        }
+        try {
+            val checkClient = RelayClient(relay.origin,token)
+            assertTrue("TLS registry did not list the selected live task",checkClient.sessions().any { it.id==relay.task && it.running })
+            checkClient.preview(relay.task)
+            ActivityScenario.launch<MainActivity>(intent).use { scenario ->
+                workspace(scenario)
+                await("Relay pairing address missing",120_000) { visible(relay.origin) && visible("个人中继设备") }
+                assertFalse(nodes().any {it.text?.contains(token)==true})
+                enter(1,token);click("验证并列出会话")
+                await("Device did not connect using its entered credential",60_000) {
+                    val failure=nodes().mapNotNull { it.text?.toString() }.firstOrNull { it.contains("中继请求失败") || it.contains("凭据无效") || it.contains("无法保存设备") }
+                    if(failure!=null) fail(failure)
+                    profiles.read(relay.origin)==token
+                }
+                await("Task preview was not shown",60_000) {
+                    scrollDownTo("确认接管并断开上一控制端",::nodes)
+                    visible("确认接管并断开上一控制端")
+                }
+                click("确认接管并断开上一控制端")
+                await("Native takeover did not attach") { visible("已接管") || visible("远端终端画面") }
+                assertTrue("Origin-bound device credential was not saved", profiles.read(relay.origin)==token)
+                scrollDownTo("发送 ↵",::nodes)
+                enter(0,"printf relay-verified > relay-input.txt");click("发送 ↵")
+                await("Host did not disconnect revoked client",120_000) {
+                    nodes().any {it.text?.startsWith("连接已断开")==true || it.text?.startsWith("已断开，请刷新")==true}
+                }
+                click("刷新会话")
+                await("Revoked credential was accepted") {nodes().any {it.text?.contains("凭据无效或已撤销")==true}}
+            }
+        } finally { profiles.forget(relay.origin); fixtureFile.delete() }
+    }
+
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private fun <T> main(block: () -> T): T {
         val value = AtomicReference<T>()
@@ -86,6 +154,7 @@ class RemoteConnectionsIntegrationTest {
             assertFalse(visible("目标端口"))
             scrollDownTo("取消", ::nodes)
             click("取消")
+            click("放弃更改")
             scenario.recreate()
             workspace(scenario)
         }
@@ -101,7 +170,6 @@ class RemoteConnectionsIntegrationTest {
             store.save(server); store.save(mac)
             try {
                 click("打开导航抽屉"); click("远程连接")
-                click("选择连接")
                 click("${server.label} · ${server.endpoint}")
                 await("Saved connection was not selected") { visible("连接并查看会话") && visible(server.endpoint) }
                 assertFalse(visible("目标主机地址"))
@@ -116,6 +184,7 @@ class RemoteConnectionsIntegrationTest {
                 }))
                 scrollDownTo("取消", ::nodes)
                 click("取消")
+                click("放弃更改")
                 assertEquals(server,store.load().first { it.id == server.id })
                 click("添加连接")
                 click("连接方式"); click("经我的 Mac / 跳板机连接远端")

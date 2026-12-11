@@ -304,7 +304,8 @@ export function applyInheritedBlockLocation(
     }
 
     const location = inheritsGitLocation
-        ? (findPreferredGitLocation(rootNode, focusedNodeIds, getBlockMeta) ??
+        ? (getNodeLocation(findNode(rootNode, focusedNodeId), getBlockMeta) ??
+          findPreferredGitLocation(rootNode, focusedNodeIds, getBlockMeta) ??
           findInheritedBlockLocation(rootNode, focusedNodeId, getBlockMeta))
         : findInheritedBlockLocation(rootNode, focusedNodeId, getBlockMeta);
     if (location == null) {
@@ -375,6 +376,44 @@ function makeRightSidebarAction(
     return makeSplitHorizontalAction(targetNode, newNode, targetSize, rebalance);
 }
 
+function makeMainPanePlacementAction(
+    rootNode: LayoutNode,
+    newNode: LayoutNode,
+    getBlockMeta: BlockMetaResolver,
+    splitColumnRoot = false
+): LayoutTreeAction {
+    if (rootNode == null) {
+        return null;
+    }
+    const existingFiles = findLeafByMeta(rootNode, getBlockMeta, isFilesMeta);
+    if (existingFiles != null) {
+        const sidebarNode = findRootRowChildContaining(rootNode, existingFiles);
+        const targetNode = findRootRowRightmostChild(rootNode);
+        const sidebarIsRootLeftChild =
+            rootNode.children == null ||
+            rootNode.children.length === 0 ||
+            rootNode.children[0].id === sidebarNode?.id;
+        if (sidebarNode != null && targetNode != null && sidebarIsRootLeftChild) {
+            if (sidebarNode.id === targetNode.id) {
+                newNode.size = MainContentSize;
+            }
+            return makeSplitHorizontalAction(targetNode, newNode, undefined, makeRootRowRebalance(sidebarNode));
+        }
+    }
+    if (splitColumnRoot && rootNode.flexDirection === FlexDirection.Column && rootNode.children?.length) {
+        const splitSize = RootRowSize / 2;
+        newNode.size = splitSize;
+        return makeSplitHorizontalAction(rootNode, newNode, splitSize);
+    }
+    const rightmostLeaf = findRightmostLeaf(rootNode);
+    if (rightmostLeaf == null) {
+        return null;
+    }
+    const splitSize = positiveSize(rightmostLeaf) / 2;
+    newNode.size = splitSize;
+    return makeSplitHorizontalAction(rightmostLeaf, newNode, splitSize);
+}
+
 export function makeCreateBlockPlacementAction(
     rootNode: LayoutNode,
     newNode: LayoutNode,
@@ -426,34 +465,17 @@ export function makeCreateBlockPlacementAction(
             return makeSplitVerticalAction(existingTerminal, newNode);
         }
         const existingFiles = findLeafByMeta(rootNode, getBlockMeta, isFilesMeta);
-        if (existingFiles != null) {
+        if (existingFiles != null && rootNode?.children == null) {
             newNode.size = MainContentSize;
             return makeSplitHorizontalAction(existingFiles, newNode, FilesSidebarSize);
         }
+        return makeMainPanePlacementAction(rootNode, newNode, getBlockMeta, true);
     }
     if (placement === "preview") {
-        const existingFiles = findLeafByMeta(rootNode, getBlockMeta, isFilesMeta);
-        if (existingFiles != null) {
-            const sidebarNode = findRootRowChildContaining(rootNode, existingFiles);
-            const targetNode = findRootRowRightmostChild(rootNode);
-            const sidebarIsRootLeftChild =
-                rootNode?.children == null ||
-                rootNode.children.length === 0 ||
-                rootNode.children[0].id === sidebarNode?.id;
-            if (sidebarNode != null && targetNode != null && sidebarIsRootLeftChild) {
-                if (sidebarNode.id === targetNode.id) {
-                    newNode.size = MainContentSize;
-                }
-                return makeSplitHorizontalAction(targetNode, newNode, undefined, makeRootRowRebalance(sidebarNode));
-            }
-        }
-        const rightmostLeaf = findRightmostLeaf(rootNode);
-        if (rightmostLeaf == null) {
-            return null;
-        }
-        const splitSize = rightmostLeaf.size / 2;
-        newNode.size = splitSize;
-        return makeSplitHorizontalAction(rightmostLeaf, newNode, splitSize);
+        return makeMainPanePlacementAction(rootNode, newNode, getBlockMeta, false);
+    }
+    if (placement === "default") {
+        return makeMainPanePlacementAction(rootNode, newNode, getBlockMeta, true);
     }
     return null;
 }

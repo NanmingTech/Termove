@@ -210,16 +210,16 @@ function LauncherView({ blockId, model }: ViewComponentProps<LauncherViewModel>)
     }, [searchTerm]);
 
     return (
-        <div ref={containerRef} className="w-full h-full p-4 box-border flex flex-col items-center justify-center">
-            {/* Hidden input for search */}
+        <div ref={containerRef} className="w-full h-full overflow-auto p-4 box-border flex flex-col items-center">
+            {/* The search field also handles arrow navigation through the results. */}
             <input
                 ref={model.inputRef}
                 type="text"
                 value={searchTerm}
                 onKeyDown={keydownWrapper(model.keyDownHandler.bind(model))}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="sr-only dummy"
-                aria-label="Search widgets"
+                className="w-full max-w-80 rounded border border-border px-2 py-1 mb-2"
+                placeholder="Search widgets" aria-label="Search widgets"
             />
 
             {/* Logo */}
@@ -237,8 +237,9 @@ function LauncherView({ blockId, model }: ViewComponentProps<LauncherViewModel>)
                 }}
             >
                 {filteredWidgets.map((widget, index) => (
-                    <div
+                    <button
                         key={index}
+                        aria-label={widget.label}
                         onClick={() => model.handleWidgetSelect(widget)}
                         title={widget.description || widget.label}
                         className={clsx(
@@ -265,8 +266,9 @@ function LauncherView({ blockId, model }: ViewComponentProps<LauncherViewModel>)
                                 {widget.label}
                             </div>
                         )}
-                    </div>
+                    </button>
                 ))}
+                {!filteredWidgets.length && <p role="status">No matching widgets.</p>}
             </div>
 
             {/* Search instructions */}

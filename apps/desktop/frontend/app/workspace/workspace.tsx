@@ -15,14 +15,8 @@ import { WorkspaceLayoutModel } from "@/app/workspace/workspace-layout-model";
 import { atoms, getApi, getSettingsKeyAtom } from "@/store/global";
 import { isMacOS } from "@/util/platformutil";
 import { useAtomValue } from "jotai";
-import { memo, useEffect, useRef } from "react";
-import {
-    ImperativePanelGroupHandle,
-    ImperativePanelHandle,
-    Panel,
-    PanelGroup,
-    PanelResizeHandle,
-} from "react-resizable-panels";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { ImperativePanelGroupHandle, Panel, PanelGroup, PanelResizeHandle } from "react-resizable-panels";
 
 const MacOSTabBarSpacer = memo(() => {
     return (
@@ -45,135 +39,107 @@ const WorkspaceElem = memo(() => {
     const workspaceLayoutModel = WorkspaceLayoutModel.getInstance();
     const tabId = useAtomValue(atoms.staticTabId);
     const ws = useAtomValue(atoms.workspace);
+    const hideStatus = useAtomValue(getSettingsKeyAtom("app:hidestatusbar"));
     const tabBarPosition = useAtomValue(getSettingsKeyAtom("app:tabbar")) ?? "top";
     const showLeftTabBar = tabBarPosition === "left";
     const aiPanelVisible = useAtomValue(workspaceLayoutModel.panelVisibleAtom);
     const widgetsSidebarVisible = useAtomValue(workspaceLayoutModel.widgetsSidebarVisibleAtom);
-    const windowWidth = window.innerWidth;
-    const leftGroupInitialPct = workspaceLayoutModel.getLeftGroupInitialPercentage(windowWidth, showLeftTabBar);
-    const innerVTabInitialPct = workspaceLayoutModel.getInnerVTabInitialPercentage(windowWidth, showLeftTabBar);
-    const innerAIPanelInitialPct = workspaceLayoutModel.getInnerAIPanelInitialPercentage(windowWidth, showLeftTabBar);
-    const outerPanelGroupRef = useRef<ImperativePanelGroupHandle>(null);
-    const innerPanelGroupRef = useRef<ImperativePanelGroupHandle>(null);
-    const aiPanelRef = useRef<ImperativePanelHandle>(null);
-    const vtabPanelRef = useRef<ImperativePanelHandle>(null);
-    const panelContainerRef = useRef<HTMLDivElement>(null);
-    const aiPanelWrapperRef = useRef<HTMLDivElement>(null);
-    const vtabPanelWrapperRef = useRef<HTMLDivElement>(null);
+    const groupRef = useRef<ImperativePanelGroupHandle>(null);
+    const containerRef = useRef<HTMLDivElement>(null);
+    const [containerWidth, setContainerWidth] = useState(window.innerWidth);
+    const width = Math.max(1, containerWidth - (showLeftTabBar ? 2 : 0) - (aiPanelVisible ? 2 : 0));
+    const [tabs, content, ai] = workspaceLayoutModel.getPanelLayout(width, showLeftTabBar, aiPanelVisible);
+    const limits = workspaceLayoutModel.getPanelLimits(width, showLeftTabBar, aiPanelVisible);
 
-    // showLeftTabBar is passed as a seed value only; subsequent changes are handled by setShowLeftTabBar below.
-    // Do NOT add showLeftTabBar as a dep here — re-registering refs on config changes would redundantly re-run commitLayouts.
+    useLayoutEffect(() => {
+        const container = containerRef.current;
+        const measure = () => setContainerWidth(container.clientWidth);
+        measure();
+        const observer = new ResizeObserver(measure);
+        observer.observe(container);
+        return () => observer.disconnect();
+    }, [tabId]);
+
+    useLayoutEffect(() => {
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        const panels = containerRef.current.querySelectorAll<HTMLElement>(":scope > [data-panel-group] > [data-panel]");
+        const clear = () => panels.forEach((panel) => panel.style.removeProperty("transition"));
+        panels.forEach((panel) => { panel.style.transition = "flex-grow 0.2s ease-in-out"; });
+        const timer = window.setTimeout(clear, 220);
+        return () => { window.clearTimeout(timer); clear(); };
+    }, [showLeftTabBar, aiPanelVisible]);
+
+    useLayoutEffect(() => {
+        const restoreLayout = () => groupRef.current?.setLayout(
+            workspaceLayoutModel.getPanelLayout(width, showLeftTabBar, aiPanelVisible)
+        );
+        restoreLayout();
+        const onFocus = () => {
+            workspaceLayoutModel.syncVTabWidthFromMeta();
+            restoreLayout();
+        };
+        window.addEventListener("focus", onFocus);
+        return () => window.removeEventListener("focus", onFocus);
+    }, [width, showLeftTabBar, aiPanelVisible, tabId, workspaceLayoutModel]);
+
     useEffect(() => {
-        if (
-            aiPanelRef.current &&
-            outerPanelGroupRef.current &&
-            innerPanelGroupRef.current &&
-            panelContainerRef.current &&
-            aiPanelWrapperRef.current
-        ) {
-            workspaceLayoutModel.registerRefs(
-                aiPanelRef.current,
-                outerPanelGroupRef.current,
-                innerPanelGroupRef.current,
-                panelContainerRef.current,
-                aiPanelWrapperRef.current,
-                vtabPanelRef.current ?? undefined,
-                vtabPanelWrapperRef.current ?? undefined,
-                showLeftTabBar
-            );
-        }
+        getApi().setTermoveAIOpen(workspaceLayoutModel.getAIPanelVisible());
     }, []);
 
-    useEffect(() => {
-        const isVisible = workspaceLayoutModel.getAIPanelVisible();
-        getApi().setTermoveAIOpen(isVisible);
-    }, []);
+    function saveWidth(panel: "tabs" | "ai") {
+        if (panel === "ai" ? !workspaceLayoutModel.getAIPanelVisible() : !showLeftTabBar) return;
+        const sizes = groupRef.current?.getLayout();
+        if (!sizes) return;
+        const pixels = Math.round(width * sizes[panel === "ai" ? 2 : 0] / 100);
+        if (pixels <= 0) return;
+        const save = panel === "ai"
+            ? workspaceLayoutModel.saveAIWidth(pixels)
+            : workspaceLayoutModel.saveVTabWidth(pixels);
+        save.catch((error) => console.warn("Could not save panel width:", error));
+    }
 
-    useEffect(() => {
-        window.addEventListener("resize", workspaceLayoutModel.handleWindowResize);
-        return () => window.removeEventListener("resize", workspaceLayoutModel.handleWindowResize);
-    }, []);
+    function saveKeyboardResize(key: string, panel: "tabs" | "ai") {
+        if (["ArrowLeft", "ArrowRight", "Home", "End"].includes(key)) saveWidth(panel);
+    }
 
-    useEffect(() => {
-        workspaceLayoutModel.setShowLeftTabBar(showLeftTabBar);
-    }, [showLeftTabBar]);
-
-    useEffect(() => {
-        const handleFocus = () => workspaceLayoutModel.syncVTabWidthFromMeta();
-        window.addEventListener("focus", handleFocus);
-        return () => window.removeEventListener("focus", handleFocus);
-    }, []);
-
-    const innerHandleVisible = showLeftTabBar && aiPanelVisible;
-    const innerHandleClass = `bg-transparent hover:bg-zinc-500/20 transition-colors ${innerHandleVisible ? "w-0.5" : "w-0 pointer-events-none"}`;
-    const outerHandleVisible = showLeftTabBar || aiPanelVisible;
-    const outerHandleClass = `bg-transparent hover:bg-zinc-500/20 transition-colors ${outerHandleVisible ? "w-0.5" : "w-0 pointer-events-none"}`;
+    const handleClass = "w-[2px] bg-transparent hover:bg-zinc-500/20 transition-colors";
 
     return (
         <div className="flex flex-col w-full flex-grow overflow-hidden">
             {!(showLeftTabBar && isMacOS()) && <TabBar key={ws.oid} workspace={ws} noTabs={showLeftTabBar} />}
             {showLeftTabBar && isMacOS() && <MacOSTabBarSpacer />}
-            <div ref={panelContainerRef} className="flex flex-row flex-grow overflow-hidden">
+            <div className="flex flex-row flex-grow min-h-0 overflow-hidden">
                 <ErrorBoundary key={tabId}>
-                    <PanelGroup
-                        direction="horizontal"
-                        onLayout={workspaceLayoutModel.handleOuterPanelLayout}
-                        ref={outerPanelGroupRef}
-                    >
-                        <Panel order={0} defaultSize={leftGroupInitialPct} className="overflow-hidden">
-                            <PanelGroup
-                                direction="horizontal"
-                                onLayout={workspaceLayoutModel.handleInnerPanelLayout}
-                                ref={innerPanelGroupRef}
-                            >
-                                <Panel
-                                    ref={vtabPanelRef}
-                                    collapsible
-                                    defaultSize={innerVTabInitialPct}
-                                    order={0}
-                                    className="overflow-hidden"
-                                >
-                                    <div ref={vtabPanelWrapperRef} className="w-full h-full">
-                                        {showLeftTabBar && <VTabBar workspace={ws} />}
-                                    </div>
-                                </Panel>
-                                <PanelResizeHandle className={innerHandleClass} />
-                                <Panel
-                                    ref={aiPanelRef}
-                                    collapsible
-                                    defaultSize={innerAIPanelInitialPct}
-                                    order={1}
-                                    className="overflow-hidden"
-                                >
-                                    <div
-                                        ref={aiPanelWrapperRef}
-                                        className={`w-full h-full pr-0.5 ${aiPanelVisible ? "" : "opacity-0"}`}
-                                    >
-                                        {tabId !== "" && <AIPanel roundTopLeft={showLeftTabBar} />}
-                                    </div>
-                                </Panel>
-                            </PanelGroup>
-                        </Panel>
-                        <PanelResizeHandle className={outerHandleClass} />
-                        <Panel order={1} defaultSize={100 - leftGroupInitialPct}>
-                            {tabId === "" ? (
-                                <CenteredDiv>No Active Tab</CenteredDiv>
-                            ) : (
-                                <div className="flex flex-row h-full min-w-0">
-                                    <div className="flex h-full min-w-0 flex-grow flex-col">
-                                        <TabContent
-                                            key={tabId}
-                                            tabId={tabId}
-                                            noTopPadding={showLeftTabBar && isMacOS()}
-                                        />
-                                        <WorkspaceSysinfoStatus key={`sysinfo-status-${tabId}`} tabId={tabId} />
+                    <div ref={containerRef} className="flex-1 min-w-0">
+                        <PanelGroup direction="horizontal" ref={groupRef}>
+                            <Panel id="vertical-tabs" order={0} defaultSize={tabs} minSize={limits.minTabs} maxSize={limits.maxTabs}>
+                                {showLeftTabBar && <VTabBar workspace={ws} />}
+                            </Panel>
+                            <PanelResizeHandle aria-label="Resize vertical tabs" disabled={!showLeftTabBar}
+                                tabIndex={showLeftTabBar ? 0 : -1} className={showLeftTabBar ? handleClass : "hidden"}
+                                onDragging={(dragging) => { if (!dragging) saveWidth("tabs"); }}
+                                onKeyUp={(e) => saveKeyboardResize(e.key, "tabs")} />
+                            <Panel id="workspace-content" order={1} defaultSize={content} minSize={20}>
+                                {tabId === "" ? <CenteredDiv>No Active Tab</CenteredDiv> : (
+                                    <div className="flex h-full min-w-0 flex-col">
+                                        <TabContent key={tabId} tabId={tabId} noTopPadding={showLeftTabBar && isMacOS()} />
+                                        {!hideStatus && <WorkspaceSysinfoStatus key={`sysinfo-status-${tabId}`} tabId={tabId} />}
                                         <WorkspaceFileTransferStatus />
                                     </div>
-                                    {widgetsSidebarVisible && <Widgets />}
+                                )}
+                            </Panel>
+                            <PanelResizeHandle aria-label="Resize AI panel" disabled={!aiPanelVisible}
+                                tabIndex={aiPanelVisible ? 0 : -1} className={aiPanelVisible ? handleClass : "hidden"}
+                                onDragging={(dragging) => { if (!dragging) saveWidth("ai"); }}
+                                onKeyUp={(e) => saveKeyboardResize(e.key, "ai")} />
+                            <Panel id="ai-panel" order={2} defaultSize={ai} minSize={limits.minAI} maxSize={limits.maxAI}>
+                                <div className="w-full h-full pl-0.5">
+                                    {tabId !== "" && <AIPanel roundTopLeft />}
                                 </div>
-                            )}
-                        </Panel>
-                    </PanelGroup>
+                            </Panel>
+                        </PanelGroup>
+                    </div>
+                    {tabId !== "" && widgetsSidebarVisible && <Widgets />}
                     <ModalsRenderer />
                 </ErrorBoundary>
             </div>

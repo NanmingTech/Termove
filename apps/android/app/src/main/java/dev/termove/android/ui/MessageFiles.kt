@@ -1,5 +1,8 @@
 package dev.termove.android.ui
 
+import androidx.compose.ui.res.stringResource
+import dev.termove.android.R
+
 import android.net.Uri
 import android.webkit.MimeTypeMap
 import androidx.compose.foundation.clickable
@@ -21,7 +24,15 @@ import java.io.File
 
 @Composable
 internal fun MessageFiles(message: CodexMessage, cwd: File, home: File, onOpen: (File) -> Unit) {
-    val display = shortPathsInText(message.text, home)
+    val uiResources = androidx.compose.ui.platform.LocalContext.current.resources
+    val full = shortPathsInText(message.text, home).replace("\r\n", "\n")
+    var expanded by remember { mutableStateOf(false) }
+    val display = if (full.length > 4000 && !expanded) full.take(4000) else full
+    val clipboard = androidx.compose.ui.platform.LocalContext.current.getSystemService(android.content.ClipboardManager::class.java)
+    if (full.isNotEmpty()) Row {
+        QuietButton(onClick = { clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Codex", message.text)) }) { Text(stringResource(R.string.mobile_copy)) }
+        if (full.length > 4000) QuietButton(onClick = { expanded = !expanded }) { Text(if (expanded) uiResources.getString(R.string.mobile_collapse_output) else uiResources.getString(R.string.mobile_show_full_output)) }
+    }
     val references = remember(display, cwd) { FileReferences.find(display, cwd, home) }
     val color = MaterialTheme.colorScheme.onSurface
     val text = buildAnnotatedString {
@@ -29,7 +40,7 @@ internal fun MessageFiles(message: CodexMessage, cwd: File, home: File, onOpen: 
         if(message.role == "文件修改") {
             var offset=0
             display.lines().forEach { line ->
-                val lineColor = when { line.startsWith("+") -> AccentColor; line.startsWith("-") -> MaterialTheme.colorScheme.error; else -> color }
+                val lineColor = when { line.startsWith("+++") || line.startsWith("---") -> color; line.startsWith("+") -> AccentColor; line.startsWith("-") -> MaterialTheme.colorScheme.error; else -> color }
                 addStyle(SpanStyle(color=lineColor, background=when { line.startsWith("+") -> AccentColor.copy(alpha=.08f); line.startsWith("-") -> MaterialTheme.colorScheme.error.copy(alpha=.08f); else -> androidx.compose.ui.graphics.Color.Transparent }), offset, offset+line.length)
                 offset += line.length+1
             }
@@ -38,7 +49,15 @@ internal fun MessageFiles(message: CodexMessage, cwd: File, home: File, onOpen: 
             addLink(LinkAnnotation.Clickable(ref.file.path, TextLinkStyles(SpanStyle(color = color, textDecoration = TextDecoration.Underline))) { onOpen(ref.file) }, ref.start, ref.end)
         }
     }
-    SelectionContainer { Text(text, fontSize = 14.sp, fontFamily = if (message.role in listOf("命令", "文件修改", "工具输出")) FontFamily.Monospace else FontFamily.Default) }
+    val prose = message.role !in setOf("命令", "文件修改", "工具输出") && references.isEmpty()
+    val rendered = remember(prose, display) {
+        if (prose) {
+            val formatted = AnnotatedString.fromHtml(MarkdownPreview.fragment(display))
+            // Android adds paragraph separators at the end of otherwise plain messages.
+            formatted.subSequence(0, formatted.text.trimEnd('\n').length)
+        } else null
+    }
+    SelectionContainer { Text(rendered ?: text, fontSize = 14.sp, fontFamily = if (message.role in listOf("命令", "文件修改", "工具输出")) FontFamily.Monospace else FontFamily.Default) }
     val files = (message.files.map(::File) + references.map { it.file }).distinctBy { it.path }.take(24)
     files.forEach { file ->
         val entry = remember(file.path) { FileEntry(Uri.fromFile(file), file.name, false, null,

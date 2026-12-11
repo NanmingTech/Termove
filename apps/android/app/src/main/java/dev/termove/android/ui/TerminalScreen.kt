@@ -1,11 +1,18 @@
 package dev.termove.android.ui
 
+import androidx.compose.ui.res.stringResource
+import dev.termove.android.R
+
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Typeface
 import android.view.KeyEvent
 import android.view.inputmethod.InputMethodManager
+import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -31,11 +38,27 @@ private val Accent = AccentColor
 private val Muted = MutedColor
 
 @Composable
-fun TerminalScreen(workspace: TerminalWorkspace?, onNewSession: () -> Unit, onAiSettings: () -> Unit, onConversation: (dev.termove.android.codex.CodexSession) -> Unit = {}) {
+fun TerminalScreen(workspace: TerminalWorkspace?, onNewSession: () -> Unit, onAiSettings: () -> Unit, onConversation: (dev.termove.android.codex.CodexSession) -> Unit = {}, onRemoteList: () -> Unit = {}, runtimeProgress: String = "正在连接终端…") {
+    val uiResources = androidx.compose.ui.platform.LocalContext.current.resources
     val context = LocalContext.current
-    val input = remember { InputState() }
+    val input = remember { InputState(context) }
+    val preferences = remember { context.getSharedPreferences("terminal_appearance", Context.MODE_PRIVATE) }
+    var vimOrder by remember { mutableStateOf(preferences.getBoolean("vim_order", true)) }
     var terminalView by remember { mutableStateOf<TerminalView?>(null) }
     var aiContext by remember { mutableStateOf<TerminalContext?>(null) }
+    val density = LocalDensity.current
+    val hostIme = WindowInsets.ime
+    var waitingForKeyboard by remember { mutableStateOf(false) }
+    LaunchedEffect(aiContext, waitingForKeyboard) {
+        if (aiContext != null && waitingForKeyboard) {
+            // Finish the terminal window's IME animation before the sheet measures
+            // its anchors and requests focus in its own window.
+            withTimeoutOrNull(1000) {
+                snapshotFlow { hostIme.getBottom(density) }.first { it == 0 }
+            }
+            waitingForKeyboard = false
+        }
+    }
     DisposableEffect(aiContext != null) {
         dev.termove.android.UsageStats.aiSheet(aiContext != null)
         onDispose { dev.termove.android.UsageStats.aiSheet(false) }
@@ -43,14 +66,18 @@ fun TerminalScreen(workspace: TerminalWorkspace?, onNewSession: () -> Unit, onAi
     var diagnose by remember { mutableStateOf(false) }
     var needsAi by remember { mutableStateOf(false) }
     var aiError by remember { mutableStateOf<String?>(null) }
+    var pasteExpanded by remember { mutableStateOf(false) }
+    var search by remember { mutableStateOf<String?>(null) }
     var pasteText by remember { mutableStateOf<String?>(null) }
     val selected = workspace?.selected
     LaunchedEffect(selected?.terminal?.mHandle) {
         input.control = false
+        aiError = null
         if (aiContext?.sessionId != selected?.terminal?.mHandle) aiContext = null
     }
     fun previewPaste() {
         val clip = (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip
+        pasteExpanded = false
         pasteText = clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
     }
     DisposableEffect(workspace) {
@@ -85,61 +112,95 @@ fun TerminalScreen(workspace: TerminalWorkspace?, onNewSession: () -> Unit, onAi
                                 view.tag = pixels
                             }
                             if (view.currentSession !== selected.terminal) {
+                                workspace?.sessions?.firstOrNull { it.terminal === view.currentSession }?.readingRow = view.topRow
                                 view.attachSession(selected.terminal)
+                                view.setTopRow(selected.readingRow.coerceIn(-(selected.terminal.emulator?.screen?.activeTranscriptRows ?: 0), 0))
                                 // The first update can run before AndroidView is attached. Focus after mounting,
                                 // so typing immediately after "open terminal here" goes to the shell.
                                 view.post {
-                                    if (view.isAttachedToWindow && view.currentSession === selected.terminal) view.requestFocus()
+                                    if (aiContext == null && view.isAttachedToWindow && view.currentSession === selected.terminal) view.requestFocus()
                                 }
                             }
-                            view.onScreenUpdated()
+                            view.onScreenUpdated(view.topRow < 0)
                         },
-                        onRelease = { terminalView = null },
+                        onRelease = { view -> workspace?.sessions?.firstOrNull { it.terminal === view.currentSession }?.readingRow = view.topRow; terminalView = null },
                     )
-                    if (!selected.running) Text("终端已退出 · ${selected.terminal.exitStatus}", color=Muted, fontSize=12.sp, modifier=Modifier.padding(12.dp))
+                    if (!selected.running) Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("终端已退出 · ${selected.terminal.exitStatus}")
+                        QuietButton(onClick = { workspace?.close(selected) }) { Text(stringResource(R.string.mobile_remove_ended_terminal)) }
+                    }
+                    if (selected.remote && !selected.running) QuietButton(onClick = onRemoteList) { Text(stringResource(R.string.mobile_back_to_remote_connections)) }
+                    if ((workspace?.sessions?.size ?: 0) >= 8) Text(stringResource(R.string.mobile_all_8_terminal_slots_are_in_use_close_one))
                 } else {
                     Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                             TermoveIcon("terminal", modifier=Modifier.size(48.dp))
-                            Text(if (workspace == null) "正在连接终端…" else "没有打开的终端", color = Muted)
-                            if (workspace != null) PrimaryButton(onClick = onNewSession) { Text("新建终端") }
+                            Text(if (workspace == null) runtimeProgress else uiResources.getString(R.string.mobile_no_open_terminals), color = Muted)
+                            if (workspace == null) CircularProgressIndicator()
+                            if (workspace != null) PrimaryButton(onClick = onNewSession) { Text(stringResource(R.string.mobile_new_terminal)) }
                         }
                     }
                 }
                 workspace?.agents?.sessions?.filter { it.origin === selected }?.forEach { conversation ->
-                    QuietButton(onClick = { onConversation(conversation) }, modifier = Modifier.fillMaxWidth()) { TermoveIcon("chat"); Spacer(Modifier.width(8.dp)); Text("${conversation.label} · 对话进行中 · 返回对话", fontSize=12.sp) }
+                    QuietButton(onClick = { onConversation(conversation) }, modifier = Modifier.fillMaxWidth()) { TermoveIcon("chat"); Spacer(Modifier.width(8.dp)); Text("${conversation.label} · 返回对话", fontSize=12.sp) }
                 }
                 (aiError ?: selected?.commandError)?.let { message ->
                     Text(message, color = MaterialTheme.colorScheme.error, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp))
                 }
                 fun openAi(explain: Boolean) {
-                    if (workspace != null && workspace.agents == null && !workspace.suggestions.settings.configured()) { needsAi = true; return }
-                    runCatching { requireNotNull(workspace).captureContext() }.fold(onSuccess = { aiContext = it; diagnose = explain; aiError = null },
+                    if (workspace != null) {
+                        val personal = workspace.suggestions.settings.configured()
+                        val codex = workspace.agents != null && (workspace.agents.account.signedIn || java.io.File(workspace.runtime.config, "auth.json").isFile)
+                        if (!personal && !codex) { needsAi = true; return }
+                        if (codex && !personal && !workspace.suggestions.useCodex) workspace.suggestions.selectCodex(true)
+                        if (personal && !codex && workspace.suggestions.useCodex) workspace.suggestions.selectCodex(false)
+                    }
+                    runCatching { requireNotNull(workspace).captureContext() }.fold(onSuccess = { captured ->
+                        waitingForKeyboard = hostIme.getBottom(density) > 0
+                        terminalView?.let { view ->
+                            context.getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.windowToken, 0)
+                            view.clearFocus()
+                        }
+                        aiContext = captured
+                        diagnose = explain
+                        aiError = null
+                    },
                         onFailure = { aiError = it.message })
                 }
-                if (selected?.promptReady == true && selected.lastExitCode?.let { it != 0 } == true) {
+                if (selected?.promptReady == true && selected.lastExitCode?.let { it != 0 && it != 130 } == true) {
                     QuietButton(onClick = { openAi(true) }, modifier = Modifier.fillMaxWidth()) {
                         Text("退出码 ${selected.lastExitCode} · 让 AI 看看")
                     }
                 }
-                QuietButton(onClick = { openAi(false) }, enabled = selected?.running == true,
-                    modifier = Modifier.padding(horizontal = 8.dp)) { TermoveIcon("chat"); Spacer(Modifier.width(8.dp)); Text("问 AI，写命令", fontSize=12.sp) }
+                if (selected?.terminal?.emulator?.isAlternateBufferActive != true) QuietButton(onClick = { openAi(false) }, enabled = selected?.running == true,
+                    modifier = Modifier.padding(horizontal = 8.dp)) { TermoveIcon("chat"); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.mobile_ask_ai_for_a_command), fontSize=12.sp) }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(Modifier.fillMaxWidth().background(Panel).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(R.string.mobile_swipe), fontSize = 10.sp, color = Muted)
+                    KeyButton("查找", enabled = selected != null) { search = "" }
                     KeyButton("Ctrl", selected = input.control, enabled = selected?.running == true) { input.control = !input.control }
-                    listOf("Esc" to KeyEvent.KEYCODE_ESCAPE, "Tab" to KeyEvent.KEYCODE_TAB,
-                        "←" to KeyEvent.KEYCODE_DPAD_LEFT, "↓" to KeyEvent.KEYCODE_DPAD_DOWN,
-                        "↑" to KeyEvent.KEYCODE_DPAD_UP, "→" to KeyEvent.KEYCODE_DPAD_RIGHT).forEach { (label, key) ->
+                    val arrows = listOf("←" to KeyEvent.KEYCODE_DPAD_LEFT, "↓" to KeyEvent.KEYCODE_DPAD_DOWN,
+                        "↑" to KeyEvent.KEYCODE_DPAD_UP, "→" to KeyEvent.KEYCODE_DPAD_RIGHT)
+                    val order = if (vimOrder) arrows else listOf(arrows[2], arrows[1], arrows[0], arrows[3])
+                    (listOf("Esc" to KeyEvent.KEYCODE_ESCAPE, "Tab" to KeyEvent.KEYCODE_TAB) + order).forEach { (label, key) ->
                         KeyButton(label, enabled = selected?.running == true) {
                             terminalView?.handleKeyCode(key, if (input.control) KeyHandler.KEYMOD_CTRL else 0)
                             input.control = false
                         }
                     }
+                    KeyButton("Ctrl+]") { selected?.terminal?.write("\u001d") }
+                    KeyButton("按键顺序") {
+                        vimOrder = !vimOrder
+                        preferences.edit().putBoolean("vim_order", vimOrder).apply()
+                    }
+                    KeyButton("Home") { selected?.terminal?.write("\u001b[H") }
+                    KeyButton("End") { selected?.terminal?.write("\u001b[F") }
+                    KeyButton("回到底部") { terminalView?.setTopRow(0); terminalView?.invalidate() }
                     KeyButton("^C", enabled = selected?.running == true) { selected?.terminal?.write("\u0003"); input.control = false }
                     KeyButton("Paste", enabled = selected?.running == true) {
                         previewPaste()
                     }
-                    KeyButton("Keys", enabled = selected != null) {
+                    KeyButton("Keys", enabled = selected?.running == true) {
                         terminalView?.let { view ->
                             view.requestFocus()
                             val keyboard = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
@@ -150,27 +211,44 @@ fun TerminalScreen(workspace: TerminalWorkspace?, onNewSession: () -> Unit, onAi
             }
         }
         aiContext?.let { snapshot ->
-            if (workspace != null) CommandSheet(workspace, snapshot, diagnose = diagnose, onAccounts = onAiSettings, onDismiss = { aiContext = null }, onRun = {
+            if (workspace != null && !waitingForKeyboard) CommandSheet(workspace, snapshot, diagnose = diagnose, onAccounts = onAiSettings, onDismiss = { aiContext = null }, onRun = {
                 aiContext = null
                 terminalView?.requestFocus()
             })
         }
-        if (needsAi) AlertDialog(onDismissRequest = { needsAi = false }, title = { Text("先配置 AI 模型") },
-            text = { Text("终端可继续使用。要生成命令或解释报错，请先在设置里选择模型并填写 API Key。") },
-            confirmButton = { PrimaryButton(onClick = { needsAi = false; onAiSettings() }) { Text("去设置") } },
-            dismissButton = { QuietButton(onClick = { needsAi = false }) { Text("取消") } })
-        pasteText?.let { text ->
-            AlertDialog(onDismissRequest = { pasteText = null }, title = { Text("粘贴到 ${selected?.label ?: "终端"}？") },
+        if (needsAi) AlertDialog(onDismissRequest = { needsAi = false }, title = { Text(stringResource(R.string.mobile_set_up_an_ai_model)) },
+            text = { Text(if (workspace?.agents != null) uiResources.getString(R.string.mobile_your_terminal_is_ready_to_use_ai_sign_in_to) else uiResources.getString(R.string.mobile_you_can_use_the_terminal_now_to_generate_commands)) },
+            confirmButton = { PrimaryButton(onClick = { needsAi = false; onAiSettings() }) { Text(stringResource(R.string.mobile_open_settings)) } },
+            dismissButton = { QuietButton(onClick = { needsAi = false }) { Text(stringResource(R.string.mobile_cancel)) } })
+        search?.let { query ->
+            val transcript = selected?.terminal?.emulator?.screen?.transcriptText.orEmpty()
+            AlertDialog(onDismissRequest = { search = null }, title = { Text(stringResource(R.string.mobile_find_in_terminal_output)) },
                 text = { Column {
-                    Text("换行可能执行命令。", color = Muted, fontSize = 12.sp)
+                    OutlinedTextField(query, { search = it }, label = { Text(stringResource(R.string.mobile_search_text)) }, singleLine = true)
+                    if (query.isNotBlank()) Text(transcript.lineSequence().filter { it.contains(query, true) }.take(100).joinToString("\n").ifEmpty { uiResources.getString(R.string.mobile_no_matching_output) }, Modifier.verticalScroll(rememberScrollState()))
+                } }, confirmButton = { QuietButton(onClick = { search = null }) { Text(stringResource(R.string.mobile_back_to_terminal)) } })
+        }
+        pasteText?.let { text ->
+            AlertDialog(onDismissRequest = { pasteText = null }, title = { Text("粘贴到 ${selected?.label ?: uiResources.getString(R.string.mobile_terminal)}？") },
+                text = { Column {
+                    Text(stringResource(R.string.mobile_newlines_may_execute_commands), color = Muted, fontSize = 12.sp)
                     Spacer(Modifier.height(12.dp))
-                    Text(text.take(1000), fontFamily = FontFamily.Monospace, maxLines = 10)
+                    val lines = text.lines()
+                    val summary = lines.take(10).joinToString("\n").take(1000)
+                    val trailing = if (text.endsWith("\n") || text.endsWith("\r")) R.string.mobile_ends_in_a_newline else R.string.mobile_no_trailing_newline
+                    Text(stringResource(R.string.mobile_lines_2_d_characters_3_s, lines.size, text.length, stringResource(trailing)))
+                    Text(if (pasteExpanded) text else summary, Modifier.heightIn(max=280.dp).verticalScroll(rememberScrollState()), fontFamily = FontFamily.Monospace)
+                    if (summary.length < text.length) QuietButton(onClick = { pasteExpanded = !pasteExpanded }) { Text(if (pasteExpanded) uiResources.getString(R.string.mobile_collapse_full_text) else stringResource(R.string.mobile_paste_remaining, lines.size - summary.lines().size, text.length - summary.length)) }
+                    if (selected?.promptReady == true) QuietButton(onClick = {
+                        workspace?.let { w -> runCatching { w.insertDraft(w.captureContext(), text).getOrThrow() }
+                            .onSuccess { pasteText = null }.onFailure { aiError = it.message } }
+                    }) { Text(stringResource(R.string.mobile_insert_in_bash_without_running)) }
                 } },
                 confirmButton = { PrimaryButton(onClick = {
                     if (selected?.running == true) selected.terminal.emulator?.paste(text)
                     pasteText = null
-                }) { Text("粘贴") } },
-                dismissButton = { QuietButton(onClick = { pasteText = null }) { Text("取消") } })
+                }) { Text(stringResource(R.string.mobile_paste)) } },
+                dismissButton = { QuietButton(onClick = { pasteText = null }) { Text(stringResource(R.string.mobile_cancel)) } })
         }
     }
 }

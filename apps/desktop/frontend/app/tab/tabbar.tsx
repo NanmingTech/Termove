@@ -2,12 +2,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { Tooltip } from "@/app/element/tooltip";
+import { useUiText } from "@/app/store/ui-language";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { useTermoveEnv } from "@/app/waveenv/waveenv";
 import { WorkspaceLayoutModel } from "@/app/workspace/workspace-layout-model";
 import { deleteLayoutModelForTab } from "@/layout/index";
 import { isMacOSTahoeOrLater } from "@/util/platformutil";
-import { fireAndForget } from "@/util/util";
+import { cn, fireAndForget } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { OverlayScrollbars } from "overlayscrollbars";
 import { createRef, memo, useCallback, useEffect, useRef, useState } from "react";
@@ -47,6 +48,7 @@ interface TabBarProps {
 }
 
 const TermoveAIButton = memo(({ divRef }: { divRef?: React.RefObject<HTMLDivElement> }) => {
+    const t = useUiText();
     const env = useTermoveEnv<TabBarEnv>();
     const aiPanelOpen = useAtomValue(WorkspaceLayoutModel.getInstance().panelVisibleAtom);
     const hideAiButton = useAtomValue(env.getSettingsKeyAtom("app:hideaibutton"));
@@ -60,17 +62,36 @@ const TermoveAIButton = memo(({ divRef }: { divRef?: React.RefObject<HTMLDivElem
         return null;
     }
 
+    const shortcut = env.isMacOS() ? "⌘⇧A" : "Alt+Shift+A";
+    const tooltipText = aiPanelOpen
+        ? t(`Hide Termove AI (${shortcut})`, `收起 Termove AI（${shortcut}）`)
+        : t(`Open Termove AI (${shortcut})`, `打开 Termove AI（${shortcut}）`);
+
     return (
         <Tooltip
-            content="Toggle Termove AI Panel"
+            content={tooltipText}
             placement="bottom"
             hideOnClick
-            divClassName={`flex h-[22px] px-3.5 justify-end mb-1 items-center rounded-md mr-1 box-border cursor-pointer bg-hover hover:bg-hoverbg transition-colors text-[12px] ${aiPanelOpen ? "text-accent" : "text-secondary"}`}
+            divClassName="flex h-[22px] mb-1 items-center shrink-0"
             divStyle={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
-            divOnClick={onClick}
             divRef={divRef}
         >
-            <i className="fa fa-sparkles" />
+            <button
+                type="button"
+                aria-label={t("Toggle Termove AI panel", "切换 Termove AI 面板")}
+                aria-expanded={aiPanelOpen}
+                aria-pressed={aiPanelOpen}
+                onClick={onClick}
+                className={cn(
+                    "flex h-full items-center gap-1.5 rounded-md border px-2 text-[11px] font-medium transition-colors cursor-pointer select-none whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent",
+                    aiPanelOpen
+                        ? "border-accent/40 bg-accent/15 text-accent hover:bg-accent/25"
+                        : "border-white/10 bg-white/[0.06] text-secondary hover:bg-white/[0.12] hover:text-primary"
+                )}
+            >
+                <i className="fa fa-sparkles text-[11px]" aria-hidden="true" />
+                <span>AI</span>
+            </button>
         </Tooltip>
     );
 });
@@ -96,6 +117,7 @@ function strArrayIsEqual(a: string[], b: string[]) {
 }
 
 const TabBar = memo(({ workspace, noTabs }: TabBarProps) => {
+    const text = useUiText();
     const env = useTermoveEnv<TabBarEnv>();
     const [tabIds, setTabIds] = useState<string[]>([]);
     const [dragStartPositions, setDragStartPositions] = useState<number[]>([]);
@@ -123,8 +145,7 @@ const TabBar = memo(({ workspace, noTabs }: TabBarProps) => {
     const draggerLeftRef = useRef<HTMLDivElement>(null);
     const rightContainerRef = useRef<HTMLDivElement>(null);
     const workspaceSwitcherRef = useRef<HTMLDivElement>(null);
-    const waveAIButtonRef = useRef<HTMLDivElement>(null);
-    const appMenuButtonRef = useRef<HTMLDivElement>(null);
+    const appMenuButtonRef = useRef<HTMLButtonElement>(null);
     const tabWidthRef = useRef<number>(TabDefaultWidth);
     const scrollableRef = useRef<boolean>(false);
     const prevAllLoadedRef = useRef<boolean>(false);
@@ -192,16 +213,13 @@ const TabBar = memo(({ workspace, noTabs }: TabBarProps) => {
         const addBtnWidth = getOuterWidth(addBtnRef.current);
         const appMenuButtonWidth = appMenuButtonRef.current?.getBoundingClientRect().width ?? 0;
         const workspaceSwitcherWidth = workspaceSwitcherRef.current?.getBoundingClientRect().width ?? 0;
-        const waveAIButtonWidth =
-            !hideAiButton && waveAIButtonRef.current != null ? getOuterWidth(waveAIButtonRef.current) : 0;
 
         const nonTabElementsWidth =
             windowDragLeftWidth +
             rightContainerWidth +
             addBtnWidth +
             appMenuButtonWidth +
-            workspaceSwitcherWidth +
-            waveAIButtonWidth;
+            workspaceSwitcherWidth;
         const spaceForTabs = tabbarWrapperWidth - nonTabElementsWidth;
 
         const numberOfTabs = tabIds.length;
@@ -606,16 +624,19 @@ const TabBar = memo(({ workspace, noTabs }: TabBarProps) => {
                 style={{ width: windowDragLeftWidth, WebkitAppRegion: "drag" } as any}
             />
             {showAppMenuButton && (
-                <div
+                <button
+                    type="button"
                     ref={appMenuButtonRef}
-                    className="flex items-center justify-center pr-1.5 text-[26px] select-none cursor-pointer text-secondary hover:text-primary"
+                    aria-label={text("Application menu", "应用菜单")}
+                    title={text("Application menu", "应用菜单")}
+                    aria-haspopup="menu"
+                    className="flex items-center justify-center pr-1.5 text-[26px] select-none cursor-pointer text-secondary hover:text-primary focus-visible:outline focus-visible:outline-2"
                     style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
                     onClick={onEllipsisClick}
                 >
-                    <i className="fa fa-ellipsis" />
-                </div>
+                    <i className="fa fa-ellipsis" aria-hidden="true" />
+                </button>
             )}
-            <TermoveAIButton divRef={waveAIButtonRef} />
             <Tooltip
                 content="Workspace Switcher"
                 placement="bottom"
@@ -667,9 +688,10 @@ const TabBar = memo(({ workspace, noTabs }: TabBarProps) => {
                 <i className="fa fa-solid fa-plus" />
             </button>
             <div className="flex-1" />
-            <div ref={rightContainerRef} className="flex flex-row gap-1 items-end">
+            <div ref={rightContainerRef} className="flex shrink-0 flex-row gap-1.5 items-end">
                 <AppVersionBadge version={appVersion} />
                 <UpdateStatusBanner />
+                <TermoveAIButton />
                 <div
                     className="h-full shrink-0 z-window-drag"
                     style={{ width: windowDragRightWidth, WebkitAppRegion: "drag" } as any}

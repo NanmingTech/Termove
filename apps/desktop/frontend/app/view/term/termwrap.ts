@@ -332,6 +332,35 @@ export class TermWrap {
         this.terminal.options.cursorStyle = normalizeCursorStyle(cursorStyle);
     }
 
+    setFont(size: number, family: string) {
+        const term = this.terminal;
+        if (term.options.fontSize === size && term.options.fontFamily === family) return;
+        const buffer = term.buffer.active;
+        const readingHistory = buffer.type === "normal" && buffer.viewportY < buffer.baseY;
+        // A continuation row can disappear on reflow. Mark its logical line and remember the cell offset.
+        let firstRow = buffer.viewportY;
+        while (readingHistory && firstRow > 0 && buffer.getLine(firstRow)?.isWrapped) firstRow--;
+        const cellOffset = (buffer.viewportY - firstRow) * term.cols;
+        const anchor = readingHistory ? term.registerMarker(firstRow - buffer.baseY - buffer.cursorY) : null;
+        try {
+            term.options.fontFamily = family;
+            term.options.fontSize = size;
+            this.handleResize();
+            if (anchor && !anchor.isDisposed) {
+                let row = anchor.line;
+                const target = row + Math.floor(cellOffset / term.cols);
+                while (row < target && buffer.getLine(row + 1)?.isWrapped) row++;
+                const top = Math.min(row, buffer.baseY);
+                term.scrollToLine(top);
+                // After fit(), xterm may still measure its pixel scrollbar with the old cell height.
+                // The first scroll synchronizes its buffer with the viewport before the final correction.
+                if (buffer.viewportY !== top) term.scrollToLine(top);
+            }
+        } finally {
+            anchor?.dispose();
+        }
+    }
+
     setCursorBlink(cursorBlink: boolean) {
         this.terminal.options.cursorBlink = cursorBlink ?? false;
     }

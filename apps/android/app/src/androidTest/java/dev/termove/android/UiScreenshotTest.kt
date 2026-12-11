@@ -83,7 +83,7 @@ class UiScreenshotTest {
             scenario.onActivity { w.selected!!.terminal.write("printf 'Termove workspace\\n'; ls\r") }
             dismissClipboardOverlay(); settle(); shot("terminal")
             openNavigation(); shot("drawer"); closeNavigation()
-            click("打开文件"); scenario.onActivity { w.files.showLocations() }; shot("locations")
+            click("打开手机本机文件"); scenario.onActivity { w.files.showLocations() }; shot("locations")
             scenario.onActivity { w.files.openLocal(demo) }; waitFor { !w.files.loading }; shot("files")
             if(visible("切换网格")) { click("切换网格"); shot("file-grid"); click("切换列表") }
             click("文件夹 src 的操作"); shot("folder-actions"); click("取消")

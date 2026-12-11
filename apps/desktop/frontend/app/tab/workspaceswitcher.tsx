@@ -16,7 +16,7 @@ import clsx from "clsx";
 import { atom, PrimitiveAtom, useAtom, useAtomValue, useSetAtom } from "jotai";
 import { splitAtom } from "jotai/utils";
 import { OverlayScrollbarsComponent } from "overlayscrollbars-react";
-import { CSSProperties, forwardRef, useCallback, useEffect } from "react";
+import { CSSProperties, forwardRef, useCallback, useEffect, useState } from "react";
 import WorkspaceSVG from "../asset/workspace.svg";
 import { IconButton } from "../element/iconbutton";
 import { globalStore } from "@/app/store/jotaiStore";
@@ -133,14 +133,13 @@ const WorkspaceSwitcher = forwardRef<HTMLDivElement>((_, ref) => {
                 </OverlayScrollbarsComponent>
 
                 <div className="actions">
-                    {isActiveWorkspaceSaved ? (
                         <ExpandableMenuItem onClick={() => env.electron.createWorkspace()}>
                             <ExpandableMenuItemLeftElement>
                                 <i className="fa-sharp fa-solid fa-plus"></i>
                             </ExpandableMenuItemLeftElement>
                             <div className="content">Create new workspace</div>
                         </ExpandableMenuItem>
-                    ) : (
+                    {!isActiveWorkspaceSaved && (
                         <ExpandableMenuItem onClick={() => saveWorkspace()}>
                             <ExpandableMenuItemLeftElement>
                                 <i className="fa-sharp fa-solid fa-floppy-disk"></i>
@@ -167,6 +166,7 @@ const WorkspaceSwitcherItem = ({
     const [editingWorkspace, setEditingWorkspace] = useAtom(editingWorkspaceAtom);
 
     const workspace = workspaceEntry.workspace;
+    const [previous, setPrevious] = useState<Workspace>(null);
     const isCurrentWorkspace = activeWorkspace.oid === workspace.oid;
 
     const setWorkspace = useCallback((newWorkspace: Workspace) => {
@@ -182,7 +182,7 @@ const WorkspaceSwitcherItem = ({
                 )
             );
         }
-    }, []);
+    }, [workspaceEntry, workspace.oid, env]);
 
     const isActive = !!workspaceEntry.windowId;
     const editIconDecl: IconButtonDecl = {
@@ -251,11 +251,11 @@ const WorkspaceSwitcherItem = ({
                     icon={workspace.icon}
                     color={workspace.color}
                     focusInput={isEditing}
-                    onTitleChange={(title) => setWorkspace({ ...workspace, name: title })}
-                    onColorChange={(color) => setWorkspace({ ...workspace, color })}
-                    onIconChange={(icon) => setWorkspace({ ...workspace, icon })}
+                    onSave={(name, color, icon) => { setPrevious(workspace); setWorkspace({ ...workspace, name, color, icon }); setEditingWorkspace(null); }}
+                    onCancel={() => setEditingWorkspace(null)}
                     onDeleteWorkspace={() => onDeleteWorkspace(workspace.oid)}
                 />
+                {previous && <button onClick={() => { setWorkspace(previous); setPrevious(null); setEditingWorkspace(null); }}>Undo last workspace edit</button>}
             </ExpandableMenuItem>
         </ExpandableMenuItemGroup>
     );

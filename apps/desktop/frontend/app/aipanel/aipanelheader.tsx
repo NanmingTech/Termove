@@ -1,77 +1,108 @@
-// Copyright 2025, Command Line Inc.
+// Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
 import { handleTermoveAIContextMenu } from "@/app/aipanel/aipanel-contextmenu";
-import { useAtomValue } from "jotai";
+import { Tooltip } from "@/app/element/tooltip";
+import { useUiText } from "@/app/store/ui-language";
 import { memo } from "react";
 import { TermoveAIModel } from "./waveai-model";
 
-export const AIPanelHeader = memo(() => {
-    const model = TermoveAIModel.getInstance();
-    const widgetAccess = useAtomValue(model.widgetAccessAtom);
-    const inBuilder = model.inBuilder;
+export interface AIPanelHeaderProps {
+    providerLabel?: string;
+    onSwitchProvider?: () => void;
+    switchProviderDisabled?: boolean;
+    onNewChat?: () => void;
+    newChatDisabled?: boolean;
+}
 
-    const handleKebabClick = (e: React.MouseEvent) => {
-        handleTermoveAIContextMenu(e, false);
-    };
+export const AIPanelHeader = memo(
+    ({
+        providerLabel,
+        onSwitchProvider,
+        switchProviderDisabled,
+        onNewChat,
+        newChatDisabled,
+    }: AIPanelHeaderProps) => {
+        const t = useUiText();
+        const model = TermoveAIModel.getInstance();
+        const inBuilder = model.inBuilder;
 
-    const handleContextMenu = (e: React.MouseEvent) => {
-        handleTermoveAIContextMenu(e, false);
-    };
+        const handleKebabClick = (e: React.MouseEvent) => {
+            handleTermoveAIContextMenu(e, false);
+        };
 
-    return (
-        <div
-            className="py-2 pl-3 pr-1 @xs:p-2 @xs:pl-4 border-b border-gray-600 flex items-center justify-between min-w-0"
-            onContextMenu={handleContextMenu}
-        >
-            <h2 className="text-white text-sm @xs:text-lg font-semibold flex items-center gap-2 flex-shrink-0 whitespace-nowrap">
-                <i className="fa fa-sparkles text-accent"></i>
-                Termove AI
-            </h2>
+        const handleContextMenu = (e: React.MouseEvent) => {
+            handleTermoveAIContextMenu(e, false);
+        };
 
-            <div className="flex items-center flex-shrink-0 whitespace-nowrap">
-                {!inBuilder && (
-                    <div className="flex items-center text-sm whitespace-nowrap">
-                        <span className="text-gray-300 @xs:hidden mr-1 text-[12px]">Context</span>
-                        <span className="text-gray-300 hidden @xs:inline mr-2 text-[12px]">Widget Context</span>
-                        <button
-                            onClick={() => {
-                                model.setWidgetAccess(!widgetAccess);
-                                setTimeout(() => {
-                                    model.focusInput();
-                                }, 0);
-                            }}
-                            className={`relative inline-flex h-6 w-14 items-center rounded-full transition-colors cursor-pointer ${
-                                widgetAccess ? "bg-accent-600" : "bg-zinc-600"
-                            }`}
-                            title={`Widget Access ${widgetAccess ? "ON" : "OFF"}`}
-                        >
-                            <span
-                                className={`absolute inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-                                    widgetAccess ? "translate-x-8" : "translate-x-1"
-                                }`}
-                            />
-                            <span
-                                className={`relative z-10 text-xs text-white transition-all ${
-                                    widgetAccess ? "ml-2.5 mr-6 text-left" : "ml-6 mr-1 text-right"
-                                }`}
+        const iconBtnClass =
+            "flex h-7 w-7 items-center justify-center rounded-md text-secondary hover:bg-white/10 hover:text-primary transition-colors cursor-pointer disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent";
+
+        return (
+            <div
+                className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-white/10 px-3 select-none min-w-0"
+                onContextMenu={handleContextMenu}
+            >
+                <div className="flex min-w-0 items-center gap-2">
+                    <h2 className="flex shrink-0 items-center gap-1.5 text-[13px] font-semibold tracking-tight text-primary whitespace-nowrap">
+                        <i className="fa fa-sparkles text-xs text-accent" aria-hidden="true" />
+                        <span>Termove AI</span>
+                    </h2>
+                    {!inBuilder && providerLabel && onSwitchProvider && (
+                        <Tooltip content={t("Switch AI provider or account", "切换 AI 服务或账号")} placement="bottom">
+                            <button
+                                type="button"
+                                disabled={switchProviderDisabled}
+                                onClick={onSwitchProvider}
+                                className="flex min-w-0 max-w-[160px] items-center gap-1 rounded-md border border-white/10 bg-white/[0.05] px-2 py-0.5 text-[11px] font-medium text-secondary hover:bg-white/[0.1] hover:text-primary transition-colors cursor-pointer disabled:opacity-40 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
                             >
-                                {widgetAccess ? "ON" : "OFF"}
-                            </span>
-                        </button>
-                    </div>
-                )}
+                                <span className="truncate">{providerLabel}</span>
+                                <i className="fa fa-chevron-down text-[8px] shrink-0 opacity-70" aria-hidden="true" />
+                            </button>
+                        </Tooltip>
+                    )}
+                </div>
 
-                <button
-                    onClick={handleKebabClick}
-                    className="text-gray-400 hover:text-white cursor-pointer transition-colors p-1 rounded flex-shrink-0 ml-2 focus:outline-none"
-                    title="More options"
-                >
-                    <i className="fa fa-ellipsis-vertical"></i>
-                </button>
+                <div className="flex shrink-0 items-center gap-0.5">
+                    {onNewChat && (
+                        <Tooltip content={t("New chat", "新对话")} placement="bottom">
+                            <button
+                                type="button"
+                                aria-label={t("New chat", "新对话")}
+                                disabled={newChatDisabled}
+                                onClick={onNewChat}
+                                className={iconBtnClass}
+                            >
+                                <i className="fa fa-plus text-xs" aria-hidden="true" />
+                            </button>
+                        </Tooltip>
+                    )}
+                    <Tooltip content={t("More options", "更多选项")} placement="bottom">
+                        <button
+                            type="button"
+                            aria-label={t("More options", "更多选项")}
+                            onClick={handleKebabClick}
+                            className={iconBtnClass}
+                        >
+                            <i className="fa fa-ellipsis-vertical text-xs" aria-hidden="true" />
+                        </button>
+                    </Tooltip>
+                    {!inBuilder && (
+                        <Tooltip content={t("Hide AI panel", "收起 AI 面板")} placement="bottom">
+                            <button
+                                type="button"
+                                aria-label={t("Hide AI panel", "收起 AI 面板")}
+                                onClick={() => model.closeTermoveAIPanel()}
+                                className={iconBtnClass}
+                            >
+                                <i className="fa fa-xmark text-xs" aria-hidden="true" />
+                            </button>
+                        </Tooltip>
+                    )}
+                </div>
             </div>
-        </div>
-    );
-});
+        );
+    }
+);
 
 AIPanelHeader.displayName = "AIPanelHeader";

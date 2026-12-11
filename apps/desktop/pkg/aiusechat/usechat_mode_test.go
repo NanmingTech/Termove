@@ -7,8 +7,16 @@ import (
 	"testing"
 
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat/uctypes"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/waveobj"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wconfig"
 )
+
+func TestDesktopChatRejectsHostedModeBeforeSending(t *testing.T) {
+	opts, err := getTermoveAISettings(true, false, waveobj.ObjRTInfo{}, "waveaibuilder@default")
+	if opts != nil || err == nil || err.Error() != "choose a personal AI provider in the AI panel" {
+		t.Fatalf("unexpected desktop hosted-mode result: opts set=%t, error=%v", opts != nil, err)
+	}
+}
 
 func TestApplyProviderDefaultsGroq(t *testing.T) {
 	config := wconfig.AIModeConfigType{

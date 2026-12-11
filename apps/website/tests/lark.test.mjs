@@ -41,11 +41,11 @@ test('SMTP accepts only an acknowledged TLS delivery and preserves a plain-text 
   assert.ok(ehlo.startsWith('EHLO '));
   assert.equal(auth, 'AUTH PLAIN ' + Buffer.from('\0' + address + '\0' + password).toString('base64') + '\r\n');
   assert.equal(sender, 'MAIL FROM:<' + address + '>\r\n');
-  assert.equal(recipient, 'RCPT TO:<' + address + '>\r\n');
+  assert.equal(recipient, 'RCPT TO:<zhonghuawu@nanmingtech.com>\r\n');
   assert.equal(data, 'DATA\r\n');
   const [headers, body] = message.split('\r\n\r\n');
   assert.ok(headers.split('\r\n').includes('From: Nanming Technology <hello@nanmingtech.com>'));
-  assert.ok(headers.split('\r\n').includes('To: <hello@nanmingtech.com>'));
+  assert.ok(headers.split('\r\n').includes('To: <zhonghuawu@nanmingtech.com>'));
   assert.ok(headers.includes('Reply-To: <' + mail.reply_to + '>'));
   assert.ok(headers.includes('Content-Type: text/plain; charset=UTF-8'));
   assert.equal(Buffer.from(headers.match(/Subject: =\?UTF-8\?B\?(.*?)\?=/)[1], 'base64').toString(), mail.subject);

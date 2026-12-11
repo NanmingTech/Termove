@@ -1,6 +1,9 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { useUiText } from "@/app/store/ui-language";
+import { TermoveAIModel } from "@/app/aipanel/waveai-model";
+import { recipient } from "@/app/aipanel/draft-routing";
 import { cn, fireAndForget } from "@/util/util";
 import { useAtom, useAtomValue } from "jotai";
 import React, { memo } from "react";
@@ -146,6 +149,7 @@ function GitGroups({
 }
 
 export const GitView: React.FC<ViewComponentProps<GitViewModel>> = memo(({ contentRef, model }) => {
+    const t = useUiText();
     const status = useAtomValue(model.statusAtom);
     const loading = useAtomValue(model.loadingAtom);
     const error = useAtomValue(model.errorAtom);
@@ -156,6 +160,9 @@ export const GitView: React.FC<ViewComponentProps<GitViewModel>> = memo(({ conte
     const selectedStaged = useAtomValue(model.selectedStagedAtom);
     const actionStatus = useAtomValue(model.actionStatusAtom);
     const reviewStatus = useAtomValue(model.reviewStatusAtom);
+    const [base, setBase] = useAtom(model.reviewBase);
+    const [preview, setPreview] = useAtom(model.reviewPreview);
+    const destination = useAtomValue(React.useMemo(() => recipient(TermoveAIModel.getInstance()),[]));
     const reviewLoading = useAtomValue(model.reviewLoadingAtom);
     const [message, setMessage] = useAtom(model.commitMessageAtom);
     const [projectPath, setProjectPath] = useAtom(model.projectPathAtom);
@@ -184,7 +191,7 @@ export const GitView: React.FC<ViewComponentProps<GitViewModel>> = memo(({ conte
                     }}
                 >
                     <label className="git-project-label" htmlFor={`git-project-${model.blockId}`}>
-                        Project
+                        {t("Project", "项目目录")}
                     </label>
                     <input
                         id={`git-project-${model.blockId}`}
@@ -207,28 +214,36 @@ export const GitView: React.FC<ViewComponentProps<GitViewModel>> = memo(({ conte
                 </form>
             </div>
 
-            <div className="git-review-box">
+            {status?.root && !error && <div className="git-review-box">
                 <div className="git-section-header">
                     <i className="fa fa-solid fa-search"></i>
-                    <span>Agent Review</span>
+                    <span>{t("Agent Review", "AI 审阅")} </span>
                 </div>
+                <label>{t("Base branch", "基准分支")}  <input className="git-project-input" placeholder={t("Default branch", "默认分支")} value={base}
+                    onChange={e => { setBase(e.target.value); setPreview(null); }} disabled={reviewLoading} /></label>
                 <button
                     className="git-review-button"
                     disabled={reviewLoading}
                     onClick={() => fireAndForget(() => model.findIssues())}
                 >
                     <i className={cn("fa fa-solid", reviewLoading ? "fa-spinner fa-spin" : "fa-search")}></i>
-                    <span>{reviewLoading ? "Reviewing..." : "Find Issues"}</span>
+                    <span>{reviewLoading ? "Loading diff..." : "Preview changes for AI"}</span>
                 </button>
-                <div className="git-review-subtitle">Review changes against main.</div>
+                {preview && <div>
+                    <p>{preview.cwd} · {preview.base}</p><p>AI destination: {preview.destination || "Choose an account or model in the AI panel"}</p>
+                    {destination?.scope !== preview.scope && <p role="status">{t("The destination changed. Preview the changes again for the new destination.","接收方已更改。请重新预览，再添加到新接收方的草稿。")}</p>}
+                    <pre className="max-h-64 overflow-auto select-text">{preview.diff}</pre>
+                    <button className="git-review-button" disabled={reviewLoading || !destination || destination.scope !== preview.scope} onClick={() => void model.attachReview()}>{t("Add to AI draft", "添加到 AI 草稿")} </button>
+                    <button className="git-secondary-button" onClick={() => setPreview(null)}>{t("Cancel", "取消")} </button>
+                </div>}
                 {reviewStatus ? (
                     <div className={cn("git-action-status", reviewStatus.isError && "git-action-status-error")}>
                         {reviewStatus.message}
                     </div>
                 ) : null}
-            </div>
+            </div>}
 
-            <div className="git-commit-box">
+            {status?.root && !error && <div className="git-commit-box">
                 <textarea
                     ref={model.focusRef}
                     value={message}
@@ -243,21 +258,21 @@ export const GitView: React.FC<ViewComponentProps<GitViewModel>> = memo(({ conte
                     onClick={() => fireAndForget(() => model.commit())}
                 >
                     <i className="fa fa-solid fa-check"></i>
-                    <span>Commit</span>
+                    <span>{t("Commit", "提交")} </span>
                 </button>
                 {actionStatus ? (
                     <div className={cn("git-action-status", actionStatus.isError && "git-action-status-error")}>
                         {actionStatus.message}
                     </div>
                 ) : null}
-            </div>
+            </div>}
 
             <div className="git-body">
                 <div className="git-file-list">
                     {loading && !hasChanges ? <div className="git-empty">Loading...</div> : null}
                     {error ? (
                         <div className="git-error">
-                            <div>{error}</div>
+                            <div>{error}</div><p>{t("Enter a repository folder in Project, then press Enter.", "请在项目目录中输入仓库路径，再按回车。")} </p>
                             {canUpdateRemoteHelper ? (
                                 <button
                                     className="git-secondary-button"

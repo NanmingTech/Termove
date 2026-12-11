@@ -25,6 +25,11 @@ class TermoveTestRunner : AndroidJUnitRunner() {
                     fun nodes(root: AccessibilityNodeInfo?): List<AccessibilityNodeInfo> =
                         if (root == null) emptyList() else listOf(root) + (0 until root.childCount).flatMap { nodes(root.getChild(it)) }
                     val visible = nodes(automation.rootInActiveWindow)
+                    var rationale = visible.firstOrNull { it.text?.toString() == "设置终端通知" && it.packageName == targetContext.packageName }
+                    while (rationale != null) {
+                        if (rationale.isClickable && rationale.performAction(AccessibilityNodeInfo.ACTION_CLICK)) break
+                        rationale = rationale.parent
+                    }
                     if (visible.any { it.text?.toString()?.let { text -> text.contains("notifications", true) || text.contains("通知") } == true &&
                             it.packageName?.toString()?.endsWith("permissioncontroller") == true }) {
                         val id = if (deny) "/permission_deny_button" else "/permission_allow_button"

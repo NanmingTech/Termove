@@ -1,6 +1,7 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { uiText } from "@/app/store/ui-language";
 import { BlockNodeModel } from "@/app/block/blocktypes";
 import { Search, useSearch } from "@/app/element/search";
 import { globalStore } from "@/app/store/jotaiStore";
@@ -543,6 +544,7 @@ export class WebViewModel implements ViewModel {
     }
 
     clearHistory() {
+        if (!window.confirm(uiText("Clear navigation history for this web panel?", "清除此网页面板的浏览记录？"))) return;
         try {
             this.webviewRef.current?.clearHistory();
         } catch (e) {
@@ -551,6 +553,7 @@ export class WebViewModel implements ViewModel {
     }
 
     async clearCookiesAndStorage() {
+        if (!window.confirm(uiText("Clear cookies and site storage for all sites sharing this web session? This signs you out of those sites.", "清除共享此浏览会话的所有网站的 Cookie 和存储？这些网站将退出登录。"))) return;
         try {
             const webContentsId = this.webviewRef.current?.getWebContentsId();
             if (webContentsId) {

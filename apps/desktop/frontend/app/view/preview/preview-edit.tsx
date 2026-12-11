@@ -5,11 +5,11 @@ import { globalStore } from "@/app/store/jotaiStore";
 import { tryReinjectKey } from "@/app/store/keymodel";
 import { CodeEditor } from "@/app/view/codeeditor/codeeditor";
 import { adaptFromReactOrNativeKeyEvent, checkKeyPressed } from "@/util/keyutil";
-import { fireAndForget } from "@/util/util";
+import { base64ToString, fireAndForget, stringToBase64 } from "@/util/util";
 import { useAtomValue, useSetAtom } from "jotai";
 import type * as MonacoTypes from "monaco-editor";
 import * as monaco from "monaco-editor";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import type { SpecializedViewProps } from "./preview";
 
 export const shellFileMap: Record<string, string> = {
@@ -38,6 +38,12 @@ export const shellFileMap: Record<string, string> = {
 
 function CodeEditPreview({ model }: SpecializedViewProps) {
     const fileContent = useAtomValue(model.fileContent);
+    const loadedFile = useAtomValue(model.fullFile);
+    const savedText = useAtomValue(model.fileContentSaved);
+    const initialText = useMemo(
+        () => savedText ?? (loadedFile?.data64 ? base64ToString(loadedFile.data64) : ""),
+        [savedText, loadedFile?.data64]
+    );
     const setNewFileContent = useSetAtom(model.newFileContent);
     const fileInfo = useAtomValue(model.statFile);
     const fileName = fileInfo?.path || fileInfo?.name;
@@ -64,7 +70,7 @@ function CodeEditPreview({ model }: SpecializedViewProps) {
     useEffect(() => {
         model.codeEditKeyDownHandler = codeEditKeyDownHandler;
         model.refreshCallback = () => {
-            globalStore.set(model.refreshVersion, (v) => v + 1);
+            fireAndForget(() => model.handleFileRevert());
         };
         return () => {
             model.codeEditKeyDownHandler = null;
@@ -102,7 +108,14 @@ function CodeEditPreview({ model }: SpecializedViewProps) {
             fileName={fileName}
             language={language}
             readonly={fileInfo.readonly}
-            onChange={(text) => setNewFileContent(text)}
+            onChange={(text) => {
+                if (globalStore.get(model.newFileContent) === null) {
+                    model.editStartedMissing = savedText === null ? !!fileInfo?.notfound : model.editStartedMissing;
+                    model.editBase64 = savedText === null ? loadedFile?.data64 ?? "" : stringToBase64(savedText);
+                }
+                if (text === initialText) setNewFileContent(null);
+                else setNewFileContent(text);
+            }}
             onMount={onMount}
         />
     );

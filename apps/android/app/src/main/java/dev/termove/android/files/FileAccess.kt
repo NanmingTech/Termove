@@ -11,7 +11,7 @@ import java.util.UUID
 import java.nio.file.Files
 
 /** Local paths stay local. Only platform external-storage documents can resolve against verified volumes; cloud URIs remain documents. */
-data class FileEntry(val uri: Uri, val name: String, val directory: Boolean, val size: Long?, val mime: String) {
+data class FileEntry(val uri: Uri, val name: String, val directory: Boolean, val size: Long?, val mime: String, val modified: Long = 0L) {
     val local get() = uri.scheme == "file"
     val file get() = File(requireNotNull(uri.path))
 }
@@ -39,7 +39,7 @@ class FileAccess(private val context: Context) {
         check(file.exists()) { "文件或目录已不存在。" }
         val mime = if (file.isDirectory) DocumentsContract.Document.MIME_TYPE_DIR else
             MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "application/octet-stream"
-        return FileEntry(Uri.fromFile(file.absoluteFile), file.name.ifEmpty { "/" }, file.isDirectory, if (file.isFile) file.length() else null, mime)
+        return FileEntry(Uri.fromFile(file.absoluteFile), file.name.ifEmpty { "/" }, file.isDirectory, if (file.isFile) file.length() else null, mime, file.lastModified())
     }
 
     fun document(uri: Uri): FileEntry {
@@ -53,14 +53,15 @@ class FileAccess(private val context: Context) {
         error("无法读取文件信息，请重新选择。")
     }
 
-    fun children(parent: FileEntry): List<FileEntry> {
+    fun children(parent: FileEntry, browseLimit: Int? = null): List<FileEntry> {
         require(parent.directory)
         val entries = if (parent.local) {
             PhoneStorage(context).requireAccess(parent.file)
             val result = mutableListOf<FileEntry>()
             Files.newDirectoryStream(parent.file.toPath()).use { stream ->
                 for (path in stream) {
-                    check(result.size < MAX_ENTRIES) { "此目录超过 $MAX_ENTRIES 项，请选择更小的子目录。" }
+                    if (browseLimit != null && result.size >= browseLimit) break
+                    check(browseLimit != null || result.size < MAX_ENTRIES) { "此目录超过 $MAX_ENTRIES 项，请选择更小的子目录。" }
                     runCatching { local(path.toFile()) }.getOrNull()?.let { result += it }
                 }
             }
@@ -69,14 +70,18 @@ class FileAccess(private val context: Context) {
             val uri = DocumentsContract.buildChildDocumentsUriUsingTree(parent.uri, DocumentsContract.getDocumentId(parent.uri))
             val result = mutableListOf<FileEntry>()
             val columns = arrayOf(DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE)
+                DocumentsContract.Document.COLUMN_MIME_TYPE, DocumentsContract.Document.COLUMN_SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED)
             resolver.query(uri, columns, null, null, null)?.use { cursor ->
+                val sizeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_SIZE)
+                val modifiedIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_LAST_MODIFIED)
                 while (cursor.moveToNext()) {
-                    check(result.size < MAX_ENTRIES) { "此目录超过 $MAX_ENTRIES 项，请选择更小的子目录。" }
+                    if (browseLimit != null && result.size >= browseLimit) break
+                    check(browseLimit != null || result.size < MAX_ENTRIES) { "此目录超过 $MAX_ENTRIES 项，请选择更小的子目录。" }
                     val mime = cursor.getString(2) ?: "application/octet-stream"
                     result += FileEntry(DocumentsContract.buildDocumentUriUsingTree(parent.uri, cursor.getString(0)),
                         cursor.getString(1) ?: "未命名文件", mime == DocumentsContract.Document.MIME_TYPE_DIR,
-                        if (cursor.isNull(3)) null else cursor.getLong(3), mime)
+                        if (sizeIndex >= 0 && !cursor.isNull(sizeIndex)) cursor.getLong(sizeIndex) else null, mime,
+                        if (modifiedIndex >= 0 && !cursor.isNull(modifiedIndex)) cursor.getLong(modifiedIndex) else 0)
                 }
             } ?: error("无法读取目录，请重新授权或检查存储设备。")
             result
@@ -96,10 +101,10 @@ class FileAccess(private val context: Context) {
     }
         else resolver.openInputStream(entry.uri) ?: error("无法打开这个文件。")
 
-    fun preview(entry: FileEntry): FilePreview {
+    fun preview(entry: FileEntry, encoding: String = "UTF-8"): FilePreview {
         require(!entry.directory)
         val bytes = open(entry).use { it.readBytesLimited(PREVIEW_BYTES + 1) }
-        val text = bytes.take(PREVIEW_BYTES).toByteArray().toString(Charsets.UTF_8)
+        val text = bytes.take(PREVIEW_BYTES).toByteArray().toString(java.nio.charset.Charset.forName(encoding))
         check(!text.contains('\u0000') && text.count { it == '\ufffd' } <= 1 &&
             text.count { it < ' ' && it !in "\n\r\t" } <= text.length / 50) {
             "此文件不适合文本预览。可选择“用其他应用打开”。"

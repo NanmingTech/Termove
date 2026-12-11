@@ -43,7 +43,7 @@ func rootDir() (string, error) {
 		return "", err
 	}
 	root := filepath.Join(home, ".termove", "sessions-v1")
-	if err := os.MkdirAll(root, 0700); err != nil {
+	if err := makePrivateDir(root); err != nil {
 		return "", err
 	}
 	if err := checkPrivate(root, true); err != nil {
@@ -60,14 +60,14 @@ func paths(id string) (string, string, error) {
 	if err != nil {
 		return "", "", err
 	}
-	sockets := filepath.Join("/tmp", fmt.Sprintf("termove-sessions-%d", os.Getuid()))
-	if err := os.MkdirAll(sockets, 0700); err != nil {
+	sockets := socketDirectory(root)
+	if err := makePrivateDir(sockets); err != nil {
 		return "", "", err
 	}
 	if err := checkPrivate(sockets, true); err != nil {
 		return "", "", err
 	}
-	return filepath.Join(root, id+".json"), filepath.Join(sockets, id+".sock"), nil
+	return filepath.Join(root, id+".json"), sessionEndpoint(sockets, id), nil
 }
 
 func readRecord(id string) (*record, string, error) {
@@ -112,7 +112,7 @@ func Dial(ctx context.Context, id string, req Request) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	conn, err := (&net.Dialer{}).DialContext(ctx, "unix", socket)
+	conn, err := dialSession(ctx, socket)
 	if err != nil {
 		return nil, err
 	}
@@ -164,6 +164,19 @@ func (c *Client) Send(req Request) error {
 	return c.enc.Encode(req)
 }
 
+func OwnerTask(ctx context.Context, id, action string) (string, error) {
+	if action != "history" && action != "end" {
+		return "", fmt.Errorf("unsupported session action")
+	}
+	c, err := Dial(ctx, id, Request{Op: action})
+	if err != nil {
+		return "", err
+	}
+	defer c.Conn.Close()
+	event, err := c.Read()
+	return event.Data, err
+}
+
 func Inspect(ctx context.Context, id string) (*Info, error) {
 	c, err := Dial(ctx, id, Request{Op: "info"})
 	if err != nil {
@@ -212,7 +225,7 @@ func List(ctx context.Context) ([]Info, error) {
 				path, socket, pathErr := paths(id)
 				if stat, statErr := entry.Info(); pathErr == nil && statErr == nil && time.Since(stat.ModTime()) > 30*time.Second && checkPrivate(path, false) == nil {
 					os.Remove(path)
-					os.Remove(socket)
+					removeEndpoint(socket)
 				}
 			}
 			if len(result) >= MaxSessions {

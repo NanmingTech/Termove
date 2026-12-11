@@ -1,3 +1,5 @@
+import { statisticsVersions } from '../src/downloads.mjs';
+
 const metrics = new Set(['active_seconds', 'foreground_seconds', 'ai_seconds', 'terminal_seconds', 'ssh_seconds', 'files_seconds', 'terminal', 'ssh', 'files', 'ai', 'commands']);
 const fields = ['install', 'day', 'platform', 'version', 'edition', 'metric', 'value'];
 
@@ -34,7 +36,7 @@ export async function receiveUsage(request, env) {
     ['macos','linux','windows'].includes(platform) && edition === 'desktop';
   if (typeof install !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(install) ||
       typeof day !== 'string' || !Number.isFinite(date) || new Date(date).toISOString().slice(0,10) !== day ||
-      date > today || today-date > 7*86400000 || !build || version !== '0.1.1' || !metrics.has(metric) ||
+      date > today || today-date > 7*86400000 || !build || !statisticsVersions.has(version) || !metrics.has(metric) ||
       !Number.isSafeInteger(value) || value < 1 || value > (metric.endsWith('_seconds') ? 86400 : 1000000)) return new Response(null, {status:400});
   try {
     await env.VISITS.writeDataPoint({indexes:['termove-usage'], blobs:[install, day, platform, version, edition, metric], doubles:[value]});

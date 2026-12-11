@@ -12,6 +12,7 @@ export type SessionConnection = {
     jumpPort: string;
     jumpIdentity: string;
     jumpConnection?: string;
+    platform?: "posix" | "windows";
 };
 
 export const DefaultSessionConnection: SessionConnection = {
@@ -52,7 +53,7 @@ export function savedSessionConnections(
                 /^termove-session-/.test(value) && host
                     ? `${host}${via ? " via " + via : ""} · ${value.slice(-8)}`
                     : `${value}${host && host !== value ? " — " + host : ""}`;
-            return { value, label };
+            return { value, label: config?.["display:name"] ? config["display:name"] + (host ? " — " + host : "") : label };
         })
         .sort(
             (a, b) =>
@@ -97,19 +98,38 @@ export function quoteSessionArgument(value: string): string {
     return "'" + value.replace(/'/g, "'\\''") + "'";
 }
 
-export function sessionTerminal(helper: string, connection: string, id?: string): BlockDef {
+export function sessionTerminal(
+    helper: string,
+    connection: string,
+    id?: string,
+    action: "attach" | "preview" | "team" | "devices" = "attach"
+): BlockDef {
     if (id && !/^[0-9a-f-]{36}$/.test(id)) throw new Error("Invalid session ID.");
+    const windowsHost = /^[a-z]:[\\/].*\.exe$/i.test(helper);
+    const executable = windowsHost ? "& '" + helper.replace(/'/g, "''") + "'" : quoteSessionArgument(helper);
+    let operation = action === "devices" ? "devices" : "menu";
+    if (id) {
+        operation = `${action} ${quoteSessionArgument(id)}`;
+        if (action === "attach") operation += " --takeover";
+        if (action === "preview" || action === "attach") operation += " --device 'Termove desktop'";
+    }
     return {
         meta: {
             view: "term",
             controller: "cmd",
             connection,
-            cmd: `${quoteSessionArgument(helper)} session --protocol 1 ${id ? `attach ${quoteSessionArgument(id)} --takeover --device 'Termove desktop'` : "menu"}`,
+            cmd: `${executable} session --protocol 1 ${operation}`,
+            ...(windowsHost && !connection ? { "term:localshellpath": "powershell.exe" } : {}),
             "cmd:runonce": true,
             "cmd:runonstart": false,
             "cmd:closeonexit": false,
             "term:durable": false,
-            "frame:title": "Shared session · Ctrl+] d to detach",
+            "frame:title":
+                action === "team"
+                    ? "Manage team access"
+                    : action === "devices"
+                      ? "Relay devices"
+                      : "Shared session · Ctrl+] d to detach",
         },
     };
 }

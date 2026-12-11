@@ -41,6 +41,11 @@ Claude 侧用 `/dev` skill（[.claude/skills/dev/SKILL.md](../../.claude/skills/
 
 | 文档 | 标题 | 状态 | 上一份 |
 |---|---|---|---|
+| [2026-12-11-04-release-0-2-0](2026-12-11-04-release-0-2-0.md) | Termove 0.2.0 统一发行 | 待实现 | [产品体验改进](2026-12-11-03-product-feedback.md) |
+| [2026-12-11-03-product-feedback](2026-12-11-03-product-feedback.md) | 桌面、移动端和团队协作的使用体验改进 | 验收通过 | [跨设备终端与个人 AI](2026-12-11-01-terminal-workflows.md)、[右侧 AI](2026-12-11-02-desktop-ai-right.md) |
+| [2026-12-11-02-desktop-ai-right](2026-12-11-02-desktop-ai-right.md) | 桌面 AI 默认从右侧打开 | 验收通过 | [桌面个人 AI 入口](2026-12-11-01-terminal-workflows.md) |
+| [2026-12-11-01-terminal-workflows](2026-12-11-01-terminal-workflows.md) | 跨设备终端、个人 AI 和远程运维工作区 | 验收通过 | [跨设备会话](2026-12-06-04-cross-device-sessions.md)、[移动端账号](2026-11-22-04-bundled-agents-and-accounts.md) |
+| [2026-12-10-03-feedback-recipient](2026-12-10-03-feedback-recipient.md) | 官网反馈投递至指定公司邮箱 | 已实现 | [2026-12-08-01](2026-12-08-01-website-feedback-nanming-mail.md) |
 | [2026-12-10-02-usage](2026-12-10-02-usage.md) | 按安装查看使用时长与功能 | 验收通过 | [2026-12-10-01](2026-12-10-01-first-open.md) |
 | [2026-12-10-01-first-open](2026-12-10-01-first-open.md) | Termove 0.1.1 首次打开计数与发布 | 验收通过 | [2026-12-09-07](2026-12-09-07-unified-version-0-1-0.md) |
 | [2026-12-09-09-nanming-github-migration](2026-12-09-09-nanming-github-migration.md) | GitHub 迁到 NanmingTech，官网与应用链接同步更新 | 已实现 | [2026-12-09-08](2026-12-09-08-public-source-first-commit.md) |

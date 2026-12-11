@@ -1,4 +1,12 @@
 {
+    "personal-openai": {
+        "display:name": "OpenAI · gpt-5-mini",
+        "ai:provider": "openai",
+        "ai:apitype": "openai-responses",
+        "ai:model": "gpt-5-mini",
+        "ai:apitokensecretname": "TERMOVE_PERSONAL_OPENAI_KEY",
+        "ai:capabilities": ["tools", "images", "pdfs"]
+    },
     "waveai@quick": {
         "display:name": "Quick",
         "display:order": -3,

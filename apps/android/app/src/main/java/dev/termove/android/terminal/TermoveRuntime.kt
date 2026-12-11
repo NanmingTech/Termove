@@ -23,7 +23,7 @@ class TermoveRuntime(private val context: Context) {
 
     companion object { private val installLock = Any() }
 
-    fun prepare() = synchronized(installLock) {
+    fun prepare(progress: (String) -> Unit = {}) = synchronized(installLock) {
         val manifestText = context.assets.open("runtime/manifest.json").bufferedReader().use { it.readText() }
         val manifest = JSONObject(manifestText)
         val marker = File(data, ".manifest")
@@ -32,11 +32,13 @@ class TermoveRuntime(private val context: Context) {
             val files = manifest.getJSONArray("files")
             for (index in 0 until files.length()) {
                 val path = files.getString(index)
+                if (index % 25 == 0 || index == files.length() - 1) progress(dev.termove.android.AppLanguage.wrap(context).getString(dev.termove.android.R.string.mobile_runtime_progress, index + 1, files.length()))
                 require(!path.startsWith('/') && path.split('/').none { it == ".." })
                 val target = File(data, path)
                 target.parentFile!!.mkdirs()
                 context.assets.open("runtime/$path").use { input -> target.outputStream().use { input.copyTo(it) } }
             }
+            progress(dev.termove.android.AppLanguage.wrap(context).getString(dev.termove.android.R.string.mobile_installing_the_python_standard_library))
             installPython()
             marker.writeText(manifestText)
         }
@@ -159,7 +161,8 @@ class TermoveRuntime(private val context: Context) {
         val versions = state.getJSONObject("packages")
         (0 until roots.length()).joinToString(" · ") { index ->
             val name = roots.getString(index)
-            "$name ${versions.getString(name)}"
+            val label = when (name) { "openssh" -> "SSH (openssh)"; "python-numpy" -> "NumPy (python-numpy)"; else -> name }
+            "$label ${versions.getString(name)}"
         }.ifBlank { "尚未安装软件包" }
     }.getOrDefault("尚未安装软件包")
 

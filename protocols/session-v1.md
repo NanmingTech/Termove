@@ -28,6 +28,14 @@ The local socket uses newline-delimited JSON. The first request contains `versio
 
 The host interprets terminal output and sends complete, coalesced screen frames. Incoming terminal queries are answered by the host after takeover; keyboard/mouse/paste modes are reflected in the viewer. The current alternate screen, colors, cursor and Unicode output survive a handoff. The shell and child processes stay on the original host. History is plain text available through `history` or the menu; the attached viewer uses an alternate screen, rather than accumulating every repaint as local scrollback. Images and proprietary terminal graphics are not replayed by this version.
 
+## Pairing and scoped guests
+
+A public pairing link uses `termove://session/v1?host=HOST&user=USER&port=22`. Optional fields are `id` for a specific session UUID, `platform=windows`, and `jumpHost`, `jumpUser`, `jumpPort` for one SSH jump. Clients validate all fields, preview the destination, and authenticate independently.
+
+The desktop and Android encrypted host archive uses a JSON envelope with `format: termove-hosts-v1` and standard base64 `salt`, `iv`, `data`. Derive the 256-bit key using PBKDF2-HMAC-SHA256, 600,000 iterations, a random 16-byte salt and the NFC passphrase encoded as UTF-8. AES-256-GCM uses a random 12-byte IV and a 16-byte tag appended to the ciphertext. The plaintext is a UTF-8 JSON array of up to 100 selected public host records, each with `name`, `group` and a validated pairing `link`. User keys and existing trust decisions stay on each device.
+
+The authenticated owner can issue a `team` request on a specific session socket. An invitation opens a browser endpoint on that host's IPv4 loopback interface. Remote guests connect using a private SSH tunnel from an independently authorized guest SSH account. The invite ID permits enrollment only. A pending browser must present its session-specific HTTP-only cookie and obtain explicit owner approval against its verification code before receiving the screen. Only the current approved controller may submit a command. Expiry or revocation invalidates guest cookies and stops further reads and inputs. Granting shell input confers the host shell account’s command privileges.
+
 ## Limits and lifecycle
 
 - Up to 64 live/recently-ended sessions per host account, with an interprocess registration lock; 8 local socket clients per session.
@@ -36,4 +44,4 @@ The host interprets terminal output and sends complete, coalesced screen frames.
 - Finished sessions remain discoverable for 10 minutes, then the host exits and removes its records/socket. A later list cleans stale crashed-host records after a startup grace period. Running tasks have no inactivity expiry.
 - Version mismatches fail with an upgrade message. Jobs already running in an older helper remain on their existing protocol and original client; they are not killed or converted. Create new persistent sessions after upgrading to use cross-device takeover.
 
-Accounts on different hosts are independent, so adding users does not add work to a central Termove server. Capacity and availability are those of each user's host. Same-account access is intentionally full control, not a multi-user sharing permission model.
+Accounts on different hosts are independent. Capacity and availability depend on each user’s host. Same-account SSH access carries owner privileges. Use a scoped guest invitation and a separate SSH identity for session-level access.

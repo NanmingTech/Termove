@@ -1,6 +1,7 @@
 // Copyright 2025, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { useUiText } from "@/app/store/ui-language";
 import { Tooltip } from "@/app/element/tooltip";
 import { globalStore } from "@/app/store/jotaiStore";
 import { tryReinjectKey } from "@/app/store/keymodel";
@@ -12,16 +13,19 @@ import { adaptFromReactOrNativeKeyEvent, checkKeyPressed, keydownWrapper } from 
 import { cn } from "@/util/util";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import type * as MonacoTypes from "monaco-editor";
-import { memo, useCallback, useEffect } from "react";
+import { memo, useCallback, useEffect, useState } from "react";
 
 interface ConfigSidebarProps {
     model: TermoveConfigViewModel;
 }
 
 const ConfigSidebar = memo(({ model }: ConfigSidebarProps) => {
+    const t = useUiText();
     const selectedFile = useAtomValue(model.selectedFileAtom);
     const setIsMenuOpen = useSetAtom(model.isMenuOpenAtom);
-    const configFiles = model.getConfigFiles();
+    const [query, setQuery] = useState("");
+    const title = (file: ConfigFile) => t(file.name, ({"General":"通用设置","Connections":"连接","Sidebar Widgets":"侧边栏面板","Termove AI Modes":"个人 AI 模型","Secrets":"凭据"} as Record<string,string>)[file.name] || file.name);
+    const configFiles = model.getConfigFiles().filter(f => (title(f) + " " + f.name + " " + f.path).toLowerCase().includes(query.toLowerCase()));
     const deprecatedConfigFiles = model.getDeprecatedConfigFiles();
     const configErrorFiles = useAtomValue(model.configErrorFilesAtom);
 
@@ -43,16 +47,18 @@ const ConfigSidebar = memo(({ model }: ConfigSidebarProps) => {
                     ✕
                 </button>
             </div>
+            <input aria-label={t("Find settings", "查找设置")} placeholder={t("Find settings", "查找设置")} value={query} onChange={e => setQuery(e.target.value)} className="w-full p-2" />
+            {!configFiles.length && <p role="status" className="p-3">{t("No matching settings.", "未找到匹配的设置。")}</p>}
             {configFiles.map((file) => (
-                <div
+                <button
                     key={file.path}
                     onClick={() => handleFileSelect(file)}
-                    className={`px-4 py-2 border-b border-border cursor-pointer transition-colors ${
+                    className={`w-full text-left px-4 py-2 border-b border-border cursor-pointer transition-colors ${
                         selectedFile?.path === file.path ? "bg-accentbg text-primary" : "hover:bg-secondary/50"
                     }`}
                 >
                     <div className="flex items-center gap-1">
-                        <div className="whitespace-nowrap overflow-hidden text-ellipsis flex-1">{file.name}</div>
+                        <div className="whitespace-nowrap overflow-hidden text-ellipsis flex-1">{title(file)}</div>
                         {configErrorFiles.has(file.path) && (
                             <i className="fa fa-solid fa-circle-exclamation text-error text-[14px] shrink-0" />
                         )}
@@ -62,12 +68,12 @@ const ConfigSidebar = memo(({ model }: ConfigSidebarProps) => {
                             {file.description}
                         </div>
                     )}
-                </div>
+                </button>
             ))}
             {deprecatedConfigFiles.length > 0 && (
                 <>
                     {deprecatedConfigFiles.map((file) => (
-                        <div
+                        <button
                             key={file.path}
                             onClick={() => handleFileSelect(file)}
                             className={`px-4 py-2 border-b border-border cursor-pointer transition-colors ${
@@ -89,7 +95,7 @@ const ConfigSidebar = memo(({ model }: ConfigSidebarProps) => {
                                     <i className="fa fa-solid fa-circle-exclamation text-error text-[14px] ml-auto shrink-0" />
                                 )}
                             </div>
-                        </div>
+                        </button>
                     ))}
                 </>
             )}
@@ -148,7 +154,7 @@ const TermoveConfigView = memo(({ blockId, model }: ViewComponentProps<TermoveCo
 
     useEffect(() => {
         const handleKeyDown = keydownWrapper((e: TermoveKeyboardEvent) => {
-            if (checkKeyPressed(e, "Cmd:s")) {
+            if (globalStore.get(model.nodeModel.isFocused) && (checkKeyPressed(e, "Cmd:s") || checkKeyPressed(e, "Ctrl:s"))) {
                 if (hasChanges && !isSaving) {
                     model.saveFile();
                 }

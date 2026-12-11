@@ -69,9 +69,7 @@ const TabV = forwardRef<HTMLDivElement, TabVProps>((props, ref) => {
         onRename,
         renameRef,
     } = props;
-    const MaxTabNameLength = 14;
-    const truncateTabName = (name: string) => [...(name ?? "")].slice(0, MaxTabNameLength).join("");
-    const displayName = truncateTabName(tabName);
+    const displayName = tabName ?? "";
     const [originalName, setOriginalName] = useState(displayName);
     const [isEditable, setIsEditable] = useState(false);
 
@@ -82,7 +80,7 @@ const TabV = forwardRef<HTMLDivElement, TabVProps>((props, ref) => {
     useImperativeHandle(ref, () => tabRef.current as HTMLDivElement);
 
     useEffect(() => {
-        setOriginalName(truncateTabName(tabName));
+        setOriginalName(tabName ?? "");
     }, [tabName]);
 
     useEffect(() => {
@@ -144,7 +142,6 @@ const TabV = forwardRef<HTMLDivElement, TabVProps>((props, ref) => {
             return;
         }
         if (!editableRef.current) return;
-        const curLen = Array.from(editableRef.current.innerText).length;
         if (event.key === "Enter") {
             event.preventDefault();
             event.stopPropagation();
@@ -157,12 +154,6 @@ const TabV = forwardRef<HTMLDivElement, TabVProps>((props, ref) => {
             editableRef.current.blur();
             event.preventDefault();
             event.stopPropagation();
-        } else if (curLen >= 14 && !["Backspace", "Delete", "ArrowLeft", "ArrowRight"].includes(event.key)) {
-            const selection = window.getSelection();
-            if (!selection || selection.isCollapsed) {
-                event.preventDefault();
-                event.stopPropagation();
-            }
         }
     };
 
@@ -196,6 +187,7 @@ const TabV = forwardRef<HTMLDivElement, TabVProps>((props, ref) => {
                 <div
                     ref={editableRef}
                     className={clsx("name", { focused: isEditable })}
+                    title={tabName}
                     contentEditable={isEditable}
                     onDoubleClick={handleRenameTab}
                     onBlur={handleBlur}

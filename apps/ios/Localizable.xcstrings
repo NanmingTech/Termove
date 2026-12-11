@@ -1,0 +1,836 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "Choose a session to preview its latest output.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择一个会话，预览最新输出。"
+          }
+        }
+      }
+    },
+    "Connected host": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已连接主机"
+          }
+        }
+      }
+    },
+    "Change host": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换主机"
+          }
+        }
+      }
+    },
+    "Sessions": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会话"
+          }
+        }
+      }
+    },
+    "Create a persistent session on the host to see it here.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在主机上创建持久会话后，可在这里查看。"
+          }
+        }
+      }
+    },
+    "Pending approvals: %lld": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "待审批：%lld"
+          }
+        }
+      }
+    },
+    "Saved hosts": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已保存的主机"
+          }
+        }
+      }
+    },
+    "Host name (optional)": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主机名（选填）"
+          }
+        }
+      }
+    },
+    "Device credential": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设备凭据"
+          }
+        }
+      }
+    },
+    "Use saved credential": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用已保存的凭据"
+          }
+        }
+      }
+    },
+    "Delete saved credential…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除已保存的凭据…"
+          }
+        }
+      }
+    },
+    "Save credential in Keychain": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "将凭据保存到钥匙串"
+          }
+        }
+      }
+    },
+    "Your relay": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你的中继"
+          }
+        }
+      }
+    },
+    "On your host, run wsh session relay enroll with a device name to get a credential.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在主机上运行 wsh session relay enroll 并附上设备名，获取该设备的凭据。"
+          }
+        }
+      }
+    },
+    "Set up a private relay": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设置个人中继"
+          }
+        }
+      }
+    },
+    "1. Create a persistent session on the computer in Hosts and sessions.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1. 在电脑的「主机与会话」中创建持久会话。"
+          }
+        }
+      }
+    },
+    "2. Start the host’s relay on your private network with a trusted TLS certificate. Use the name on that certificate.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2. 在私有网络中启动主机中继，配置受信任的 TLS 证书，使用证书中的主机名连接。"
+          }
+        }
+      }
+    },
+    "3. Open Manage relay devices on the computer. Enroll this device and transfer its one-time credential privately.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3. 在电脑上打开「管理中继设备」，登记此设备，并私下传递仅显示一次的凭据。"
+          }
+        }
+      }
+    },
+    "4. Open its personal relay link using the system camera, or paste it here. Enter the credential and connect.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "4. 用系统相机打开个人中继链接，或在这里粘贴链接，然后输入凭据并连接。"
+          }
+        }
+      }
+    },
+    "Open a pairing link": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开配对链接"
+          }
+        }
+      }
+    },
+    "Review link": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "检查链接"
+          }
+        }
+      }
+    },
+    "Connect": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接"
+          }
+        }
+      }
+    },
+    "Refresh sessions": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刷新会话"
+          }
+        }
+      }
+    },
+    "Open this pairing link?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开此配对链接？"
+          }
+        }
+      }
+    },
+    "Open link": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "打开链接"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消"
+          }
+        }
+      }
+    },
+    "Review the host and authenticate independently before taking control.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先核对主机，使用自己的凭据验证后再接管。"
+          }
+        }
+      }
+    },
+    "Leave this host?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "离开这台主机？"
+          }
+        }
+      }
+    },
+    "Delete this saved credential?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除此设备上保存的凭据？"
+          }
+        }
+      }
+    },
+    "Delete credential": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "删除凭据"
+          }
+        }
+      }
+    },
+    "Screen preview": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "屏幕预览"
+          }
+        }
+      }
+    },
+    "No output yet.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂无输出。"
+          }
+        }
+      }
+    },
+    "Refresh preview": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "刷新预览"
+          }
+        }
+      }
+    },
+    "Take control": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接管"
+          }
+        }
+      }
+    },
+    "Task ended": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "任务已结束"
+          }
+        }
+      }
+    },
+    "Retry": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "重试"
+          }
+        }
+      }
+    },
+    "Close": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "关闭"
+          }
+        }
+      }
+    },
+    "Take control of this session?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接管此会话？"
+          }
+        }
+      }
+    },
+    "Connected": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已连接"
+          }
+        }
+      }
+    },
+    "Connecting…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在连接…"
+          }
+        }
+      }
+    },
+    "Disconnected": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已断开"
+          }
+        }
+      }
+    },
+    "Review and reconnect": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "核对后重新连接"
+          }
+        }
+      }
+    },
+    "Terminal options": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "终端选项"
+          }
+        }
+      }
+    },
+    "Compose or paste text…": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑或粘贴文本…"
+          }
+        }
+      }
+    },
+    "Larger text": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "放大字号"
+          }
+        }
+      }
+    },
+    "Smaller text": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缩小字号"
+          }
+        }
+      }
+    },
+    "Disconnect": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "断开连接"
+          }
+        }
+      }
+    },
+    "Send exactly this text": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "发送以上文本"
+          }
+        }
+      }
+    },
+    "Keep draft and close": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保留草稿并关闭"
+          }
+        }
+      }
+    },
+    "Compose input": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "编辑输入"
+          }
+        }
+      }
+    },
+    "Take control again?": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再次接管？"
+          }
+        }
+      }
+    },
+    "Saved credential removed from this device.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已从此设备删除保存的凭据。"
+          }
+        }
+      }
+    },
+    "The linked session was not found on this relay.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此中继未找到链接指定的会话。"
+          }
+        }
+      }
+    },
+    "Invalid task in the pairing link.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配对链接中的任务无效。"
+          }
+        }
+      }
+    },
+    "This pairing link is invalid. Open a personal relay link from the host.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配对链接无效。请在主机上打开个人中继链接。"
+          }
+        }
+      }
+    },
+    "Invalid pairing link.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "配对链接无效。"
+          }
+        }
+      }
+    },
+    "Connected for this visit. Keychain could not save this credential.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本次已连接，钥匙串未能保存此凭据。"
+          }
+        }
+      }
+    },
+    "Unknown": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未知"
+          }
+        }
+      }
+    },
+    "Controller: %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "控制设备：%@"
+          }
+        }
+      }
+    },
+    "Ended · exit %lld": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已结束 · 退出码 %lld"
+          }
+        }
+      }
+    },
+    "Ended · exit status unknown": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已结束 · 退出状态未知"
+          }
+        }
+      }
+    },
+    "Current controller: %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前控制设备：%@"
+          }
+        }
+      }
+    },
+    "Current controller: %@. Taking control disconnects any active controller. The task keeps running.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前控制设备：%@。接管会断开正在控制的设备，任务会继续运行。"
+          }
+        }
+      }
+    },
+    "Running tasks stay on %@.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "运行中的任务将保留在 %@。"
+          }
+        }
+      }
+    },
+    "Linked session on %@. Connect to the relay for that host to preview it.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "链接指向 %@ 的会话。连接对应主机的中继即可预览。"
+          }
+        }
+      }
+    },
+    "%@ · This works offline. The host owner can also revoke this device.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ · 此操作可离线完成。主机所有者也可撤销此设备的权限。"
+          }
+        }
+      }
+    },
+    "%lld bytes · %lld lines. Newlines may execute commands.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld 字节 · %lld 行。换行可能会执行命令。"
+          }
+        }
+      }
+    },
+    "Enter the HTTPS origin of your relay, including any custom port, without a path or query.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入中继的 HTTPS 地址及自定义端口，无需路径或查询参数。"
+          }
+        }
+      }
+    },
+    "Invalid relay address.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "中继地址无效。"
+          }
+        }
+      }
+    },
+    "Enter the device credential issued by your host.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入主机为这台设备签发的凭据。"
+          }
+        }
+      }
+    },
+    "TLS verification failed. Use the certificate’s host name and a certificate chain trusted by this device.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "TLS 验证失败。请使用证书中的主机名，并确认证书链受此设备信任。"
+          }
+        }
+      }
+    },
+    "Device credential invalid or revoked. Get a new credential from the host.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "设备凭据无效或已被撤销，请向主机申请新凭据。"
+          }
+        }
+      }
+    },
+    "This session is unavailable. Refresh the session list and choose an active task.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此会话不可用。请刷新会话列表并选择运行中的任务。"
+          }
+        }
+      }
+    },
+    "The relay is reachable, but the host session service is unavailable.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已连接中继，主机会话服务暂不可用。"
+          }
+        }
+      }
+    },
+    "This address did not return a Termove relay response.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此地址未返回 Termove 中继响应。"
+          }
+        }
+      }
+    },
+    "Could not update the credential in Keychain.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "钥匙串未能更新凭据。"
+          }
+        }
+      }
+    },
+    "Could not store the credential in Keychain.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "钥匙串未能保存凭据。"
+          }
+        }
+      }
+    },
+    "Keychain could not remove this device credential.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "钥匙串未能删除此设备凭据。"
+          }
+        }
+      }
+    },
+    "Connection lost. Review the controller before reconnecting.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接已断开。重新连接前请核对当前控制设备。"
+          }
+        }
+      }
+    },
+    "Session is no longer running.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "会话已停止运行。"
+          }
+        }
+      }
+    },
+    "Input paused after the connection fell behind. Return to the session to reconnect.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "连接滞后，输入已暂停。请返回会话并重新连接。"
+          }
+        }
+      }
+    },
+    "Input could not reach the host. Return to the session to reconnect.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入未能送达主机。请返回会话并重新连接。"
+          }
+        }
+      }
+    },
+    "Disconnected while in background. Return to the session to reconnect.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "进入后台后连接已断开。请返回会话并重新连接。"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

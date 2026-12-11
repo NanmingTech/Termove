@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { TermoveStreamdown } from "@/app/element/streamdown";
+import { useUiText } from "@/app/store/ui-language";
 import { cn } from "@/util/util";
 import { memo, useEffect, useRef } from "react";
 import { getFileIcon } from "./ai-utils";
@@ -208,6 +209,7 @@ const getThinkingMessage = (
 };
 
 export const AIMessage = memo(({ message, isStreaming }: AIMessageProps) => {
+    const t = useUiText();
     const parts = message.parts || [];
     const displayParts = parts.filter(isDisplayPart);
     const fileParts = parts.filter(
@@ -221,14 +223,14 @@ export const AIMessage = memo(({ message, isStreaming }: AIMessageProps) => {
         <div className={cn("flex", message.role === "user" ? "justify-end" : "justify-start")}>
             <div
                 className={cn(
-                    "px-2 rounded-lg [&>*:first-child]:!mt-0",
+                    "text-[13px] leading-relaxed [&>*:first-child]:!mt-0",
                     message.role === "user"
-                        ? "py-2 bg-zinc-700/60 text-white max-w-[calc(100%-50px)]"
-                        : "min-w-[min(100%,500px)]"
+                        ? "max-w-[88%] rounded-2xl rounded-tr-sm bg-zinc-700/70 px-3.5 py-2 text-primary"
+                        : "min-w-0 max-w-full w-full px-0.5"
                 )}
             >
                 {displayParts.length === 0 && !isStreaming && !thinkingData ? (
-                    <div className="whitespace-pre-wrap break-words">(no text content)</div>
+                    <div className="whitespace-pre-wrap break-words text-muted">{t("(no text content)", "（无文本内容）")}</div>
                 ) : (
                     <>
                         {groupedParts.map((group, index: number) =>

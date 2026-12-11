@@ -17,6 +17,7 @@ import dev.termove.android.files.FileBrowserController
 
 class ShellSession(val number: Int, val terminal: TerminalSession, internal val directory: File, internal val nonce: String,
                    val commandLabel: String? = null, val remote: Boolean = false) {
+    var readingRow = 0
     internal var fileObserver: android.os.FileObserver? = null
     var promptReady by mutableStateOf(false); internal set
     var lastExitCode by mutableStateOf<Int?>(null); internal set
@@ -29,7 +30,7 @@ class ShellSession(val number: Int, val terminal: TerminalSession, internal val 
 }
 
 class TerminalWorkspace(context: Context, val suggestions: CommandSuggester = CommandSuggester(context),
-                        private val onStateChanged: () -> Unit = {}) :
+                        preparedRuntime: TermoveRuntime? = null, private val onStateChanged: () -> Unit = {}) :
     TerminalLog(), TerminalSessionClient {
     val agents = if (dev.termove.android.BuildConfig.BUNDLED_AGENTS) dev.termove.android.codex.CodexWorkspace(context) else null
     val sessions = mutableStateListOf<ShellSession>()
@@ -37,7 +38,7 @@ class TerminalWorkspace(context: Context, val suggestions: CommandSuggester = Co
         private set
     private var nextNumber = 1
     var requestPaste: (() -> Unit)? = null
-    val runtime = TermoveRuntime(context).apply { prepare() }
+    val runtime = preparedRuntime ?: TermoveRuntime(context).apply { prepare() }
     val files = FileBrowserController(context, runtime.home)
     private val shellRoot = File(context.cacheDir, "terminal-sessions").apply { mkdirs() }
     private val home = runtime.home
@@ -180,6 +181,14 @@ class TerminalWorkspace(context: Context, val suggestions: CommandSuggester = Co
         if (session.promptEpoch != context.epoch || session.terminal.cwd != context.cwd)
             return "终端状态或路径已经改变，请重新生成。"
         return null
+    }
+
+    fun insertDraft(context: TerminalContext, text: String): Result<Unit> = runCatching {
+        contextError(context)?.let { error(it) }
+        require(text.toByteArray().size <= 65_536 && '\u0000' !in text) { "可编辑的文字最多 64 KiB，不能包含空字符。" }
+        val session = requireNotNull(selected)
+        File(session.directory, "insert").writeText("${context.epoch}\n${context.cwd}\n" + text + '\u0000')
+        session.terminal.write("\u001b[9878~")
     }
 
     fun runSuggestion(context: TerminalContext, command: String): Result<Unit> = runCatching {

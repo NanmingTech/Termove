@@ -77,27 +77,8 @@ wsh setconfig waveai:defaultmode="ollama-llama"
 This will make the specified mode the default selection when opening Termove AI features.
 
 :::note
-Termove AI normally requires telemetry to be enabled. However, if you configure your own custom model (local or BYOK) and set `waveai:defaultmode` to that custom mode's key, you will not receive telemetry requirement messages. This allows you to use Termove AI features completely privately with your own models. <VersionBadge version="v0.13.1"/>
+Personal AI providers and local models work with usage telemetry turned off. Messages go to the provider configured for the selected mode.
 :::
-
-### Hiding Termove Cloud Modes
-
-If you prefer to use only your local or custom models and want to hide Termove's cloud AI modes from the mode dropdown, set `waveai:showcloudmodes` to `false`:
-
-**Using the settings command:**
-```bash
-wsh setconfig waveai:showcloudmodes=false
-```
-
-**Or edit settings.json directly:**
-1. Click the settings (gear) icon in the widget bar
-2. Select "Settings" from the menu
-3. Add the `waveai:showcloudmodes` key to your settings.json:
-```json
-  "waveai:showcloudmodes": false
-```
-
-This will hide Termove's built-in cloud AI modes, showing only your custom configured modes.
 
 ## Local Model Examples
 
@@ -226,7 +207,7 @@ If you provide only the baseurl, you are likely to get a 404 message.
 }
 ```
 
-The `ai:apitokensecretname` should be the name of an environment variable that contains your API key. Set this environment variable before running Termove.
+Store your API key in Termove's secrets manager and set `ai:apitokensecretname` to the name of that secret.
 
 
 ### OpenRouter

@@ -1,6 +1,7 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { uiText } from "@/app/store/ui-language";
 import { BlockNodeModel } from "@/app/block/blocktypes";
 import { ContextMenuModel } from "@/app/store/contextmenu";
 import { globalStore } from "@/app/store/jotaiStore";
@@ -11,7 +12,7 @@ import * as WOS from "@/store/wos";
 import { goHistory, goHistoryBack, goHistoryForward } from "@/util/historyutil";
 import { adaptFromReactOrNativeKeyEvent, checkKeyPressed } from "@/util/keyutil";
 import { addOpenMenuItems } from "@/util/previewutil";
-import { base64ToString, fireAndForget, isBlank, jotaiLoadableValue, stringToBase64 } from "@/util/util";
+import { base64ToArrayBuffer, base64ToString, fireAndForget, isBlank, jotaiLoadableValue, stringToBase64 } from "@/util/util";
 import { formatRemoteUri } from "@/util/waveutil";
 import clsx from "clsx";
 import { Atom, atom, Getter, PrimitiveAtom, WritableAtom } from "jotai";
@@ -158,6 +159,9 @@ export class PreviewModel implements ViewModel {
     fileMimeType: Atom<Promise<string>>;
     fileMimeTypeLoadable: Atom<Loadable<string>>;
     fileContentSaved: PrimitiveAtom<string | null>;
+    editBase64: string | null = null;
+    editStartedMissing = false;
+    private savePending = false;
     fileContent: WritableAtom<Promise<string>, [string], void>;
     newFileContent: PrimitiveAtom<string | null>;
     connectionError: PrimitiveAtom<string>;
@@ -357,7 +361,8 @@ export class PreviewModel implements ViewModel {
                         icon: showHiddenFiles ? "eye" : "eye-slash",
                         title: showHiddenFiles ? "Hide Hidden Files" : "Show Hidden Files",
                         click: () => {
-                            globalStore.set(this.showHiddenFiles, (prev) => !prev);
+                            globalStore.set(this.showHiddenFiles, !showHiddenFiles);
+                            fireAndForget(() => this.env.rpc.SetConfigCommand(TabRpcClient, { "preview:showhiddenfiles": !showHiddenFiles }));
                         },
                     },
                     {
@@ -688,6 +693,13 @@ export class PreviewModel implements ViewModel {
         globalStore.set(this.pathInputValue, this.getHeaderPath());
     }
 
+    hasUnsavedEdits() { return this.savePending || globalStore.get(this.newFileContent) !== null; }
+
+    confirmDiscardChanges(): boolean {
+        return !this.savePending && (globalStore.get(this.newFileContent) === null ||
+            window.confirm(uiText(`Discard unsaved changes to ${globalStore.get(this.metaFilePath)}?`, `放弃对 ${globalStore.get(this.metaFilePath)} 的未保存更改？`)));
+    }
+
     async goHistory(newPath: string) {
         let fileName = globalStore.get(this.metaFilePath);
         if (fileName == null) {
@@ -695,7 +707,7 @@ export class PreviewModel implements ViewModel {
         }
         const blockMeta = globalStore.get(this.blockAtom)?.meta;
         const updateMeta = goHistory("file", fileName, newPath, blockMeta);
-        if (updateMeta == null) {
+        if (updateMeta == null || !this.confirmDiscardChanges()) {
             return;
         }
         const blockOref = WOS.makeORef("block", this.blockId);
@@ -730,35 +742,42 @@ export class PreviewModel implements ViewModel {
         const blockMeta = globalStore.get(this.blockAtom)?.meta;
         const curPath = globalStore.get(this.metaFilePath);
         const updateMeta = goHistoryBack("file", curPath, blockMeta, true);
-        if (updateMeta == null) {
+        if (updateMeta == null || !this.confirmDiscardChanges()) {
             return;
         }
         updateMeta.edit = false;
         const blockOref = WOS.makeORef("block", this.blockId);
         await this.env.services.object.UpdateObjectMeta(blockOref, updateMeta);
+        globalStore.set(this.fileContentSaved, null);
+        globalStore.set(this.newFileContent, null);
     }
 
     async goHistoryForward() {
         const blockMeta = globalStore.get(this.blockAtom)?.meta;
         const curPath = globalStore.get(this.metaFilePath);
         const updateMeta = goHistoryForward("file", curPath, blockMeta);
-        if (updateMeta == null) {
+        if (updateMeta == null || !this.confirmDiscardChanges()) {
             return;
         }
         updateMeta.edit = false;
         const blockOref = WOS.makeORef("block", this.blockId);
         await this.env.services.object.UpdateObjectMeta(blockOref, updateMeta);
+        globalStore.set(this.fileContentSaved, null);
+        globalStore.set(this.newFileContent, null);
     }
 
     async setEditMode(edit: boolean) {
+        if (!edit && !this.confirmDiscardChanges()) return;
         const blockMeta = globalStore.get(this.blockAtom)?.meta;
         const blockOref = WOS.makeORef("block", this.blockId);
         await this.env.services.object.UpdateObjectMeta(blockOref, { ...blockMeta, edit });
+        if (!edit) globalStore.set(this.newFileContent, null);
     }
 
     async handleFileSave() {
+        if (this.savePending) return;
         const filePath = await globalStore.get(this.statFilePath);
-        if (filePath == null) {
+        if (this.savePending || filePath == null) {
             return;
         }
         const newFileContent = globalStore.get(this.newFileContent);
@@ -766,15 +785,45 @@ export class PreviewModel implements ViewModel {
             console.log("not saving file, newFileContent is null");
             return;
         }
+        this.savePending = true;
         try {
-            await this.env.rpc.FileWriteCommand(TabRpcClient, {
-                info: {
-                    path: await this.formatRemoteUri(filePath, globalStore.get),
-                },
-                data64: stringToBase64(newFileContent),
-            });
+            const path = await this.formatRemoteUri(filePath, globalStore.get);
+            const data64 = stringToBase64(newFileContent);
+            const baseline = this.editBase64 ?? (await globalStore.get(this.fullFile))?.data64 ?? "";
+            const digest = await crypto.subtle.digest("SHA-256", base64ToArrayBuffer(baseline));
+            const expectedsha256 = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, "0")).join("");
+            try {
+                // Compare here as well for hosts running an earlier helper.
+                const stat = await this.env.rpc.FileInfoCommand(TabRpcClient, { info: { path } });
+                if (!!stat.notfound !== this.editStartedMissing) throw new Error("file changed since editing began");
+                if (!stat.notfound) {
+                    const current = await this.env.rpc.FileReadCommand(TabRpcClient, { info: { path } });
+                    if (current?.info?.notfound || (current?.data64 ?? "") !== baseline) throw new Error("file changed since editing began");
+                }
+                await this.env.rpc.FileWriteCommand(TabRpcClient, {
+                    info: { path, opts: { expectedsha256: this.editStartedMissing ? "absent" : expectedsha256 } }, data64,
+                });
+            } catch (error) {
+                if (!String(error).includes("file changed since editing began")) throw error;
+                const recovery = filePath + ".termove-recovery-" + crypto.randomUUID();
+                await this.env.rpc.FileWriteCommand(TabRpcClient, {
+                    info: {path: path + recovery.slice(filePath.length), mode: 0o600, opts: {expectedsha256: "absent"}}, data64,
+                });
+                globalStore.set(this.errorMsgAtom, {
+                    status: "File changed on host",
+                    text: "Your edits were saved to " + recovery,
+                    buttons: [
+                        {text: "Open recovery copy", onClick: () => fireAndForget(() => this.goHistory(recovery))},
+                        {text: "Reload host file", onClick: () => fireAndForget(() => this.handleFileRevert())},
+                    ],
+                });
+                return;
+            }
+            if ((await this.formatRemoteUri(await globalStore.get(this.statFilePath),globalStore.get)) !== path) return;
+            this.editStartedMissing = false;
+            this.editBase64 = data64;
             globalStore.set(this.fileContent, newFileContent);
-            globalStore.set(this.newFileContent, null);
+            if (globalStore.get(this.newFileContent) === newFileContent) globalStore.set(this.newFileContent, null);
             console.log("saved file", filePath);
         } catch (e) {
             const errorStatus: ErrorMsg = {
@@ -782,13 +831,28 @@ export class PreviewModel implements ViewModel {
                 text: `${e}`,
             };
             globalStore.set(this.errorMsgAtom, errorStatus);
+        } finally {
+            this.savePending = false;
         }
     }
 
     async handleFileRevert() {
-        const fileContent = await globalStore.get(this.fileContent);
-        this.monacoRef.current?.setValue(fileContent);
-        globalStore.set(this.newFileContent, null);
+        if (!this.confirmDiscardChanges()) return;
+        const path = await this.formatRemoteUri(await globalStore.get(this.statFilePath), globalStore.get);
+        const draft = globalStore.get(this.newFileContent);
+        try {
+            const remote = await this.env.rpc.FileReadCommand(TabRpcClient, {info: {path}});
+            if (draft !== globalStore.get(this.newFileContent) ||
+                path !== await this.formatRemoteUri(await globalStore.get(this.statFilePath), globalStore.get)) return;
+            const content = base64ToString(remote.data64 ?? "");
+            this.editStartedMissing = !!remote.info?.notfound;
+            this.editBase64 = remote.data64 ?? "";
+            globalStore.set(this.fileContentSaved, content);
+            this.monacoRef.current?.setValue(content);
+            globalStore.set(this.newFileContent, null);
+        } catch (error) {
+            globalStore.set(this.errorMsgAtom, {status:"Reload failed", text:String(error)});
+        }
     }
 
     async handleOpenFile(filePath: string) {

@@ -43,6 +43,17 @@
             "term"
           ]
         },
+        "app:hidestatusbar": {
+          "type": "boolean"
+        },
+        "app:language": {
+          "type": "string",
+          "enum": [
+            "system",
+            "en",
+            "zh"
+          ]
+        },
         "app:tabbar": {
           "type": "string",
           "enum": [

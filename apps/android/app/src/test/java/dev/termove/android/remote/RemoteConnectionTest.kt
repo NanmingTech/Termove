@@ -1,5 +1,7 @@
 package dev.termove.android.remote
 
+import dev.termove.android.ui.sanitizeRelayPasteFallback
+import dev.termove.android.ui.shouldPreviewRelayImeText
 import java.io.File
 import org.junit.Assert.*
 import org.junit.Test
@@ -34,9 +36,66 @@ class RemoteConnectionTest {
         assertTrue(endpoint.script(File("config"), true).contains("session --protocol 1 list"))
     }
 
+    @Test fun linksShareOnlyPublicEndpointsAndAnOptionalTask() {
+        val id = "e6f2cce8-cf10-4cb5-9cfb-8f29f12251e7"
+        val original = endpoint.copy(mode = "jump", jumpHost = "bridge.example", jumpUser = "bob", jumpIdentity = "/private/jump", sessionId = id)
+        val encoded = SessionLink.encode(original)
+        assertFalse(encoded.contains("private"))
+        val restored = SessionLink.parse(encoded)
+        assertEquals(id, restored.sessionId)
+        assertEquals("bridge.example", restored.jumpHost)
+        assertEquals("", restored.identity)
+        assertTrue(restored.script(File("config")).contains("preview " + id))
+        for (field in listOf("identity=key", "id=wrong", "host=duplicate", "command=oops")) {
+            assertThrows(IllegalArgumentException::class.java) { SessionLink.parse(encoded + "&" + field) }
+        }
+    }
+
+    @Test fun codexHistoryPickerRunsOnTheSelectedHostWithItsOwnAccount() {
+        val command = endpoint.codexHistory(File("private ssh config"))
+        assertTrue(command.contains("-tt termove-target"))
+        assertTrue(command.contains("exec codex resume --all"))
+        val windows = endpoint.copy(platform = "windows")
+        val expanded = String(java.util.Base64.getDecoder().decode(windows.codexHistory(File("config")).trim().substringAfterLast(" ")), Charsets.UTF_16LE)
+        assertTrue(expanded.contains("resume --all"))
+        val session = String(java.util.Base64.getDecoder().decode(windows.script(File("config")).trim().substringAfterLast(" ")), Charsets.UTF_16LE)
+        assertTrue(session.contains("session --protocol 1 menu"))
+    }
+
+    @Test fun relayLinksAcceptOnlyThePublicHttpsOriginAndOptionalTask() {
+        val id = "e6f2cce8-cf10-4cb5-9cfb-8f29f12251e7"
+        val base = "termove://relay/v1?endpoint=https%3A%2F%2Frelay.example%3A9443"
+        assertEquals(RelayAddress("https://relay.example:9443",id),RelayAddress.parse(base+"&id="+id))
+        for (bad in listOf(base+"&token=secret",base+"&id=bad",base+"&endpoint=https://other",
+            "termove://relay/v1?endpoint=http://relay.example",
+            "termove://relay/v1?endpoint=https://u:p@relay.example",
+            "termove://relay/v1?endpoint=https://relay.example/private")) {
+            assertThrows(IllegalArgumentException::class.java) { RelayAddress.parse(bad) }
+        }
+    }
+
     @Test fun ipv6AndSpacesInIdentityPathsArePreserved() {
         val config = endpoint.copy(host = "[2001:db8::1]", identity = "/private/a \"quoted\" key").config(File("/home/alice"))
         assertTrue(config.contains("HostName \"2001:db8::1\""))
         assertTrue(config.contains("IdentityFile \"/private/a \\\"quoted\\\" key\""))
+    }
+
+    @Test fun relayImePasteRequiresPreviewForMultilineOrTrailingNewlineCommits() {
+        assertFalse(shouldPreviewRelayImeText(""))
+        assertFalse(shouldPreviewRelayImeText("\n"))
+        assertFalse(shouldPreviewRelayImeText("\r"))
+        assertFalse(shouldPreviewRelayImeText("ls -la"))
+        assertFalse(shouldPreviewRelayImeText("你好"))
+
+        assertTrue(shouldPreviewRelayImeText("rm -rf /tmp/demo\n"))
+        assertTrue(shouldPreviewRelayImeText("echo a\r\necho b"))
+        assertTrue(shouldPreviewRelayImeText("line1\nline2"))
+        assertTrue(shouldPreviewRelayImeText("\r\n"))
+
+        assertEquals("echo hi\recho bye", sanitizeRelayPasteFallback("echo hi\r\necho \u001b[31mbye"))
+        assertEquals(
+            "plain text\rnext",
+            sanitizeRelayPasteFallback("\u001b]52;c;ZGF0YQ==\u0007\u001b[1;32mplain text\u001b[0m\n\u009b31mnext")
+        )
     }
 }

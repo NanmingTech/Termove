@@ -1,4 +1,11 @@
 {
+    "defwidget@remotetools": {
+        "display:order": -0.5,
+        "icon": "network-wired",
+        "label": "remote",
+        "description": "SFTP file transfer, SSH tunnels, batch commands, remote desktop & serial",
+        "blockdef": { "meta": { "view": "remotetools" } }
+    },
     "defwidget@terminal": {
         "display:order": -5,
         "icon": "square-terminal",

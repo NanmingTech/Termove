@@ -13,7 +13,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/shirou/gopsutil/v4/process"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/baseds"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/panichandler"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/utilds"
@@ -23,6 +22,7 @@ import (
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc/wshclient"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshutil"
 	"github.com/NanmingTech/Termove/protocols/sessionhost"
+	"github.com/shirou/gopsutil/v4/process"
 )
 
 const JobAccessTokenLabel = "Termove-JobAccessToken"
@@ -123,16 +123,9 @@ func (jm *JobManager) sendJobExited() {
 	jm.lock.Lock()
 	attachedClient := jm.attachedClient
 	cmd := jm.Cmd
+	host := jm.Session
 	jm.lock.Unlock()
 
-	if attachedClient == nil {
-		log.Printf("sendJobExited: no attached client, exit notification not sent\n")
-		return
-	}
-	if attachedClient.WshRpc == nil {
-		log.Printf("sendJobExited: no wsh rpc connection, exit notification not sent\n")
-		return
-	}
 	if cmd == nil {
 		log.Printf("sendJobExited: no cmd, exit notification not sent\n")
 		return
@@ -144,6 +137,12 @@ func (jm *JobManager) sendJobExited() {
 		return
 	}
 
+	if host != nil && exitData.ExitCode != nil {
+		host.RecordExitCode(*exitData.ExitCode)
+	}
+	if attachedClient == nil || attachedClient.WshRpc == nil {
+		return
+	}
 	exitCodeStr := "nil"
 	if exitData.ExitCode != nil {
 		exitCodeStr = fmt.Sprintf("%d", *exitData.ExitCode)

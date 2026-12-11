@@ -6,6 +6,7 @@ import { SubBlock } from "@/app/block/block";
 import type { BlockNodeModel } from "@/app/block/blocktypes";
 import { NullErrorBoundary } from "@/app/element/errorboundary";
 import { Search, useSearch } from "@/app/element/search";
+import { CommandJournal } from "./command-journal-view";
 import { ContextMenuModel } from "@/app/store/contextmenu";
 import { globalStore } from "@/app/store/jotaiStore";
 import { useTabModel } from "@/app/store/tab-model";
@@ -179,6 +180,7 @@ const TermToolbarVDomNode = ({ blockId, model }: TerminalViewProps) => {
 };
 
 const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => {
+    const showJournal = jotai.useAtomValue(model.journalVisible);
     const viewRef = React.useRef<HTMLDivElement>(null);
     const connectElemRef = React.useRef<HTMLDivElement>(null);
     const [termWrapInst, setTermWrapInst] = React.useState<TermWrap | null>(null);
@@ -193,8 +195,14 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
 
     const tabModel = useTabModel();
     const termFontSize = jotai.useAtomValue(model.fontSizeAtom);
-    const fullConfig = globalStore.get(atoms.fullConfigAtom);
-    const connFontFamily = fullConfig.connections?.[blockData?.meta?.connection]?.["term:fontfamily"];
+    const fullConfig = jotai.useAtomValue(atoms.fullConfigAtom);
+    const connFontFamily = fullConfig?.connections?.[blockData?.meta?.connection]?.["term:fontfamily"];
+    const termFontFamily = termSettings?.["term:fontfamily"] ?? connFontFamily ?? "Hack";
+    const termScrollback = Math.max(0, Math.min(50000, Math.floor(
+        blockData?.meta?.["term:scrollback"] ?? termSettings?.["term:scrollback"] ?? 2000
+    )));
+    const useWebGl = !termSettings?.["term:disablewebgl"];
+    const macOptionIsMeta = jotai.useAtomValue(getOverrideConfigAtom(blockId, "term:macoptionismeta")) ?? false;
     const isFocused = jotai.useAtomValue(model.nodeModel.isFocused);
     const isMI = jotai.useAtomValue(tabModel.isTermMultiInput);
     const isBasicTerm = termMode != "vdom" && blockData?.meta?.controller != "cmd"; // needs to match isBasicTerm
@@ -230,16 +238,19 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
         }),
         [regex, wholeWord, caseSensitive]
     );
+    const [searchError, setSearchError] = React.useState("");
     const handleSearchError = React.useCallback((e: Error) => {
-        console.warn("search error:", e);
+        setSearchError(e.message || "Invalid search expression.");
     }, []);
     const executeSearch = React.useCallback(
         (searchText: string, direction: "next" | "previous") => {
+            setSearchError("");
             if (searchText === "") {
                 model.termRef.current?.searchAddon.clearDecorations();
                 return;
             }
             try {
+                if (searchOpts.regex) new RegExp(searchText);
                 model.termRef.current?.searchAddon[direction === "next" ? "findNext" : "findPrevious"](
                     searchText,
                     searchOpts
@@ -273,23 +284,8 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
         const fullConfig = globalStore.get(atoms.fullConfigAtom);
         const termThemeName = globalStore.get(model.termThemeNameAtom);
         const termTransparency = globalStore.get(model.termTransparencyAtom);
-        const termMacOptionIsMetaAtom = getOverrideConfigAtom(blockId, "term:macoptionismeta");
         const [termTheme, _] = computeTheme(fullConfig, termThemeName, termTransparency);
-        let termScrollback = 2000;
-        if (termSettings?.["term:scrollback"]) {
-            termScrollback = Math.floor(termSettings["term:scrollback"]);
-        }
-        if (blockData?.meta?.["term:scrollback"]) {
-            termScrollback = Math.floor(blockData.meta["term:scrollback"]);
-        }
-        if (termScrollback < 0) {
-            termScrollback = 0;
-        }
-        if (termScrollback > 50000) {
-            termScrollback = 50000;
-        }
         const termAllowBPM = globalStore.get(model.termBPMAtom) ?? true;
-        const termMacOptionIsMeta = globalStore.get(termMacOptionIsMetaAtom) ?? false;
         const termCursorStyle = normalizeCursorStyle(globalStore.get(getOverrideConfigAtom(blockId, "term:cursor")));
         const termCursorBlink = globalStore.get(getOverrideConfigAtom(blockId, "term:cursorblink")) ?? false;
         const wasFocused = model.termRef.current != null && globalStore.get(model.nodeModel.isFocused);
@@ -300,7 +296,7 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
             {
                 theme: termTheme,
                 fontSize: termFontSize,
-                fontFamily: termSettings?.["term:fontfamily"] ?? connFontFamily ?? "Hack",
+                fontFamily: termFontFamily,
                 drawBoldTextInBrightColors: false,
                 fontWeight: "normal",
                 fontWeightBold: "bold",
@@ -308,14 +304,14 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
                 scrollback: termScrollback,
                 allowProposedApi: true, // Required by @xterm/addon-search to enable search functionality and decorations
                 ignoreBracketedPasteMode: !termAllowBPM,
-                macOptionIsMeta: termMacOptionIsMeta,
+                macOptionIsMeta,
                 cursorStyle: termCursorStyle,
                 cursorBlink: termCursorBlink,
                 overviewRuler: { width: 6 },
             },
             {
                 keydownHandler: model.handleTerminalKeydown.bind(model),
-                useWebGl: !termSettings?.["term:disablewebgl"],
+                useWebGl,
                 sendDataHandler: model.sendDataToController.bind(model),
                 nodeModel: model.nodeModel,
             }
@@ -342,7 +338,21 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
             rszObs.disconnect();
             setTermWrapInst(null);
         };
-    }, [blockId, termSettings, termFontSize, connFontFamily]);
+    }, [blockId, model, tabModel.tabId]);
+
+    React.useEffect(() => {
+        termWrapInst?.setFont(termFontSize, termFontFamily);
+    }, [termWrapInst, termFontSize, termFontFamily]);
+
+    React.useEffect(() => {
+        if (!termWrapInst) return;
+        termWrapInst.terminal.options.scrollback = termScrollback;
+        termWrapInst.terminal.options.macOptionIsMeta = macOptionIsMeta;
+    }, [termWrapInst, termScrollback, macOptionIsMeta]);
+
+    React.useEffect(() => {
+        termWrapInst?.setTermRenderer(useWebGl ? "webgl" : "dom");
+    }, [termWrapInst, useWebGl]);
 
     React.useEffect(() => {
         if (termModeRef.current == "vdom" && termMode == "term") {
@@ -397,6 +407,8 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
                 <TermLinkTooltip termWrap={termWrapInst} />
             </NullErrorBoundary>
             <Search {...searchProps} />
+            {searchIsOpen && searchError && <p role="alert" className="absolute right-2 top-10 z-10 bg-panel p-2">{searchError}</p>}
+            {showJournal && <CommandJournal insert={(command) => model.termRef.current?.terminal.paste(command)} close={() => { globalStore.set(model.journalVisible, false); model.giveFocus(); }} />}
         </div>
     );
 };

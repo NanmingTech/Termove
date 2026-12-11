@@ -16,6 +16,12 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+func socketDirectory(root string) string {
+	return filepath.Join("/tmp", fmt.Sprintf("termove-sessions-%d", os.Getuid()))
+}
+
+func makePrivateDir(path string) error { return os.MkdirAll(path, 0700) }
+
 func checkPrivate(path string, directory bool) error {
 	info, err := os.Lstat(path)
 	if err != nil {

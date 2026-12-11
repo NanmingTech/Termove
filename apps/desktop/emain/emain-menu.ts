@@ -171,16 +171,16 @@ function makeFileMenu(
     return fileMenu;
 }
 
-function makeAppMenuItems(webContents: electron.WebContents): Electron.MenuItemConstructorOptions[] {
+function makeAppMenuItems(webContents: electron.WebContents, chinese: boolean): Electron.MenuItemConstructorOptions[] {
     const appMenuItems: Electron.MenuItemConstructorOptions[] = [
         {
-            label: "About Termove",
+            label: chinese ? "关于 Termove" : "About Termove",
             click: (_, window) => {
                 (getWindowWebContents(window) ?? webContents)?.send("menu-item-about");
             },
         },
         {
-            label: "Check for Updates",
+            label: chinese ? "检查更新" : "Check for Updates",
             click: () => {
                 fireAndForget(() => updater?.checkForUpdates(true));
             },
@@ -331,7 +331,6 @@ function makeViewMenu(
 async function makeFullAppMenu(callbacks: AppMenuCallbacks, workspaceOrBuilderId?: string): Promise<Electron.Menu> {
     const numTermoveWindows = getAllTermoveWindows().length;
     const webContents = workspaceOrBuilderId && getWebContentsByWorkspaceOrBuilderId(workspaceOrBuilderId);
-    const appMenuItems = makeAppMenuItems(webContents);
 
     const isBuilderWindowFocused = focusedBuilderWindow != null;
     let fullscreenOnLaunch = false;
@@ -342,6 +341,9 @@ async function makeFullAppMenu(callbacks: AppMenuCallbacks, workspaceOrBuilderId
     } catch (e) {
         console.error("Error fetching config:", e);
     }
+    const language = fullConfig?.settings?.["app:language"];
+    const chinese = language === "zh" || ((!language || language === "system") && electron.app.getLocale().toLowerCase().startsWith("zh"));
+    const appMenuItems = makeAppMenuItems(webContents, chinese);
     const editMenu = makeEditMenu(fullConfig);
     const fileMenu = makeFileMenu(numTermoveWindows, callbacks, fullConfig);
     const viewMenu = makeViewMenu(webContents, callbacks, isBuilderWindowFocused, fullscreenOnLaunch);
@@ -399,6 +401,7 @@ export function makeAndSetAppMenu() {
 }
 
 function initMenuEventSubscriptions() {
+    waveEventSubscribeSingle({ eventType: "config", handler: makeAndSetAppMenu });
     waveEventSubscribeSingle({
         eventType: "workspace:update",
         handler: makeAndSetAppMenu,

@@ -71,7 +71,7 @@ npm test
 
 ### 上线时的邮件配置
 
-两种渠道和语言共用 Lark 公共邮箱。Worker 通过 TLS 连接 `smtp.larksuite.com:465`，以 `hello@nanmingtech.com` 登录。信封的发件人和收件人都是这个地址，邮件显示发件人 **Nanming Technology**。访客可选的邮箱只进入正文和 Reply-To。Lark 接受完整邮件后，浏览器才会转到确认页。
+两种渠道和语言共用 Lark 公共邮箱。Worker 通过 TLS 连接 `smtp.larksuite.com:465`，以 `hello@nanmingtech.com` 登录并发信，显示名为 **Nanming Technology**。所有反馈投递至 `zhonghuawu@nanmingtech.com`。访客可选的邮箱只进入正文和 Reply-To。Lark 接受完整邮件后，浏览器才会转到确认页。
 
 在 Cloudflare Pages 项目 `termove-website` 的 Production 添加一个加密 Secret，名称为 `FEEDBACK_LARK_APP_PASSWORD`，值为上述公共邮箱的 IMAP/SMTP 专用密码。保存后重新部署。测试和构建使用模拟凭据。完整的后台菜单和试投步骤见[本次实现说明](../../docs/dev/2026-12-08-01-website-feedback-nanming-mail.md#实现说明实现者填写)。
 

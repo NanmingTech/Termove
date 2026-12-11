@@ -59,7 +59,7 @@ class ProductUiIntegrationTest {
             File(directory,"中文 ' folder").mkdir()
             File(directory,"notes.txt").writeText("layout fixture")
             try {
-                click("打开文件"); main { w.files.openLocal(directory) }
+                click("打开手机本机文件"); main { w.files.openLocal(directory) }
                 await("Directory loaded") { main { !w.files.loading } && visible("切换网格") && visible("notes.txt") }
                 click("切换网格"); await("Grid missing") { visible("切换列表") && visible("notes.txt") }
                 scenario.recreate(); await("Grid preference lost") { visible("切换列表") }
@@ -74,14 +74,14 @@ class ProductUiIntegrationTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             workspace(scenario)
             click("打开导航抽屉"); click("设置与运行环境"); click("打开账号页")
-            await("Account page missing") { visible("返回账号") }
+            await("Account page missing") { visible("账号") && visible("内置模型") }
             for(provider in listOf("DeepSeek","通义千问","Kimi","智谱")) assertTrue(provider,visible(provider))
             val text=nodes().mapNotNull { it.text?.toString() ?: it.contentDescription?.toString() }.joinToString(" ")
             if(!BuildConfig.BUNDLED_AGENTS) for(agent in listOf("Codex","Claude","Antigravity")) assertFalse(text.contains(agent))
             assertFalse(text.contains("✦"))
             scrollDownTo("AI 模型 · 配置 Key 和模型", ::nodes)
-            click("AI 模型 · 配置 Key 和模型"); await("Model page missing") { visible("返回AI 模型") }
-            click("完成"); await("Returned to accounts") { visible("返回账号") }; click("完成")
+            click("AI 模型 · 配置 Key 和模型"); await("Model page missing") { visible("AI 模型") && visible("服务与接口") }
+            click("完成"); await("Returned to accounts") { visible("账号") && visible("内置模型") }; click("完成")
             await("Returned to settings") { visible("打开账号页") }; click("完成")
         }
     }

@@ -92,11 +92,11 @@ function useFocusedConnection(tabId: string, env: WorkspaceSysinfoStatusEnv): st
 function SysinfoStatusMetric({ reading }: { reading: MetricReading }) {
     const metricName = StatusMetricNames[reading.metric] ?? reading.name;
     const isMissing = reading.value == "--";
-    const content = `${reading.name}: ${reading.value}${reading.unit ? ` ${reading.unit}` : ""}`;
+    const content = `${reading.name}: ${reading.value}${reading.unit ? ` ${reading.unit}` : ""}${reading.metric === "cpu" ? " · utilization across all logical CPUs" : ""}`;
 
     return (
         <Tooltip content={content} placement="top" openDelay={250}>
-            <div className="flex h-full min-w-0 items-center gap-1.5 rounded-[6px] px-1.5 text-[11px] text-secondary">
+            <div className="flex h-full shrink-0 items-center gap-1.5 rounded-[6px] px-1.5 text-[11px] text-secondary">
                 <span
                     className="h-1.5 w-1.5 shrink-0 rounded-full"
                     style={{ backgroundColor: isMissing ? "var(--grey-text-color)" : reading.color }}
@@ -195,7 +195,7 @@ function WorkspaceSysinfoStatus({ tabId }: { tabId: string }) {
                 <i className="fa-solid fa-chart-line text-[10px] text-accent" />
                 <span className="max-w-[180px] truncate">{shortConnName}</span>
             </div>
-            <div className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden">
+            <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
                 {readings.map((reading) => (
                     <SysinfoStatusMetric key={reading.metric} reading={reading} />
                 ))}

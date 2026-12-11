@@ -83,6 +83,9 @@ func getTermoveAISettings(premium bool, builderMode bool, rtInfo waveobj.ObjRTIn
 	if err != nil {
 		return nil, err
 	}
+	if !builderMode && config.TermoveAICloud {
+		return nil, fmt.Errorf("choose a personal AI provider in the AI panel")
+	}
 	if config.TermoveAICloud && !telemetry.IsTelemetryEnabled() {
 		return nil, fmt.Errorf("Termove AI cloud modes require telemetry to be enabled")
 	}

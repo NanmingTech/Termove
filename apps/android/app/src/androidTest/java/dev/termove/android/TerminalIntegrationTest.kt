@@ -81,7 +81,9 @@ class TerminalIntegrationTest {
 
     @Test fun ctrlCInterruptsForegroundJobAndShellStillWorks() = withWorkspace { _, session ->
         main { session.terminal.write("printf '__JOB_%s__\\n' started; sleep 30; printf '__JOB_%s__\\n' completed\r") }
-        await("Job did not start") { output(session).contains("__JOB_started__") }
+        await("Job did not start in the foreground") {
+            output(session).contains("__JOB_started__") && !session.terminal.isShellForeground
+        }
         main { session.terminal.write("\u0003") }
         // The terminal driver may flush queued input while delivering SIGINT.
         // Wait for the interactive shell to regain control before typing again.

@@ -1,0 +1,261 @@
+// Copyright 2026, Nanming Tech.
+// SPDX-License-Identifier: Apache-2.0
+
+import { useUiText } from "@/app/store/ui-language";
+import { TabRpcClient } from "@/app/store/wshrpcutil";
+import { TermoveEnv } from "@/app/waveenv/waveenv";
+import { useEffect, useRef, useState } from "react";
+
+export function TeamAccess({
+    env,
+    connection,
+    task,
+    close,
+}: {
+    env: TermoveEnv;
+    connection: string;
+    task: SessionInfo;
+    close: () => void;
+}) {
+    const ui = useUiText();
+    const [roster, setRoster] = useState<SessionTeamRoster>();
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState("");
+    const [minutes, setMinutes] = useState("15");
+    const [kind, setKind] = useState("host");
+    const [title, setTitle] = useState("");
+    const [value, setValue] = useState("");
+    const [guestHost, setGuestHost] = useState("");
+    const [receipt, setReceipt] = useState("");
+    const revision = useRef(0);
+    const [confirm, setConfirm] = useState<{ command: TeamCommand; prompt: string }>();
+    const call = (command: TeamCommand) =>
+        env.rpc.SessionTeamCommand(TabRpcClient, { connection, sessionid: task.id, command }, { timeout: 15000 });
+    useEffect(() => {
+        let active = true;
+        let timer: ReturnType<typeof setTimeout>;
+        const refresh = async () => {
+            const version = revision.current;
+            try {
+                const data = await call({ action: "list" });
+                if (active && version === revision.current) setRoster(data);
+            } catch (e) {
+                if (active && version === revision.current) setError(String(e));
+            } finally {
+                if (active) timer = setTimeout(refresh, 2500);
+            }
+        };
+        void refresh();
+        return () => {
+            active = false;
+            clearTimeout(timer);
+        };
+    }, [env, connection, task.id]);
+    async function run(command: TeamCommand) {
+        if (busy) return;
+        setBusy(true);
+        revision.current++;
+        setError("");
+        try {
+            setRoster(await call(command));
+            setConfirm(undefined);
+            if (command.action === "host" || command.action === "command") {
+                setTitle("");
+                setValue("");
+            }
+        } catch (err) {
+            setError(String(err));
+        } finally {
+            revision.current++;
+            setBusy(false);
+        }
+    }
+    const button = "cursor-pointer text-accent disabled:opacity-50";
+    const field = "rounded border border-white/20 bg-transparent px-2 py-1";
+    return (
+        <section aria-label={ui("Team access", "团队访问")} className="flex w-full flex-col gap-3 rounded border border-white/20 p-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3>{ui("Team access ·", "团队访问 ·")} {task.name}</h3>
+                <div className="flex gap-4">
+                    <button className={button} disabled={busy} onClick={() => run({ action: "list" })}>{ui("Refresh", "刷新")}</button>
+                    <button className={button} onClick={close}>{ui("Close", "关闭")}</button>
+                </div>
+            </div>
+            <form
+                className="flex flex-wrap items-end gap-3"
+                onSubmit={(e) => {
+                    e.preventDefault();
+                    void run({ action: "invite", minutes: Number(minutes) });
+                }}
+            >
+                <label>{ui("Access duration (minutes)", "访问时长（分钟）")}<br />
+                    <input
+                        className={field}
+                        type="number"
+                        min={1}
+                        max={480}
+                        required
+                        value={minutes}
+                        onChange={(e) => setMinutes(e.target.value)}
+                    />
+                </label>
+                <button className={button} disabled={busy}>{ui("Create read-only invitation", "创建只读邀请")}</button>
+            </form>
+            {error && <p role="alert">{error}</p>}
+            {roster?.invitations?.map((inv) => (
+                <div className="flex flex-col gap-1" key={inv.id}>
+                    <label>{ui("Invitation · expires", "邀请 · 到期时间")}{new Date(inv.expires).toLocaleString()}
+                        <input
+                            className={field + " w-full"}
+                            readOnly
+                            value={inv.url}
+                            onFocus={(e) => e.currentTarget.select()}
+                        />
+                    </label>
+                    <button className={button} onClick={() => navigator.clipboard.writeText(inv.url).then(() => setReceipt("Invitation copied")).catch(e => setError(String(e)))}>{ui("Copy invitation", "复制邀请")}</button>
+                    <details>
+                        <summary className={button}>{ui("How a remote guest connects", "远程访客如何连接")}</summary>
+                        <p>{ui("The guest signs in to a separate SSH account on this host and keeps this tunnel open, then opens the invitation in a browser.", "访客通过本机上独立的 SSH 账号建立隧道，保持隧道开启，再用浏览器打开邀请。")}</p>
+                        <label>{ui("Guest SSH account and host", "访客的 SSH 账号和主机")}<input value={guestHost} placeholder="guest@host.example" onChange={e => setGuestHost(e.target.value)} /></label>
+                        {/^[\w][\w.-]*@[\w][\w.:-]*$/.test(guestHost) && <><code className="select-text break-all">ssh -N -L 127.0.0.1:{new URL(inv.url).port}:127.0.0.1:{new URL(inv.url).port} -- {guestHost}</code>
+                            <button className={button} onClick={() => {
+                                const port = new URL(inv.url).port;
+                                void navigator.clipboard.writeText(`ssh -N -L 127.0.0.1:${port}:127.0.0.1:${port} -- ${guestHost}`).then(() => setReceipt("Tunnel command copied")).catch(e => setError(String(e)));
+                            }}>{ui("Copy tunnel command", "复制隧道命令")}</button></>}
+                    </details>
+                    {inv.closed ? <p>{ui("Closed to new applications. Admitted members keep their current role.", "已停止接受新申请，已批准成员保留当前权限。")}</p> :
+                        <button className={button} disabled={busy} onClick={() => setConfirm({ command: { action: "close-applications", id: inv.id }, prompt: "Close this invitation to new applications? Current members keep their access." })}>{ui("Close new applications", "停止接受新申请")}</button>}
+                    <button
+                        className={button + " self-start"}
+                        disabled={busy}
+                        onClick={() =>
+                            setConfirm({
+                                command: { action: "revoke", id: inv.id },
+                                prompt: "Revoke this invitation and disconnect all its members?",
+                            })
+                        }
+                    >{ui("Revoke invitation", "撤销邀请")}</button>
+                </div>
+            ))}
+            <h4>{ui("Members", "成员")}</h4>
+            <p role="status">{receipt}</p>
+            {roster && !roster.members?.length && <p>{ui("Waiting for requests. This list updates automatically.", "正在等待申请。此列表自动更新。")}</p>}
+            {roster?.members?.map((m) => (
+                <div key={m.id} className="flex flex-wrap gap-3">
+                    <span>
+                        {m.name} · {m.id} · {m.role}
+                        {m.requested && " · Requests control"}
+                    </span>
+                    <button className={button} onClick={() => navigator.clipboard.writeText(m.id).then(() => setReceipt("Verification code copied")).catch(e => setError(String(e)))}>{ui("Copy code", "复制核对码")}</button>
+                    {m.requested && <button className={button} disabled={busy} onClick={() => run({action: "deny-control", id: m.id})}>{ui("Decline control · keep read-only access", "拒绝本次控制，保留只读")}</button>}
+                    {m.role === "pending" && (
+                        <button
+                            className={button}
+                            disabled={busy}
+                            onClick={() =>
+                                setConfirm({
+                                    command: { action: "admit", id: m.id },
+                                    prompt:
+                                        "Confirm the guest gave you code " +
+                                        m.id +
+                                        " through a separate channel. Allow them to view this terminal?",
+                                })
+                            }
+                        >{ui("Admit viewer", "允许查看")}</button>
+                    )}
+                    {m.requested && (
+                        <button
+                            className={button}
+                            disabled={busy}
+                            onClick={() =>
+                                setConfirm({
+                                    command: { action: "grant", id: m.id },
+                                    prompt:
+                                        "Give " +
+                                        m.name +
+                                        " shell input with this account’s privileges and disconnect the current controller?",
+                                })
+                            }
+                        >{ui("Grant control", "授予控制权")}</button>
+                    )}
+                    {m.role === "controller" && (
+                        <button className={button} disabled={busy} onClick={() => run({ action: "reclaim" })}>{ui("End guest control · leave terminal available", "结束访客控制，释放终端")}</button>
+                    )}
+                    <button
+                        className={button}
+                        disabled={busy}
+                        onClick={() =>
+                            setConfirm({
+                                command: { action: "revoke", id: m.id },
+                                prompt: "Revoke this member’s current access? Close new applications as well to prevent another request.",
+                            })
+                        }
+                    >{ui("Revoke access", "撤销访问权限")}</button>
+                </div>
+            ))}
+            {confirm && (
+                <div className="rounded border border-white/20 p-2" role="group" aria-label={ui("Confirm access change", "确认更改访问权限")}>
+                    <p>{confirm.prompt}</p>
+                    <button className={button + " mr-4"} disabled={busy} onClick={() => run(confirm.command)}>{ui("Confirm", "确认")}</button>
+                    <button disabled={busy} onClick={() => setConfirm(undefined)}>{ui("Cancel", "取消")}</button>
+                </div>
+            )}
+            <details>
+                <summary className={button}>{ui("Shared hosts and command handbook", "共享主机与命令手册")}</summary>
+                {roster?.resources?.map((r) => (
+                    <div key={r.id} className="flex flex-wrap gap-2">
+                        <span>
+                            {r.title} · {r.text}
+                        </span>
+                        <button className={button} disabled={busy} onClick={() => run({ action: "unshare", id: r.id })}>{ui("Remove", "移除")}</button>
+                    </div>
+                ))}
+                <form
+                    className="mt-2 flex flex-col gap-2"
+                    onSubmit={(e) => {
+                        e.preventDefault();
+                        void run({ action: kind, title, text: value });
+                    }}
+                >
+                    <label>{ui("Share", "分享")}{" "}
+                        <select className={field} value={kind} onChange={(e) => setKind(e.target.value)}>
+                            <option value="host">{ui("Host address", "主机地址")}</option>
+                            <option value="command">{ui("Command", "命令")}</option>
+                        </select>
+                    </label>
+                    <label>{ui("Title", "标题")}{" "}
+                        <input
+                            required
+                            className={field}
+                            maxLength={128}
+                            value={title}
+                            onChange={(e) => setTitle(e.target.value)}
+                        />
+                    </label>
+                    <label>
+                        {kind === "host" ? ui("Hostname or IP address", "主机名或 IP 地址") : ui("Command text", "命令内容")}{" "}
+                        <input
+                            className={field}
+                            required
+                            maxLength={4096}
+                            value={value}
+                            onChange={(e) => setValue(e.target.value)}
+                        />
+                    </label>
+                    <button className={button + " self-start"} disabled={busy || !roster?.invitations?.length}>{ui("Share with session members", "分享给会话成员")}</button>
+                </form>
+            </details>
+            <details>
+                <summary className={button}>{ui("Access history", "访问记录")}</summary>
+                <p>{ui("Latest 256 actions, kept in memory until this session host closes. Command contents are private.", "最近 256 次操作保存在内存中，直至此会话宿主关闭。不记录命令正文。")}</p>
+                <ol>
+                    {[...(roster?.audit || [])].reverse().map((r, i) => (
+                        <li key={i}>
+                            {new Date(r.at).toLocaleString()} · {r.actor} · {r.action} · {r.target}
+                        </li>
+                    ))}
+                </ol>
+            </details>
+        </section>
+    );
+}

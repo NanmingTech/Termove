@@ -75,11 +75,14 @@ export class TermoveAIModel {
     orefContext: ORef;
     inBuilder: boolean = false;
     isAIStreaming = jotai.atom(false);
+    preparingMessage = false;
 
     widgetAccessAtom!: jotai.Atom<boolean>;
     droppedFiles: jotai.PrimitiveAtom<DroppedFile[]> = jotai.atom([]);
+    providerDrafts = new Map<string, { chatId: string; input: string; files: DroppedFile[] }>();
     chatId!: jotai.PrimitiveAtom<string>;
     currentAIMode!: jotai.PrimitiveAtom<string>;
+    missingKeyMode = jotai.atom("");
     aiModeConfigs!: jotai.Atom<Record<string, AIModeConfigType>>;
     hasPremiumAtom!: jotai.Atom<boolean>;
     defaultModeAtom!: jotai.Atom<string>;
@@ -104,7 +107,9 @@ export class TermoveAIModel {
         if (inBuilder) {
             this.aiModeConfigs = jotai.atom(BuilderAIModeConfigs) as jotai.Atom<Record<string, AIModeConfigType>>;
         } else {
-            this.aiModeConfigs = atoms.waveaiModeConfigAtom;
+            this.aiModeConfigs = jotai.atom((get) => Object.fromEntries(
+                Object.entries(get(atoms.waveaiModeConfigAtom) ?? {}).filter(([, config]) => config["ai:provider"] !== "wave")
+            ));
         }
 
         this.hasPremiumAtom = jotai.atom((get) => {
@@ -146,24 +151,8 @@ export class TermoveAIModel {
                 return telemetryEnabled ? "waveaibuilder@default" : "invalid";
             }
             const aiModeConfigs = get(this.aiModeConfigs);
-            if (!telemetryEnabled) {
-                let mode = get(getSettingsKeyAtom("waveai:defaultmode"));
-                if (mode == null || mode.startsWith("waveai@")) {
-                    return "unknown";
-                }
-                return mode;
-            }
-            const hasPremium = get(this.hasPremiumAtom);
-            const waveFallback = hasPremium ? "waveai@balanced" : "waveai@quick";
-            let mode = get(getSettingsKeyAtom("waveai:defaultmode")) ?? waveFallback;
-            if (!hasPremium && mode.startsWith("waveai@")) {
-                mode = "waveai@quick";
-            }
-            const modeExists = aiModeConfigs != null && mode in aiModeConfigs;
-            if (!modeExists) {
-                mode = waveFallback;
-            }
-            return mode;
+            const mode = get(getSettingsKeyAtom("waveai:defaultmode"));
+            return mode && Object.prototype.hasOwnProperty.call(aiModeConfigs, mode) ? mode : "";
         });
 
         const defaultMode = globalStore.get(this.defaultModeAtom);
@@ -345,6 +334,8 @@ export class TermoveAIModel {
         }
         if (this.inputRef?.current) {
             this.inputRef.current.focus();
+        } else if (!this.inBuilder) {
+            document.querySelector<HTMLElement>('[data-aipanel="true"]:not([inert]) [data-ai-provider-entry]')?.focus();
         }
     }
 
@@ -420,12 +411,12 @@ export class TermoveAIModel {
 
     isValidMode(mode: string): boolean {
         const telemetryEnabled = globalStore.get(getSettingsKeyAtom("telemetry:enabled")) ?? false;
-        if (mode.startsWith("waveai@") && !telemetryEnabled) {
+        if (!mode || (this.inBuilder && !telemetryEnabled)) {
             return false;
         }
 
         const aiModeConfigs = globalStore.get(this.aiModeConfigs);
-        if (aiModeConfigs == null || !(mode in aiModeConfigs)) {
+        if (aiModeConfigs == null || !Object.prototype.hasOwnProperty.call(aiModeConfigs, mode)) {
             return false;
         }
 
@@ -436,10 +427,35 @@ export class TermoveAIModel {
         if (!this.isValidMode(mode)) {
             this.setAIModeToDefault();
         } else {
+            const previous = globalStore.get(this.currentAIMode);
+            let chatId = globalStore.get(this.chatId);
+            if (!this.inBuilder && previous !== mode) {
+                if (previous && chatId) this.providerDrafts.set(previous, {
+                    chatId, input: globalStore.get(this.inputAtom), files: globalStore.get(this.droppedFiles),
+                });
+                const saved = this.providerDrafts.get(mode);
+                chatId = saved?.chatId || crypto.randomUUID();
+                globalStore.set(this.chatId, chatId);
+                globalStore.set(this.inputAtom, saved?.input || "");
+                globalStore.set(this.droppedFiles, saved?.files || []);
+                globalStore.set(this.isChatEmptyAtom,true);
+                this.useChatSetMessages?.([]);
+                if (saved) {
+                    void RpcApi.GetTermoveAIChatCommand(TabRpcClient,{chatid:chatId}).then(chat => {
+                        if (globalStore.get(this.chatId) !== saved.chatId) return;
+                        const messages = (chat?.messages || []) as TermoveUIMessage[];
+                        globalStore.set(this.isChatEmptyAtom,messages.length === 0);
+                        this.useChatSetMessages?.(messages);
+                    }).catch(() => {
+                        if (globalStore.get(this.chatId) === saved.chatId) this.setError("Could not reload this conversation. Your draft is still available.");
+                    });
+                }
+            }
+            globalStore.set(this.missingKeyMode, "");
             globalStore.set(this.currentAIMode, mode);
             RpcApi.SetRTInfoCommand(TabRpcClient, {
                 oref: this.orefContext,
-                data: { "waveai:mode": mode },
+                data: { "waveai:mode": mode, ...(chatId ? {"waveai:chatid": chatId} : {}) },
             });
         }
     }
@@ -453,14 +469,22 @@ export class TermoveAIModel {
         });
     }
 
-    async fixModeAfterConfigChange(): Promise<void> {
-        const rtInfo = await RpcApi.GetRTInfoCommand(TabRpcClient, {
-            oref: this.orefContext,
-        });
-        const mode = rtInfo?.["waveai:mode"];
-        if (mode == null || !this.isValidMode(mode)) {
-            this.setAIModeToDefault();
+    fixModeAfterConfigChange() {
+        if (!this.isValidMode(globalStore.get(this.currentAIMode))) {
+            globalStore.set(this.currentAIMode, this.inBuilder ? globalStore.get(this.defaultModeAtom) : "");
         }
+    }
+
+    async hasModeCredential(mode: string): Promise<boolean> {
+        const config = globalStore.get(this.aiModeConfigs)[mode];
+        const name = config?.["ai:apitokensecretname"];
+        if (this.inBuilder || !name || config["ai:apitoken"]) return true;
+        const names = await RpcApi.GetSecretsNamesCommand(TabRpcClient);
+        const present = (names ?? []).includes(name);
+        if (globalStore.get(this.currentAIMode) === mode) {
+            globalStore.set(this.missingKeyMode, present ? "" : mode);
+        }
+        return present;
     }
 
     async getRTInfo(): Promise<Record<string, any>> {
@@ -491,7 +515,7 @@ export class TermoveAIModel {
         } else if (this.isValidMode(aiModeValue)) {
             globalStore.set(this.currentAIMode, aiModeValue);
         } else {
-            this.setAIModeToDefault();
+            globalStore.set(this.currentAIMode, this.inBuilder ? globalStore.get(this.defaultModeAtom) : "");
         }
 
         try {
@@ -506,6 +530,21 @@ export class TermoveAIModel {
     }
 
     async handleSubmit() {
+        if (this.preparingMessage) return;
+        this.preparingMessage = true;
+        try {
+            await this.submitToSelectedMode();
+        } finally {
+            this.preparingMessage = false;
+        }
+    }
+
+    private async submitToSelectedMode() {
+        const mode = globalStore.get(this.currentAIMode);
+        if (!this.isValidMode(mode)) {
+            this.setError("Choose an AI provider before sending a message.");
+            return;
+        }
         const input = globalStore.get(this.inputAtom);
         const droppedFiles = globalStore.get(this.droppedFiles);
 
@@ -524,6 +563,12 @@ export class TermoveAIModel {
         }
 
         this.clearError();
+        try {
+            if (!(await this.hasModeCredential(mode)) || mode !== globalStore.get(this.currentAIMode)) return;
+        } catch {
+            this.setError("Could not open your system keyring. Unlock it and try again.");
+            return;
+        }
 
         const aiMessageParts: AIMessagePart[] = [];
         const uiMessageParts: TermoveUIMessagePart[] = [];
@@ -561,6 +606,7 @@ export class TermoveAIModel {
             messageid: crypto.randomUUID(),
             parts: aiMessageParts,
         };
+        if (mode !== globalStore.get(this.currentAIMode)) return;
         this.realMessage = realMessage;
 
         // console.log("SUBMIT MESSAGE", realMessage);

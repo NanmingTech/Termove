@@ -424,6 +424,7 @@ const ChangeConnectionBlockModal = React.memo(
             (waveEvent: TermoveKeyboardEvent): boolean => {
                 if (keyutil.checkKeyPressed(waveEvent, "Enter")) {
                     const rowItem = selectionList[rowIndex];
+                    if (!rowItem) return true;
                     if ("onSelect" in rowItem && rowItem.onSelect) {
                         rowItem.onSelect(rowItem.value);
                     } else {

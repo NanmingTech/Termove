@@ -1,5 +1,8 @@
 package dev.termove.android.ui
 
+import androidx.compose.ui.res.stringResource
+import dev.termove.android.R
+
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -42,6 +45,7 @@ import java.io.ByteArrayInputStream
 
 @Composable
 fun FileViewer(entry: FileEntry, onClose: () -> Unit, onImport: (() -> Unit)? = null) {
+    val uiResources = androidx.compose.ui.platform.LocalContext.current.resources
     val context = LocalContext.current
     val service = remember(context) { FileViewing(context) }
     val scope = rememberCoroutineScope()
@@ -74,26 +78,26 @@ fun FileViewer(entry: FileEntry, onClose: () -> Unit, onImport: (() -> Unit)? = 
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize().safeDrawingPadding()) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    ToolIcon("back", "返回", onClick=onClose)
+                    ToolIcon("back", stringResource(R.string.mobile_back), onClick=onClose)
                     Text(entry.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     var menu by remember { mutableStateOf(false) }
                     Box {
-                        ToolIcon("more", "文件操作", !busy) { menu=true }
+                        ToolIcon("more", uiResources.getString(R.string.mobile_file_actions), !busy) { menu=true }
                         DropdownMenu(menu, { menu = false }) {
-                            DropdownMenuItem(text = { Text("用其他应用打开") }, onClick = { menu = false; action {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.mobile_open_with_another_app)) }, onClick = { menu = false; action {
                                 val uri = withContext(Dispatchers.IO) { service.shareUri(entry) }
                                 context.startActivity(service.intent(entry, uri, false)); null
                             } })
-                            DropdownMenuItem(text = { Text("分享") }, onClick = { menu = false; action {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.mobile_share)) }, onClick = { menu = false; action {
                                 val uri = withContext(Dispatchers.IO) { service.shareUri(entry) }
                                 context.startActivity(Intent.createChooser(service.intent(entry, uri, true), "分享 ${entry.name}")); null
                             } })
-                            DropdownMenuItem(text = { Text("保存到手机") }, onClick = { menu = false
+                            DropdownMenuItem(text = { Text(stringResource(R.string.mobile_save_to_phone)) }, onClick = { menu = false
                                 if (Build.VERSION.SDK_INT >= 29) action { withContext(Dispatchers.IO) { service.save(entry) } }
                                 else saveAs.launch(entry.name)
                             })
-                            if (onImport != null) DropdownMenuItem(text = { Text("导入副本") }, onClick = { menu = false; onImport() })
-                            DropdownMenuItem(text = { Text("重新加载") }, onClick = { menu = false; retry++ })
+                            if (onImport != null) DropdownMenuItem(text = { Text(stringResource(R.string.mobile_import_a_copy)) }, onClick = { menu = false; onImport() })
+                            DropdownMenuItem(text = { Text(stringResource(R.string.mobile_reload)) }, onClick = { menu = false; retry++ })
                         }
                     }
                 }
@@ -101,8 +105,8 @@ fun FileViewer(entry: FileEntry, onClose: () -> Unit, onImport: (() -> Unit)? = 
                 notice?.let { Text(it, Modifier.fillMaxWidth().padding(12.dp)) }
                 val kind = entry.viewKind()
                 if (kind == ViewKind.MARKDOWN || kind == ViewKind.HTML) Row {
-                    QuietButton(onClick = { formatted = true }, enabled = !formatted) { Text("排版") }
-                    QuietButton(onClick = { formatted = false }, enabled = formatted) { Text("原文") }
+                    QuietButton(onClick = { formatted = true }, enabled = !formatted) { Text(stringResource(R.string.mobile_formatted)) }
+                    QuietButton(onClick = { formatted = false }, enabled = formatted) { Text(stringResource(R.string.mobile_source)) }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     if (loadError != null) Text(loadError!!, Modifier.padding(24.dp))
@@ -112,7 +116,7 @@ fun FileViewer(entry: FileEntry, onClose: () -> Unit, onImport: (() -> Unit)? = 
                             ViewKind.PDF -> PdfPages(entry)
                             ViewKind.MEDIA -> if (entry.mime.startsWith("audio/")) AudioFile(entry) else MediaFile(entry)
                             ViewKind.TEXT, ViewKind.HTML, ViewKind.MARKDOWN -> TextFile(entry, formatted && kind != ViewKind.TEXT)
-                            ViewKind.OTHER -> Text("Termove 暂不支持预览此格式。请在“文件操作”中选择用其他应用打开、分享或保存到手机。", Modifier.padding(24.dp))
+                            ViewKind.OTHER -> Text(stringResource(R.string.mobile_this_format_has_no_built_in_preview_use_file), Modifier.padding(24.dp))
                         }
                     }
                 }
@@ -150,7 +154,17 @@ internal class ZoomImageView(context: Context, private val zoomable: Boolean = t
     private var zoom = 1f; private var dx = 0f; private var dy = 0f
     private var lastX = 0f; private var lastY = 0f
     private val detector = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
-        override fun onScale(detector: ScaleGestureDetector): Boolean { zoom = (zoom * detector.scaleFactor).coerceIn(1f, 8f); constrain(); invalidate(); return true }
+        override fun onScale(detector: ScaleGestureDetector): Boolean {
+            val old = zoom
+            zoom = (old * detector.scaleFactor).coerceIn(1f, 8f)
+            val ratio = zoom / old
+            dx = (dx - detector.focusX + width / 2f) * ratio + detector.focusX - width / 2f
+            dy = (dy - detector.focusY + height / 2f) * ratio + detector.focusY - height / 2f
+            constrain(); invalidate(); return true
+        }
+    })
+    private val taps = android.view.GestureDetector(context, object : android.view.GestureDetector.SimpleOnGestureListener() {
+        override fun onDoubleTap(e: MotionEvent): Boolean { zoom = if (zoom == 1f) 2f else 1f; dx = 0f; dy = 0f; invalidate(); return true }
     })
     fun show(value: Drawable) {
         if (picture === value) return
@@ -183,6 +197,7 @@ internal class ZoomImageView(context: Context, private val zoomable: Boolean = t
     override fun performClick(): Boolean { super.performClick(); return true }
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (!zoomable) return false
+        taps.onTouchEvent(event)
         detector.onTouchEvent(event)
         if (event.actionMasked == MotionEvent.ACTION_MOVE && event.pointerCount == 1 && !detector.isInProgress) {
             dx += event.x - lastX; dy += event.y - lastY; constrain(); invalidate()
@@ -200,10 +215,23 @@ private fun PdfPages(entry: FileEntry) {
     var count by remember { mutableIntStateOf(0) }
     var picture by remember { mutableStateOf<Drawable?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(entry.uri, page) {
+    var pageInput by remember { mutableStateOf<String?>(null) }
+    var source by remember(entry.uri) { mutableStateOf<java.io.File?>(null) }
+    LaunchedEffect(entry.uri) {
+        var copy: java.io.File? = null
+        try {
+            withContext(Dispatchers.IO) { copy = FileViewing(context).preparePdf(entry) }
+            source = copy
+            kotlinx.coroutines.awaitCancellation()
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { error = fileError(e) }
+        finally { if (!entry.local) copy?.delete() }
+    }
+    LaunchedEffect(source, page) {
+        val file = source ?: return@LaunchedEffect
         picture = null; error = null
         try {
-            val result = withContext(Dispatchers.IO) { FileViewing(context).pdf(entry, page) }
+            val result = withContext(Dispatchers.IO) { FileViewing(context).pdf(file, page) }
             picture = BitmapDrawable(context.resources, result.first); count = result.second
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { error = fileError(e) }
@@ -211,10 +239,14 @@ private fun PdfPages(entry: FileEntry) {
     }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-            QuietButton(onClick = { page-- }, enabled = page > 0 && picture != null) { Text("上一页") }
-            Text(if (count == 0) "PDF" else "${page + 1} / $count")
-            QuietButton(onClick = { page++ }, enabled = page + 1 < count && picture != null) { Text("下一页") }
+            QuietButton(onClick = { page-- }, enabled = page > 0 && picture != null) { Text(stringResource(R.string.mobile_previous_page)) }
+            QuietButton(enabled = count > 0, onClick = { pageInput = (page + 1).toString() }) { Text(if (count == 0) "PDF" else "${page + 1} / $count") }
+            QuietButton(onClick = { page++ }, enabled = page + 1 < count && picture != null) { Text(stringResource(R.string.mobile_next_page)) }
         }
+        pageInput?.let { number -> AlertDialog(onDismissRequest = { pageInput = null }, title = { Text(stringResource(R.string.mobile_go_to_page)) },
+            text = { OutlinedTextField(number, { pageInput = it }, singleLine = true, label = { Text("页码 1–$count") }) },
+            confirmButton = { QuietButton(enabled = (number.toIntOrNull() ?: 0) in 1..count, onClick = { page = number.toInt()-1; pageInput = null }) { Text(stringResource(R.string.mobile_go)) } },
+            dismissButton = { QuietButton(onClick = { pageInput = null }) { Text(stringResource(R.string.mobile_cancel)) } }) }
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             when {
                 error != null -> Text(error!!, Modifier.padding(24.dp))
@@ -229,32 +261,46 @@ private fun PdfPages(entry: FileEntry) {
 
 @Composable
 private fun TextFile(entry: FileEntry, formatted: Boolean) {
+    val uiResources = androidx.compose.ui.platform.LocalContext.current.resources
     val context = LocalContext.current
     var preview by remember { mutableStateOf<FilePreview?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(entry.uri) {
-        try { preview = withContext(Dispatchers.IO) { FileAccess(context).preview(entry) } }
+    var external by remember { mutableStateOf<android.net.Uri?>(null) }
+    var encoding by rememberSaveable(entry.uri.toString()) { mutableStateOf("UTF-8") }
+    LaunchedEffect(entry.uri, encoding) {
+        error = null; preview = null
+        try { preview = withContext(Dispatchers.IO) { FileAccess(context).preview(entry, encoding) } }
         catch (e: CancellationException) { throw e }
         catch (e: Exception) { error = fileError(e) }
     }
     Column(Modifier.fillMaxSize()) {
         error?.let { Text(it, Modifier.padding(24.dp)) }
+        external?.let { uri -> AlertDialog(onDismissRequest = { external = null }, title = { Text(uiResources.getString(R.string.mobile_open_this_link_in_a_browser)) },
+            text = { SelectionContainer { Text(uri.toString()) } }, confirmButton = { QuietButton(onClick = {
+                external = null; runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }.onFailure { error = "没有可用的浏览器" }
+            }) { Text(stringResource(R.string.mobile_open)) } }, dismissButton = { QuietButton(onClick = { external = null }) { Text(stringResource(R.string.mobile_cancel)) } }) }
+        Row { listOf("UTF-8", "GB18030", "UTF-16").forEach { name ->
+            QuietButton(onClick = { encoding = name }, enabled = encoding != name) { Text(name) }
+        } }
         if (preview == null && error == null) CircularProgressIndicator(Modifier.padding(24.dp))
         preview?.let { value ->
-            if (value.truncated) Text("仅预览前 64 KiB；分享和保存保留完整文件。", Modifier.padding(12.dp))
+            if (value.truncated) Text(stringResource(R.string.mobile_previewing_the_first_64_kib_sharing_and_saving_use), Modifier.padding(12.dp))
             if (formatted) {
-                val html = remember(value.text, entry.viewKind()) { if (entry.viewKind() == ViewKind.MARKDOWN) MarkdownPreview.html(value.text) else value.text }
+                val html = remember(value.text, entry.viewKind()) { if (entry.viewKind() == ViewKind.MARKDOWN) MarkdownPreview.html(value.text) else "<style>html{color-scheme:light dark}body{color:#e6e8ed;background:#101216;overflow-wrap:anywhere}</style>" + value.text }
                 AndroidView(factory = { WebView(it).apply {
                     setBackgroundColor(android.graphics.Color.rgb(16,18,22))
                     settings.javaScriptEnabled = false; settings.allowFileAccess = false; settings.allowContentAccess = false
                     settings.blockNetworkLoads = true; settings.setSupportZoom(true); settings.builtInZoomControls = true; settings.displayZoomControls = false
                     webViewClient = object : WebViewClient() {
-                        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+                        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                            if (request.hasGesture() && request.isForMainFrame && request.url.scheme in setOf("http", "https")) external = request.url
+                            return true
+                        }
                         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) = WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
                     }
                 } }, update = { if (it.tag != html) { it.tag = html; it.loadDataWithBaseURL("https://termove.invalid/", html, "text/html", "UTF-8", null) } },
                     onRelease = { it.stopLoading(); it.destroy() }, modifier = Modifier.fillMaxSize())
-            } else SelectionContainer { Text(value.text.ifEmpty { "（空文件）" }, Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), fontFamily = FontFamily.Monospace) }
+            } else SelectionContainer { Text(value.text.ifEmpty { uiResources.getString(R.string.mobile_empty_file) }, Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), fontFamily = FontFamily.Monospace) }
         }
     }
 }
@@ -262,6 +308,7 @@ private fun TextFile(entry: FileEntry, formatted: Boolean) {
 /** Audio must not wait for VideoView's SurfaceHolder when switching viewer windows. */
 @Composable
 private fun AudioFile(entry: FileEntry) {
+    val uiResources = androidx.compose.ui.platform.LocalContext.current.resources
     val context = LocalContext.current
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     var player by remember(entry.uri) { mutableStateOf<android.media.MediaPlayer?>(null) }
@@ -269,6 +316,7 @@ private fun AudioFile(entry: FileEntry) {
     var playing by remember(entry.uri) { mutableStateOf(false) }
     var duration by remember(entry.uri) { mutableIntStateOf(0) }
     var position by rememberSaveable(entry.uri.toString()) { mutableIntStateOf(0) }
+    var seeking by remember { mutableStateOf(false) }
     var error by remember(entry.uri) { mutableStateOf<String?>(null) }
     var checked by remember(entry.uri) { mutableStateOf(false) }
     LaunchedEffect(entry.uri) {
@@ -312,27 +360,28 @@ private fun AudioFile(entry: FileEntry) {
         }
     }
     LaunchedEffect(player, ready) {
-        while (ready) { player?.let { position = it.currentPosition; playing = it.isPlaying }; delay(250) }
+        while (ready) { player?.let { if (!seeking) position = it.currentPosition; playing = it.isPlaying }; delay(250) }
     }
     Column(Modifier.fillMaxSize()) {
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
             when { error != null -> Text(error!!, Modifier.padding(24.dp)); !ready -> CircularProgressIndicator(); else -> TermoveIcon("file") }
         }
         if (ready && error == null) {
-            Text("${position / 1000} / ${duration / 1000} 秒", Modifier.padding(horizontal = 16.dp))
+            Text("${android.text.format.DateUtils.formatElapsedTime(position / 1000L)} / ${android.text.format.DateUtils.formatElapsedTime(duration / 1000L)}", Modifier.padding(horizontal = 16.dp))
             Slider(value = position.toFloat().coerceIn(0f, duration.coerceAtLeast(1).toFloat()),
-                onValueChange = { position = it.toInt(); player?.seekTo(position.toLong(), android.media.MediaPlayer.SEEK_CLOSEST) },
+                onValueChange = { seeking = true; position = it.toInt() }, onValueChangeFinished = { player?.seekTo(position.toLong(), android.media.MediaPlayer.SEEK_CLOSEST); seeking = false },
                 valueRange = 0f..duration.coerceAtLeast(1).toFloat(), modifier = Modifier.padding(horizontal = 16.dp).semantics { contentDescription = "播放进度" })
             QuietButton(onClick = {
                 if (playing) { player?.pause(); playing = false; audioManager.abandonAudioFocusRequest(focusRequest) }
                 else if (audioManager.requestAudioFocus(focusRequest) == android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED) { player?.start(); playing = true }
-            }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(if (playing) "暂停" else "播放") }
+            }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(if (playing) uiResources.getString(R.string.mobile_pause) else uiResources.getString(R.string.mobile_play)) }
         }
     }
 }
 
 @Composable
 private fun MediaFile(entry: FileEntry) {
+    val uiResources = androidx.compose.ui.platform.LocalContext.current.resources
     val context = LocalContext.current
     val video = remember(entry.uri) { VideoView(context) }
     var media by remember { mutableStateOf<android.media.MediaPlayer?>(null) }
@@ -340,6 +389,7 @@ private fun MediaFile(entry: FileEntry) {
     var playing by remember { mutableStateOf(false) }
     var duration by remember { mutableIntStateOf(0) }
     var position by rememberSaveable(entry.uri.toString()) { mutableIntStateOf(0) }
+    var seeking by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var checked by remember { mutableStateOf(false) }
     LaunchedEffect(entry.uri) {
@@ -347,7 +397,7 @@ private fun MediaFile(entry: FileEntry) {
         catch (e: CancellationException) { throw e }
         catch (e: Exception) { error = fileError(e) }
     }
-    LaunchedEffect(video, ready) { while (ready) { run { position = video.currentPosition; playing = video.isPlaying }; delay(250) } }
+    LaunchedEffect(video, ready) { while (ready) { run { if (!seeking) position = video.currentPosition; playing = video.isPlaying }; delay(250) } }
     // Playback belongs to this viewer only. Backgrounding/closing never affects terminal services.
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val playerView = video
@@ -368,9 +418,9 @@ private fun MediaFile(entry: FileEntry) {
         } }, onRelease = { it.stopPlayback() }, modifier = Modifier.weight(1f).fillMaxWidth())
         else Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
         if (ready && error == null) {
-            Text("${position / 1000} / ${duration / 1000} 秒", Modifier.padding(horizontal = 16.dp))
-            Slider(value = position.toFloat().coerceIn(0f, duration.coerceAtLeast(1).toFloat()), onValueChange = { position = it.toInt(); media?.seekTo(position.toLong(), android.media.MediaPlayer.SEEK_CLOSEST) }, valueRange = 0f..duration.coerceAtLeast(1).toFloat(), modifier = Modifier.padding(horizontal = 16.dp).semantics { contentDescription = "播放进度" })
-            QuietButton(onClick = { if (playing) video.pause() else video.start(); playing = !playing }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(if (playing) "暂停" else "播放") }
+            Text("${android.text.format.DateUtils.formatElapsedTime(position / 1000L)} / ${android.text.format.DateUtils.formatElapsedTime(duration / 1000L)}", Modifier.padding(horizontal = 16.dp))
+            Slider(value = position.toFloat().coerceIn(0f, duration.coerceAtLeast(1).toFloat()), onValueChange = { seeking = true; position = it.toInt() }, onValueChangeFinished = { media?.seekTo(position.toLong(), android.media.MediaPlayer.SEEK_CLOSEST); seeking = false }, valueRange = 0f..duration.coerceAtLeast(1).toFloat(), modifier = Modifier.padding(horizontal = 16.dp).semantics { contentDescription = "播放进度" })
+            QuietButton(onClick = { if (playing) video.pause() else video.start(); playing = !playing }, modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(if (playing) uiResources.getString(R.string.mobile_pause) else uiResources.getString(R.string.mobile_play)) }
         }
     }
 }

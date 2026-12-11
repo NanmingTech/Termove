@@ -38,8 +38,7 @@
     "term:copyonselect": true,
     "term:trimtrailingwhitespace": true,
     "term:durable": true,
-    "waveai:showcloudmodes": true,
-    "waveai:defaultmode": "waveai@balanced",
+    "waveai:showcloudmodes": false,
     "preview:defaultsort": "name",
     "preview:directoryviewmode": "tree"
 }

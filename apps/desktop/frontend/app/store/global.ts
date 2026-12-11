@@ -11,6 +11,7 @@ import {
     newLayoutNode,
 } from "@/layout/index";
 import {
+    DefaultNodeSize,
     LayoutTreeReplaceNodeAction,
     LayoutTreeSplitHorizontalAction,
     LayoutTreeSplitVerticalAction,
@@ -375,15 +376,17 @@ async function createBlockSplitHorizontally(
     const layoutModel = getLayoutModelForStaticTab();
     const rtOpts: RuntimeOpts = { termsize: { rows: 25, cols: 80 } };
     const newBlockId = await ObjectService.CreateBlock(blockDef, rtOpts);
-    const targetNodeId = layoutModel.getNodeByBlockId(targetBlockId)?.id;
-    if (targetNodeId == null) {
+    const targetNode = layoutModel.getNodeByBlockId(targetBlockId);
+    if (targetNode == null) {
         throw new Error(`targetNodeId not found for blockId: ${targetBlockId}`);
     }
+    const splitSize = (Number.isFinite(targetNode.size) && targetNode.size > 0 ? targetNode.size : DefaultNodeSize) / 2;
     const splitAction: LayoutTreeSplitHorizontalAction = {
         type: LayoutTreeActionType.SplitHorizontal,
-        targetNodeId: targetNodeId,
-        newNode: newLayoutNode(undefined, undefined, undefined, { blockId: newBlockId }),
+        targetNodeId: targetNode.id,
+        newNode: newLayoutNode(undefined, splitSize, undefined, { blockId: newBlockId }),
         position: position,
+        targetNodeSize: splitSize,
         focused: true,
     };
     layoutModel.treeReducer(splitAction);
@@ -398,15 +401,17 @@ async function createBlockSplitVertically(
     const layoutModel = getLayoutModelForStaticTab();
     const rtOpts: RuntimeOpts = { termsize: { rows: 25, cols: 80 } };
     const newBlockId = await ObjectService.CreateBlock(blockDef, rtOpts);
-    const targetNodeId = layoutModel.getNodeByBlockId(targetBlockId)?.id;
-    if (targetNodeId == null) {
+    const targetNode = layoutModel.getNodeByBlockId(targetBlockId);
+    if (targetNode == null) {
         throw new Error(`targetNodeId not found for blockId: ${targetBlockId}`);
     }
+    const splitSize = (Number.isFinite(targetNode.size) && targetNode.size > 0 ? targetNode.size : DefaultNodeSize) / 2;
     const splitAction: LayoutTreeSplitVerticalAction = {
         type: LayoutTreeActionType.SplitVertical,
-        targetNodeId: targetNodeId,
-        newNode: newLayoutNode(undefined, undefined, undefined, { blockId: newBlockId }),
+        targetNodeId: targetNode.id,
+        newNode: newLayoutNode(undefined, splitSize, undefined, { blockId: newBlockId }),
         position: position,
+        targetNodeSize: splitSize,
         focused: true,
     };
     layoutModel.treeReducer(splitAction);
@@ -417,9 +422,10 @@ async function createBlock(
     blockDef: BlockDef,
     magnified = false,
     ephemeral = false,
-    placement: CreateBlockPlacement = "default"
+    placement?: CreateBlockPlacement
 ): Promise<string> {
     const layoutModel = getLayoutModelForStaticTab();
+    const resolvedPlacement = placement ?? getPlacementForBlockDef(blockDef);
     const rtOpts: RuntimeOpts = { termsize: { rows: 25, cols: 80 } };
     const getBlockMeta = (existingBlockId: string) => {
         const block = globalStore.get(WOS.getTermoveObjectAtom<Block>(WOS.makeORef("block", existingBlockId)));
@@ -429,7 +435,7 @@ async function createBlock(
         blockDef,
         layoutModel.treeState?.rootNode,
         layoutModel.treeState?.focusedNodeId,
-        placement,
+        resolvedPlacement,
         getBlockMeta,
         layoutModel.focusedNodeIdHistory
     );
@@ -438,17 +444,17 @@ async function createBlock(
         layoutModel.newEphemeralNode(blockId);
         return blockId;
     }
+    await layoutModel.dismissEphemeralNode?.();
     const newNode = newLayoutNode(undefined, undefined, undefined, { blockId });
-    const placementAction =
-        placement === "default" || magnified
-            ? null
-            : makeCreateBlockPlacementAction(
-                  layoutModel.treeState?.rootNode,
-                  newNode,
-                  placement,
-                  getBlockMeta,
-                  layoutModel.displayContainerRef.current?.getBoundingClientRect().width
-              );
+    const placementAction = magnified
+        ? null
+        : makeCreateBlockPlacementAction(
+              layoutModel.treeState?.rootNode,
+              newNode,
+              resolvedPlacement,
+              getBlockMeta,
+              layoutModel.displayContainerRef.current?.getBoundingClientRect().width
+          );
     const insertNodeAction: LayoutTreeInsertNodeAction = {
         type: LayoutTreeActionType.InsertNode,
         node: newNode,
@@ -478,6 +484,7 @@ async function createBlockAtLayoutPosition(
 }
 
 async function replaceBlock(blockId: string, blockDef: BlockDef, focus: boolean): Promise<string> {
+    if (getBlockComponentModel(blockId)?.viewModel?.confirmDiscardChanges?.() === false) return blockId;
     const layoutModel = getLayoutModelForStaticTab();
     const rtOpts: RuntimeOpts = { termsize: { rows: 25, cols: 80 } };
     const newBlockId = await ObjectService.CreateBlock(blockDef, rtOpts);

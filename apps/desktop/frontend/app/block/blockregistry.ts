@@ -6,6 +6,7 @@ import type { TabModel } from "@/app/store/tab-model";
 import { AiFileDiffViewModel } from "@/app/view/aifilediff/aifilediff";
 import { GitViewModel } from "@/app/view/git/git-model";
 import { SessionsViewModel } from "@/app/view/sessions/sessions";
+import { RemoteToolsModel } from "@/app/view/remotetools/remotetools";
 import { GitDiffViewModel } from "@/app/view/gitdiff/gitdiff-model";
 import { LauncherViewModel } from "@/app/view/launcher/launcher";
 import { PreviewModel } from "@/app/view/preview/preview-model";
@@ -41,6 +42,7 @@ BlockRegistry.set("processviewer", ProcessViewerViewModel);
 BlockRegistry.set("git", GitViewModel);
 BlockRegistry.set("gitdiff", GitDiffViewModel);
 BlockRegistry.set("sessions", SessionsViewModel);
+BlockRegistry.set("remotetools", RemoteToolsModel);
 
 function makeDefaultViewModel(viewType: string): ViewModel {
     const viewModel: ViewModel = {

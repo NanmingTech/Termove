@@ -65,7 +65,7 @@ export function addOpenMenuItems(
                             connection: conn,
                         },
                     };
-                    await createBlock(blockDef);
+                    await createBlock(blockDef, false, false, "preview");
                 }),
         });
     }

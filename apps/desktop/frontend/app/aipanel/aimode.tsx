@@ -1,8 +1,9 @@
-// Copyright 2025, Command Line Inc.
+// Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
 import { Tooltip } from "@/app/element/tooltip";
 import { atoms, getSettingsKeyAtom } from "@/app/store/global";
+import { useUiText } from "@/app/store/ui-language";
 import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { cn, fireAndForget, makeIconClass } from "@/util/util";
@@ -21,37 +22,40 @@ interface AIModeMenuItemProps {
     isLast?: boolean;
 }
 
-const AIModeMenuItem = memo(({ config, isSelected, isDisabled, isPremiumDisabled, onClick, isFirst, isLast }: AIModeMenuItemProps) => {
-    return (
-        <button
-            key={config.mode}
-            onClick={onClick}
-            disabled={isDisabled}
-            className={cn(
-                "w-full flex flex-col gap-0.5 px-3 transition-colors text-left",
-                isFirst ? "pt-1 pb-0.5" : isLast ? "pt-0.5 pb-1" : "pt-0.5 pb-0.5",
-                isDisabled ? "text-zinc-500" : "text-zinc-300 hover:bg-zinc-700 cursor-pointer"
-            )}
-        >
-            <div className="flex items-center gap-2 w-full">
-                <i className={makeIconClass(config["display:icon"] || "sparkles", false)}></i>
-                <span className={cn("text-sm", isSelected && "font-bold")}>
-                    {getModeDisplayName(config)}
-                    {isPremiumDisabled && " (premium)"}
-                </span>
-                {isSelected && <i className="fa fa-check ml-auto"></i>}
-            </div>
-            {config["display:description"] && (
-                <div
-                    className={cn("text-xs pl-5", isDisabled ? "text-gray-500" : "text-muted")}
-                    style={{ whiteSpace: "pre-line" }}
-                >
-                    {config["display:description"]}
+const AIModeMenuItem = memo(
+    ({ config, isSelected, isDisabled, isPremiumDisabled, onClick, isFirst, isLast }: AIModeMenuItemProps) => {
+        return (
+            <button
+                type="button"
+                key={config.mode}
+                onClick={onClick}
+                disabled={isDisabled}
+                className={cn(
+                    "w-full flex flex-col gap-0.5 px-3 text-left transition-colors",
+                    isFirst ? "pt-1.5 pb-1" : isLast ? "pt-1 pb-1.5" : "py-1",
+                    isDisabled ? "text-zinc-500" : "text-primary hover:bg-white/10 cursor-pointer"
+                )}
+            >
+                <div className="flex items-center gap-2 w-full">
+                    <i className={cn(makeIconClass(config["display:icon"] || "sparkles", false), "text-xs shrink-0")}></i>
+                    <span className={cn("text-xs truncate", isSelected && "font-semibold text-accent")}>
+                        {getModeDisplayName(config)}
+                        {isPremiumDisabled && " (premium)"}
+                    </span>
+                    {isSelected && <i className="fa fa-check ml-auto text-[10px] text-accent shrink-0"></i>}
                 </div>
-            )}
-        </button>
-    );
-});
+                {config["display:description"] && (
+                    <div
+                        className={cn("text-[11px] pl-5 leading-4", isDisabled ? "text-zinc-500" : "text-muted")}
+                        style={{ whiteSpace: "pre-line" }}
+                    >
+                        {config["display:description"]}
+                    </div>
+                )}
+            </button>
+        );
+    }
+);
 
 AIModeMenuItem.displayName = "AIModeMenuItem";
 
@@ -66,13 +70,14 @@ function computeCompatibleSections(
     currentMode: string,
     aiModeConfigs: Record<string, AIModeConfigType>,
     waveProviderConfigs: AIModeConfigWithMode[],
-    otherProviderConfigs: AIModeConfigWithMode[]
+    otherProviderConfigs: AIModeConfigWithMode[],
+    t: (en: string, zh: string) => string
 ): ConfigSection[] {
     const currentConfig = aiModeConfigs[currentMode];
     const allConfigs = [...waveProviderConfigs, ...otherProviderConfigs];
 
     if (!currentConfig) {
-        return [{ sectionName: "Incompatible Modes", configs: allConfigs, isIncompatible: true }];
+        return [{ sectionName: t("Incompatible Models", "不兼容的模型"), configs: allConfigs, isIncompatible: true }];
     }
 
     const currentSwitchCompat = currentConfig["ai:switchcompat"] || [];
@@ -101,24 +106,31 @@ function computeCompatibleSections(
     }
 
     const sections: ConfigSection[] = [];
-    const compatibleSectionName = compatibleConfigs.length === 1 ? "Current" : "Compatible Modes";
+    const compatibleSectionName =
+        compatibleConfigs.length === 1 ? t("Current", "当前模型") : t("Compatible Models", "兼容模型");
     sections.push({ sectionName: compatibleSectionName, configs: compatibleConfigs });
 
     if (incompatibleConfigs.length > 0) {
-        sections.push({ sectionName: "Incompatible Modes", configs: incompatibleConfigs, isIncompatible: true });
+        sections.push({
+            sectionName: t("Other Models", "其他模型"),
+            configs: incompatibleConfigs,
+            isIncompatible: true,
+        });
     }
 
     return sections;
 }
 
-function computeTermoveCloudSections(
+function computeModelSections(
     waveProviderConfigs: AIModeConfigWithMode[],
     otherProviderConfigs: AIModeConfigWithMode[],
-    telemetryEnabled: boolean
+    telemetryEnabled: boolean,
+    inBuilder: boolean,
+    t: (en: string, zh: string) => string
 ): ConfigSection[] {
     const sections: ConfigSection[] = [];
 
-    if (waveProviderConfigs.length > 0) {
+    if (inBuilder && waveProviderConfigs.length > 0) {
         sections.push({
             sectionName: "Termove AI Cloud",
             configs: waveProviderConfigs,
@@ -126,7 +138,7 @@ function computeTermoveCloudSections(
         });
     }
     if (otherProviderConfigs.length > 0) {
-        sections.push({ sectionName: "Custom", configs: otherProviderConfigs });
+        sections.push({ sectionName: t("Personal Models", "个人模型"), configs: otherProviderConfigs });
     }
 
     return sections;
@@ -134,9 +146,12 @@ function computeTermoveCloudSections(
 
 interface AIModeDropdownProps {
     compatibilityMode?: boolean;
+    dropUp?: boolean;
+    onSwitchProvider?: () => void;
 }
 
-export const AIModeDropdown = memo(({ compatibilityMode = false }: AIModeDropdownProps) => {
+export const AIModeDropdown = memo(({ compatibilityMode = false, dropUp = false, onSwitchProvider }: AIModeDropdownProps) => {
+    const t = useUiText();
     const model = TermoveAIModel.getInstance();
     const currentMode = useAtomValue(model.currentAIMode);
     const aiModeConfigs = useAtomValue(model.aiModeConfigs);
@@ -157,15 +172,15 @@ export const AIModeDropdown = memo(({ compatibilityMode = false }: AIModeDropdow
     );
 
     const sections: ConfigSection[] = compatibilityMode
-        ? computeCompatibleSections(currentMode, aiModeConfigs, waveProviderConfigs, otherProviderConfigs)
-        : computeTermoveCloudSections(waveProviderConfigs, otherProviderConfigs, telemetryEnabled);
+        ? computeCompatibleSections(currentMode, aiModeConfigs, waveProviderConfigs, otherProviderConfigs, t)
+        : computeModelSections(waveProviderConfigs, otherProviderConfigs, telemetryEnabled, model.inBuilder, t);
 
     const showSectionHeaders = compatibilityMode || sections.length > 1;
 
     const handleSelect = (mode: string) => {
         const config = aiModeConfigs[mode];
         if (!config) return;
-        if (!hasPremium && config["waveai:premium"]) {
+        if (model.inBuilder && !hasPremium && config["waveai:premium"]) {
             return;
         }
         model.setAIMode(mode);
@@ -173,7 +188,7 @@ export const AIModeDropdown = memo(({ compatibilityMode = false }: AIModeDropdow
     };
 
     const displayConfig = aiModeConfigs[currentMode];
-    const displayName = displayConfig ? getModeDisplayName(displayConfig) : `Invalid (${currentMode})`;
+    const displayName = displayConfig ? getModeDisplayName(displayConfig) : `${t("Invalid", "无效")} (${currentMode})`;
     const displayIcon = displayConfig ? displayConfig["display:icon"] || "sparkles" : "question";
     const resolvedConfig = waveaiModeConfigs[currentMode];
     const hasToolsSupport = resolvedConfig && resolvedConfig["ai:capabilities"]?.includes("tools");
@@ -211,70 +226,79 @@ export const AIModeDropdown = memo(({ compatibilityMode = false }: AIModeDropdow
     };
 
     return (
-        <div className="relative" ref={dropdownRef}>
+        <div className="relative flex min-w-0 items-center gap-1" ref={dropdownRef}>
             <button
+                type="button"
                 onClick={() => setIsOpen(!isOpen)}
                 className={cn(
-                    "group flex items-center gap-1.5 px-2 py-1 text-xs text-gray-300 hover:text-white rounded transition-colors cursor-pointer border border-gray-600/50",
-                    isOpen ? "bg-zinc-700" : "bg-zinc-800/50 hover:bg-zinc-700"
+                    "group flex h-6 max-w-[155px] items-center gap-1.5 rounded-md border px-2 text-[11px] text-secondary hover:text-primary transition-colors cursor-pointer",
+                    isOpen
+                        ? "border-accent/40 bg-white/12 text-primary"
+                        : "border-white/10 bg-white/[0.05] hover:bg-white/[0.1]"
                 )}
-                title={`AI Mode: ${displayName}`}
+                title={`${t("Model", "模型")}: ${displayName}`}
             >
-                <i className={cn(makeIconClass(displayIcon, false), "text-[10px]")}></i>
-                <span className={`text-[11px]`}>{displayName}</span>
-                <i className="fa fa-chevron-down text-[8px]"></i>
+                <i className={cn(makeIconClass(displayIcon, false), "text-[10px] shrink-0 text-accent/80")} aria-hidden="true"></i>
+                <span className="truncate">{displayName}</span>
+                <i className={cn("fa text-[8px] shrink-0 opacity-70", dropUp ? "fa-chevron-up" : "fa-chevron-down")} aria-hidden="true"></i>
             </button>
 
             {showNoToolsWarning && (
                 <Tooltip
                     content={
                         <div className="max-w-xs">
-                            Warning: This custom mode was configured without the "tools" capability in the
-                            "ai:capabilities" array. Without tool support, Termove AI will not be able to interact with
-                            widgets or files.
+                            {t(
+                                'This model does not declare "tools" capability in ai:capabilities, so it cannot inspect widgets or edit files.',
+                                '当前模型未启用 "tools" 能力，无法读取工作区面板或直接操作文件。'
+                            )}
                         </div>
                     }
-                    placement="bottom"
+                    placement={dropUp ? "top" : "bottom"}
                 >
-                    <div className="flex items-center gap-1 text-[10px] text-yellow-600 mt-1 ml-1 cursor-default">
-                        <i className="fa fa-triangle-exclamation"></i>
-                        <span>No Tools Support</span>
-                    </div>
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-[11px] text-amber-400">
+                        <i className="fa fa-triangle-exclamation" aria-hidden="true"></i>
+                    </span>
                 </Tooltip>
             )}
 
             {isOpen && (
                 <>
                     <div className="fixed inset-0 z-40" onClick={() => setIsOpen(false)} />
-                    <div className="absolute top-full left-0 mt-1 bg-zinc-800 border border-zinc-600 rounded shadow-lg z-50 min-w-[280px]">
+                    <div
+                        className={cn(
+                            "absolute left-0 z-50 w-[min(250px,calc(100cqw-28px))] max-w-[calc(100vw-32px)] max-h-[min(320px,55vh)] overflow-y-auto rounded-xl border border-white/15 bg-modalbg py-1 shadow-xl",
+                            dropUp ? "bottom-full mb-1.5" : "top-full mt-1.5"
+                        )}
+                    >
                         {sections.map((section, sectionIndex) => {
                             const isFirstSection = sectionIndex === 0;
                             const isLastSection = sectionIndex === sections.length - 1;
 
                             return (
                                 <div key={section.sectionName}>
-                                    {!isFirstSection && <div className="border-t border-gray-600 my-2" />}
+                                    {!isFirstSection && <div className="border-t border-white/10 my-1.5" />}
                                     {showSectionHeaders && (
                                         <>
                                             <div
                                                 className={cn(
-                                                    "pb-1 text-center text-[10px] text-gray-400 uppercase tracking-wide",
-                                                    isFirstSection ? "pt-2" : "pt-0"
+                                                    "px-3 pb-1 text-[10px] font-medium text-muted uppercase tracking-wide",
+                                                    isFirstSection ? "pt-1.5" : "pt-0.5"
                                                 )}
                                             >
                                                 {section.sectionName}
                                             </div>
                                             {section.isIncompatible && (
-                                                <div className="text-center text-[11px] text-red-300 pb-1">
-                                                    (Start a New Chat to Switch)
+                                                <div className="px-3 pb-1 text-[11px] text-amber-300/90">
+                                                    {t("Start a new chat to switch", "新建对话后可切换到以下模型")}
                                                 </div>
                                             )}
                                             {section.noTelemetry && (
                                                 <button
+                                                    type="button"
                                                     onClick={handleEnableTelemetry}
-                                                    className="text-center text-[11px] text-green-300 hover:text-green-200 pb-1 cursor-pointer transition-colors w-full"
+                                                    className="px-3 pb-1 text-left text-[11px] text-accent hover:underline cursor-pointer w-full"
                                                 >
-                                                    (enable telemetry to unlock Termove AI Cloud)
+                                                    {t("(enable telemetry to unlock Cloud)", "（开启统计以解锁云模式）")}
                                                 </button>
                                             )}
                                         </>
@@ -282,7 +306,7 @@ export const AIModeDropdown = memo(({ compatibilityMode = false }: AIModeDropdow
                                     {section.configs.map((config, index) => {
                                         const isFirst = index === 0 && isFirstSection && !showSectionHeaders;
                                         const isLast = index === section.configs.length - 1 && isLastSection;
-                                        const isPremiumDisabled = !hasPremium && config["waveai:premium"];
+                                        const isPremiumDisabled = model.inBuilder && !hasPremium && config["waveai:premium"];
                                         const isIncompatibleDisabled = section.isIncompatible || false;
                                         const isTelemetryDisabled = section.noTelemetry || false;
                                         const isDisabled =
@@ -304,20 +328,35 @@ export const AIModeDropdown = memo(({ compatibilityMode = false }: AIModeDropdow
                                 </div>
                             );
                         })}
-                        <div className="border-t border-gray-600 my-1" />
+                        <div className="border-t border-white/10 my-1" />
                         <button
+                            type="button"
                             onClick={handleNewChatClick}
-                            className="w-full flex items-center gap-2 px-3 pt-1 pb-1 text-gray-300 hover:bg-zinc-700 cursor-pointer transition-colors text-left"
+                            className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-secondary hover:bg-white/10 hover:text-primary cursor-pointer transition-colors text-left"
                         >
-                            <i className={makeIconClass("plus", false)}></i>
-                            <span className="text-sm">New Chat</span>
+                            <i className={cn(makeIconClass("plus", false), "w-3.5 text-center")} aria-hidden="true"></i>
+                            <span>{t("New Chat", "新对话")}</span>
                         </button>
+                        {onSwitchProvider && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setIsOpen(false);
+                                    onSwitchProvider();
+                                }}
+                                className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-secondary hover:bg-white/10 hover:text-primary cursor-pointer transition-colors text-left"
+                            >
+                                <i className={cn(makeIconClass("arrow-right-arrow-left", false), "w-3.5 text-center")} aria-hidden="true"></i>
+                                <span>{t("Switch Provider / Codex…", "切换服务商 / Codex…")}</span>
+                            </button>
+                        )}
                         <button
+                            type="button"
                             onClick={handleConfigureClick}
-                            className="w-full flex items-center gap-2 px-3 pt-1 pb-2 text-gray-300 hover:bg-zinc-700 cursor-pointer transition-colors text-left"
+                            className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-secondary hover:bg-white/10 hover:text-primary cursor-pointer transition-colors text-left"
                         >
-                            <i className={makeIconClass("gear", false)}></i>
-                            <span className="text-sm">Configure Modes</span>
+                            <i className={cn(makeIconClass("gear", false), "w-3.5 text-center")} aria-hidden="true"></i>
+                            <span>{t("Configure Models", "管理模型与服务商")}</span>
                         </button>
                     </div>
                 </>

@@ -17,6 +17,8 @@ const (
 	ConfigKey_AppDisableCtrlShiftArrows      = "app:disablectrlshiftarrows"
 	ConfigKey_AppDisableCtrlShiftDisplay     = "app:disablectrlshiftdisplay"
 	ConfigKey_AppFocusFollowsCursor          = "app:focusfollowscursor"
+	ConfigKey_AppHideStatusBar               = "app:hidestatusbar"
+	ConfigKey_AppLanguage                    = "app:language"
 	ConfigKey_AppTabBar                      = "app:tabbar"
 
 	ConfigKey_FeatureTermoveAppBuilder       = "feature:waveappbuilder"

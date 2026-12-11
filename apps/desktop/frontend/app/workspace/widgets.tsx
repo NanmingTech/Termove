@@ -1,11 +1,13 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { useUiText } from "@/app/store/ui-language";
 import { Tooltip } from "@/app/element/tooltip";
 import { getPlacementForBlockDef } from "@/app/store/block-placement";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
-import { useTermoveEnv, TermoveEnv, TermoveEnvSubset } from "@/app/waveenv/waveenv";
+import { SettingsKeyAtomFnType, useTermoveEnv, TermoveEnv, TermoveEnvSubset } from "@/app/waveenv/waveenv";
 import { shouldIncludeWidgetForWorkspace } from "@/app/workspace/widgetfilter";
+import { WorkspaceLayoutModel } from "@/app/workspace/workspace-layout-model";
 import { ExternalTileDragItemType } from "@/layout/lib/drag";
 import { modalsModel } from "@/store/modalmodel";
 import { fireAndForget, isBlank, makeIconClass } from "@/util/util";
@@ -26,6 +28,7 @@ import { makeWidgetDragItem } from "./widget-drag";
 
 export type WidgetsEnv = TermoveEnvSubset<{
     isDev: TermoveEnv["isDev"];
+    isMacOS: TermoveEnv["isMacOS"];
     electron: {
         openBuilder: TermoveEnv["electron"]["openBuilder"];
     };
@@ -38,6 +41,7 @@ export type WidgetsEnv = TermoveEnvSubset<{
         workspaceId: TermoveEnv["atoms"]["workspaceId"];
         hasCustomAIPresetsAtom: TermoveEnv["atoms"]["hasCustomAIPresetsAtom"];
     };
+    getSettingsKeyAtom: SettingsKeyAtomFnType<"app:tabbar" | "app:hideaibutton">;
     createBlock: TermoveEnv["createBlock"];
     createBlockAtLayoutPosition: TermoveEnv["createBlockAtLayoutPosition"];
     showContextMenu: TermoveEnv["showContextMenu"];
@@ -66,8 +70,29 @@ async function handleWidgetSelect(widget: WidgetConfigType, env: WidgetsEnv) {
 }
 
 const Widget = memo(({ widget, mode, env }: WidgetPropsType) => {
-    const [isTruncated, setIsTruncated] = useState(false);
-    const labelRef = useRef<HTMLDivElement>(null);
+    const t = useUiText();
+    const labels: Record<string, string> = {
+        terminal: "终端",
+        files: "文件",
+        git: "Git",
+        web: "网页",
+        sysinfo: "系统信息",
+        processes: "进程",
+        remote: "远程运维",
+        "Remote tools": "远程运维",
+    };
+    const descriptions: Record<string, string> = {
+        remote: t(
+            "Remote Operations: SFTP file transfer, SSH tunnels, batch commands, RDP/VNC & serial",
+            "远程运维：SFTP 双栏传文件、SSH 端口转发、多机执行、远程桌面与串口"
+        ),
+        "Remote tools": t(
+            "Remote Operations: SFTP file transfer, SSH tunnels, batch commands, RDP/VNC & serial",
+            "远程运维：SFTP 双栏传文件、SSH 端口转发、多机执行、远程桌面与串口"
+        ),
+    };
+    const label = t(widget.label ?? "", labels[widget.label] ?? widget.label ?? "");
+    const tooltipText = descriptions[widget.label] ?? widget.description ?? label;
     const dragRef = useRef<HTMLDivElement>(null);
     const [{ isDragging }, drag] = useDrag(
         () => ({
@@ -82,40 +107,16 @@ const Widget = memo(({ widget, mode, env }: WidgetPropsType) => {
         drag(dragRef);
     }, [drag]);
 
-    useEffect(() => {
-        if (mode === "normal" && labelRef.current) {
-            const element = labelRef.current;
-            setIsTruncated(element.scrollWidth > element.clientWidth);
-        }
-    }, [mode, widget.label]);
-
-    const shouldDisableTooltip = mode !== "normal" ? false : !isTruncated;
-
     return (
-        <Tooltip
-            content={widget.description || widget.label}
-            placement="left"
-            disable={shouldDisableTooltip}
-            divRef={dragRef}
-            divClassName={clsx(
-                "flex flex-col justify-center items-center w-full py-1.5 pr-0.5 text-secondary overflow-hidden rounded-sm hover:bg-hoverbg hover:text-white cursor-pointer",
-                mode === "supercompact" ? "text-sm" : "text-lg",
-                isDragging && "opacity-50",
-                widget["display:hidden"] && "hidden"
-            )}
-            divOnClick={() => handleWidgetSelect(widget, env)}
-        >
-            <div style={{ color: widget.color }}>
-                <i className={makeIconClass(widget.icon, true, { defaultIcon: "browser" })}></i>
-            </div>
-            {mode === "normal" && !isBlank(widget.label) ? (
-                <div
-                    ref={labelRef}
-                    className="text-xxs mt-0.5 w-full px-0.5 text-center whitespace-nowrap overflow-hidden text-ellipsis"
-                >
-                    {widget.label}
-                </div>
-            ) : null}
+        <Tooltip content={tooltipText} placement="left" divRef={dragRef}
+            divClassName={clsx("w-full", isDragging && "opacity-50", widget["display:hidden"] && "hidden")}>
+            <button type="button" aria-label={label || widget.description} title={label}
+                className={clsx("flex flex-col justify-center items-center w-full py-1.5 text-secondary rounded-sm hover:bg-hoverbg hover:text-white focus-visible:outline-accent cursor-pointer",
+                    mode === "supercompact" ? "text-sm" : "text-lg")}
+                onClick={() => handleWidgetSelect(widget, env)}>
+                <i style={{color: widget.color}} className={makeIconClass(widget.icon, true, { defaultIcon: "browser" })} />
+                {mode === "normal" && label && <span className="text-xxs mt-0.5 w-full px-0.5 break-words text-center">{label}</span>}
+            </button>
         </Tooltip>
     );
 });
@@ -130,15 +131,16 @@ function calculateGridSize(appCount: number): number {
 }
 
 function SettingsTooltipContent({ hasConfigErrors }: { hasConfigErrors: boolean }) {
+    const t = useUiText();
     if (!hasConfigErrors) {
-        return "Settings & Help";
+        return t("Settings & Help", "设置与帮助");
     }
     return (
         <div className="flex flex-col p-1">
-            <div className="mb-1">Settings &amp; Help</div>
+            <div className="mb-1">{t("Settings & Help", "设置与帮助")}</div>
             <div className="flex items-center gap-1 mt-0.5 text-error">
                 <i className="fa fa-solid fa-circle-exclamation"></i>
-                <span>Config Errors</span>
+                <span>{t("Config Errors", "配置错误")}</span>
             </div>
         </div>
     );
@@ -276,6 +278,7 @@ const AppsFloatingWindow = memo(({ isOpen, onClose, referenceElement }: Floating
 
 const SettingsFloatingWindow = memo(
     ({ isOpen, onClose, referenceElement, hasConfigErrors }: FloatingWindowPropsType) => {
+        const t = useUiText();
         const env = useTermoveEnv<WidgetsEnv>();
         const { refs, floatingStyles, context } = useFloating({
             open: isOpen,
@@ -296,15 +299,20 @@ const SettingsFloatingWindow = memo(
         const menuItems = [
             {
                 icon: "laptop-mobile",
-                label: "Cross-device sessions",
+                label: t("Cross-device sessions", "主机与持久会话"),
                 onClick: () => {
                     env.createBlock({ meta: { view: "sessions" } }, false, true);
                     onClose();
                 },
             },
             {
+                icon: "stethoscope",
+                label: t("Diagnostics and local data", "诊断与本地数据"),
+                onClick: () => { onClose(); modalsModel.pushModal("DesktopDiagnostics"); },
+            },
+            {
                 icon: "gear",
-                label: "Settings",
+                label: t("Settings", "设置"),
                 hasError: hasConfigErrors,
                 onClick: () => {
                     const blockDef: BlockDef = {
@@ -318,7 +326,7 @@ const SettingsFloatingWindow = memo(
             },
             {
                 icon: "lightbulb",
-                label: "Tips",
+                label: t("Tips", "操作提示"),
                 onClick: () => {
                     const blockDef: BlockDef = {
                         meta: {
@@ -331,7 +339,7 @@ const SettingsFloatingWindow = memo(
             },
             {
                 icon: "lock",
-                label: "Secrets",
+                label: t("Secrets", "凭据"),
                 onClick: () => {
                     const blockDef: BlockDef = {
                         meta: {
@@ -345,22 +353,22 @@ const SettingsFloatingWindow = memo(
             },
             {
                 icon: "book-open",
-                label: "Release Notes",
+                label: t("Release Notes", "发布说明"),
                 onClick: () => {
-                    modalsModel.pushModal("UpgradeOnboardingPatch", { isReleaseNotes: true });
+                    env.createBlock({ meta: { view: "help", file: "release" } }, false, true);
                     onClose();
                 },
             },
             {
                 icon: "circle-question",
-                label: "Help",
+                label: t("Help", "帮助"),
                 onClick: () => {
                     const blockDef: BlockDef = {
                         meta: {
                             view: "help",
                         },
                     };
-                    env.createBlock(blockDef);
+                    env.createBlock(blockDef, false, true);
                     onClose();
                 },
             },
@@ -375,9 +383,9 @@ const SettingsFloatingWindow = memo(
                     className="bg-modalbg border border-border rounded-lg shadow-xl p-2 z-50"
                 >
                     {menuItems.map((item, idx) => (
-                        <div
+                        <button
                             key={idx}
-                            className="flex items-center gap-3 px-3 py-2 rounded hover:bg-hoverbg cursor-pointer transition-colors text-secondary hover:text-white"
+                            className="flex w-full items-center gap-3 px-3 py-2 rounded hover:bg-hoverbg cursor-pointer transition-colors text-secondary hover:text-white"
                             onClick={item.onClick}
                         >
                             <div className="text-lg w-5 flex justify-center">
@@ -387,7 +395,7 @@ const SettingsFloatingWindow = memo(
                             {item.hasError && (
                                 <i className="fa fa-solid fa-circle-exclamation text-error text-[14px] ml-auto"></i>
                             )}
-                        </div>
+                        </button>
                     ))}
                 </div>
             </FloatingPortal>
@@ -397,11 +405,54 @@ const SettingsFloatingWindow = memo(
 
 SettingsFloatingWindow.displayName = "SettingsFloatingWindow";
 
+const WidgetsAIButton = memo(({ mode }: { mode: "normal" | "compact" | "supercompact" }) => {
+    const t = useUiText();
+    const aiPanelOpen = useAtomValue(WorkspaceLayoutModel.getInstance().panelVisibleAtom);
+
+    const onClick = () => {
+        const currentVisible = WorkspaceLayoutModel.getInstance().getAIPanelVisible();
+        WorkspaceLayoutModel.getInstance().setAIPanelVisible(!currentVisible);
+    };
+
+    const tooltip = aiPanelOpen
+        ? t("Hide Termove AI (⌘⇧A)", "收起 Termove AI（⌘⇧A）")
+        : t("Open Termove AI (⌘⇧A)", "打开 Termove AI（⌘⇧A）");
+
+    return (
+        <div className="w-full pb-1 mb-1 border-b border-white/10">
+            <Tooltip content={tooltip} placement="left" divClassName="w-full">
+                <button
+                    type="button"
+                    aria-label={t("Toggle Termove AI panel", "切换 Termove AI 面板")}
+                    aria-expanded={aiPanelOpen}
+                    aria-pressed={aiPanelOpen}
+                    onClick={onClick}
+                    className={clsx(
+                        "flex flex-col justify-center items-center w-full py-1.5 rounded-sm transition-colors focus-visible:outline-accent cursor-pointer",
+                        mode === "supercompact" ? "text-sm" : "text-lg",
+                        aiPanelOpen
+                            ? "bg-accent/15 text-accent hover:bg-accent/25"
+                            : "text-secondary hover:bg-hoverbg hover:text-white"
+                    )}
+                >
+                    <i className="fa fa-sparkles" aria-hidden="true" />
+                    {mode === "normal" && <span className="text-xxs mt-0.5 w-full px-0.5 text-center">AI</span>}
+                </button>
+            </Tooltip>
+        </div>
+    );
+});
+WidgetsAIButton.displayName = "WidgetsAIButton";
+
 const Widgets = memo(() => {
+    const t = useUiText();
     const env = useTermoveEnv<WidgetsEnv>();
     const fullConfig = useAtomValue(env.atoms.fullConfigAtom);
     const hasConfigErrors = useAtomValue(env.atoms.hasConfigErrors);
     const workspaceId = useAtomValue(env.atoms.workspaceId);
+    const tabBarPosition = useAtomValue(env.getSettingsKeyAtom("app:tabbar")) ?? "top";
+    const hideAiButton = useAtomValue(env.getSettingsKeyAtom("app:hideaibutton"));
+    const showSidebarAiToggle = env.isMacOS() && tabBarPosition === "left" && !hideAiButton;
     const [mode, setMode] = useState<"normal" | "compact" | "supercompact">("normal");
     const containerRef = useRef<HTMLDivElement>(null);
     const measurementRef = useRef<HTMLDivElement>(null);
@@ -414,9 +465,9 @@ const Widgets = memo(() => {
     const widgets = sortByDisplayOrder(filteredWidgets);
 
     const [isAppsOpen, setIsAppsOpen] = useState(false);
-    const appsButtonRef = useRef<HTMLDivElement>(null);
+    const appsButtonRef = useRef<HTMLButtonElement>(null);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
-    const settingsButtonRef = useRef<HTMLDivElement>(null);
+    const settingsButtonRef = useRef<HTMLButtonElement>(null);
 
     const checkModeNeeded = useCallback(() => {
         if (!containerRef.current || !measurementRef.current) return;
@@ -431,7 +482,7 @@ const Widgets = memo(() => {
             newMode = "compact";
 
             // Calculate total widget count for supercompact check
-            const totalWidgets = (widgets?.length || 0) + 1;
+            const totalWidgets = (widgets?.length || 0) + 1 + (showSidebarAiToggle ? 1 : 0);
             const minHeightPerWidget = 32;
             const requiredHeight = totalWidgets * minHeightPerWidget;
 
@@ -443,7 +494,7 @@ const Widgets = memo(() => {
         if (newMode !== mode) {
             setMode(newMode);
         }
-    }, [mode, widgets]);
+    }, [mode, widgets, showSidebarAiToggle]);
 
     useEffect(() => {
         const resizeObserver = new ResizeObserver(() => {
@@ -488,11 +539,12 @@ const Widgets = memo(() => {
         <>
             <div
                 ref={containerRef}
-                className="flex flex-col w-12 overflow-hidden py-1 -ml-1 select-none shrink-0"
+                className={clsx("flex flex-col overflow-hidden py-1 -ml-1 select-none shrink-0", mode === "normal" ? "w-16" : "w-12")}
                 onContextMenu={handleWidgetsBarContextMenu}
             >
                 {mode === "supercompact" ? (
                     <>
+                        {showSidebarAiToggle && <WidgetsAIButton mode={mode} />}
                         <div className="grid grid-cols-2 gap-0 w-full">
                             {widgets?.map((data, idx) => (
                                 <Widget key={`widget-${idx}`} widget={data} mode={mode} env={env} />
@@ -501,7 +553,7 @@ const Widgets = memo(() => {
                         <div className="flex-grow" />
                         <div className="grid grid-cols-2 gap-0 w-full">
                             {env.isDev() || featureTermoveAppBuilder ? (
-                                <div
+                                <button type="button" aria-label={t("Local TermoveApps", "本机应用")}
                                     ref={appsButtonRef}
                                     className="flex flex-col justify-center items-center w-full py-1.5 pr-0.5 text-secondary text-sm overflow-hidden rounded-sm hover:bg-hoverbg hover:text-white cursor-pointer"
                                     onClick={() => setIsAppsOpen(!isAppsOpen)}
@@ -511,9 +563,9 @@ const Widgets = memo(() => {
                                             <i className={makeIconClass("cube", true)}></i>
                                         </div>
                                     </Tooltip>
-                                </div>
+                                </button>
                             ) : null}
-                            <div
+                            <button type="button" aria-label={t("Settings & Help", "设置与帮助")}
                                 ref={settingsButtonRef}
                                 className="flex flex-col justify-center items-center w-full py-1.5 pr-0.5 text-secondary text-sm overflow-hidden rounded-sm hover:bg-hoverbg hover:text-white cursor-pointer"
                                 onClick={() => setIsSettingsOpen(!isSettingsOpen)}
@@ -530,17 +582,18 @@ const Widgets = memo(() => {
                                         )}
                                     </div>
                                 </Tooltip>
-                            </div>
+                            </button>
                         </div>
                     </>
                 ) : (
                     <>
+                        {showSidebarAiToggle && <WidgetsAIButton mode={mode} />}
                         {widgets?.map((data, idx) => (
                             <Widget key={`widget-${idx}`} widget={data} mode={mode} env={env} />
                         ))}
                         <div className="flex-grow" />
                         {env.isDev() || featureTermoveAppBuilder ? (
-                            <div
+                            <button type="button" aria-label={t("Local TermoveApps", "本机应用")}
                                 ref={appsButtonRef}
                                 className="flex flex-col justify-center items-center w-full py-1.5 pr-0.5 text-secondary text-lg overflow-hidden rounded-sm hover:bg-hoverbg hover:text-white cursor-pointer"
                                 onClick={() => setIsAppsOpen(!isAppsOpen)}
@@ -552,14 +605,14 @@ const Widgets = memo(() => {
                                         </div>
                                         {mode === "normal" && (
                                             <div className="text-xxs mt-0.5 w-full px-0.5 text-center whitespace-nowrap overflow-hidden text-ellipsis">
-                                                apps
+                                                {t("apps", "应用")}
                                             </div>
                                         )}
                                     </div>
                                 </Tooltip>
-                            </div>
+                            </button>
                         ) : null}
-                        <div
+                        <button type="button" aria-label={t("Settings & Help", "设置与帮助")}
                             ref={settingsButtonRef}
                             className="flex flex-col justify-center items-center w-full py-1.5 pr-0.5 text-secondary text-lg overflow-hidden rounded-sm hover:bg-hoverbg hover:text-white cursor-pointer"
                             onClick={() => setIsSettingsOpen(!isSettingsOpen)}
@@ -580,12 +633,12 @@ const Widgets = memo(() => {
                                     </div>
                                     {mode === "normal" && (
                                         <div className="text-xxs mt-0.5 w-full px-0.5 text-center whitespace-nowrap overflow-hidden text-ellipsis">
-                                            settings
+                                            {t("settings", "设置")}
                                         </div>
                                     )}
                                 </div>
                             </Tooltip>
-                        </div>
+                        </button>
                     </>
                 )}
                 {env.isDev() ? (
@@ -614,9 +667,15 @@ const Widgets = memo(() => {
             )}
 
             <div
-                ref={measurementRef}
-                className="flex flex-col w-12 py-1 -ml-1 select-none absolute -z-10 opacity-0 pointer-events-none"
+                ref={measurementRef} inert aria-hidden="true"
+                className="flex flex-col w-16 py-1 -ml-1 select-none absolute -z-10 opacity-0 pointer-events-none"
             >
+                {showSidebarAiToggle && (
+                    <div className="flex flex-col justify-center items-center w-full py-1.5 mb-1 border-b border-white/10 text-lg">
+                        <i className="fa fa-sparkles" />
+                        <div className="text-xxs mt-0.5 w-full px-0.5 text-center">AI</div>
+                    </div>
+                )}
                 {widgets?.map((data, idx) => (
                     <Widget key={`measurement-widget-${idx}`} widget={data} mode="normal" env={env} />
                 ))}

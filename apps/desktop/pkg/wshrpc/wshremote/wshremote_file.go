@@ -5,6 +5,7 @@ package wshremote
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/panichandler"
@@ -31,6 +33,8 @@ import (
 const RemoteFileTransferSizeLimit = 32 * 1024 * 1024
 
 var DisableRecursiveFileOpts = true
+
+var conditionalWriteMu sync.Mutex
 
 // prepareDestForCopy resolves the final destination path and handles overwrite logic.
 // destPath is the raw destination path (may be a directory or file path).
@@ -516,6 +520,44 @@ func (*ServerImpl) RemoteWriteFileCommand(ctx context.Context, data wshrpc.FileD
 	n, err := base64.StdEncoding.Decode(dataBytes, []byte(data.Data64))
 	if err != nil {
 		return fmt.Errorf("cannot decode base64 data: %w", err)
+	}
+	if opts := data.Info.Opts; opts != nil && opts.ExpectedSHA256 != "" {
+		if !truncate || append || atOffset != 0 {
+			return fmt.Errorf("conditional saves require a complete replacement")
+		}
+		conditionalWriteMu.Lock()
+		defer conditionalWriteMu.Unlock()
+		if opts.ExpectedSHA256 == "absent" {
+			file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, createMode)
+			if errors.Is(err, fs.ErrExist) {
+				return fmt.Errorf("file changed since editing began")
+			}
+			if err != nil {
+				return err
+			}
+			_, writeErr := file.Write(dataBytes[:n])
+			closeErr := file.Close()
+			return errors.Join(writeErr, closeErr)
+		}
+		file, err := os.OpenFile(path, os.O_RDWR, 0)
+		if errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("file changed since editing began")
+		}
+		if err != nil {
+			return err
+		}
+		defer file.Close()
+		hash := sha256.New()
+		if _, err = io.Copy(hash, io.LimitReader(file, RemoteFileTransferSizeLimit+1)); err != nil {
+			return err
+		}
+		if fmt.Sprintf("%x", hash.Sum(nil)) != opts.ExpectedSHA256 {
+			return fmt.Errorf("file changed since editing began")
+		}
+		if _, err = file.WriteAt(dataBytes[:n], 0); err != nil {
+			return err
+		}
+		return file.Truncate(int64(n))
 	}
 	finfo, err := os.Stat(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {

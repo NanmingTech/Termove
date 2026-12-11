@@ -5,9 +5,20 @@ import { contextBridge, ipcRenderer, Rectangle, webUtils, WebviewTag } from "ele
 
 // update type in custom.d.ts (ElectronApi type)
 contextBridge.exposeInMainWorld("api", {
+    desktopDiagnostics: () => ipcRenderer.invoke("desktop-diagnostics"),
     getAuthKey: () => ipcRenderer.sendSync("get-auth-key"),
     getIsDev: () => ipcRenderer.sendSync("get-is-dev"),
     getPlatform: () => ipcRenderer.sendSync("get-platform"),
+    remoteTools: (action: RemoteToolAction) => ipcRenderer.invoke("remote-tools", action),
+    sessionWatches: (action: SessionWatchAction) => ipcRenderer.invoke("session-watches", action),
+    verifyPersonalOpenAIKey: (key: string, model: string) => ipcRenderer.invoke("verify-personal-openai-key", key, model),
+    testSavedModel: (id: string, endpoint: string) => ipcRenderer.invoke("test-saved-model", id, endpoint),
+    codexPanelAction: (action: CodexPanelAction) => ipcRenderer.invoke("codex-panel-action", action),
+    onCodexPanelState: (callback: (state: CodexPanelState) => void) => {
+        const listener = (_event: Electron.IpcRendererEvent, state: CodexPanelState) => callback(state);
+        ipcRenderer.on("codex-panel-state", listener);
+        return () => { ipcRenderer.removeListener("codex-panel-state", listener); };
+    },
     getCursorPoint: () => ipcRenderer.sendSync("get-cursor-point"),
     getUserName: () => ipcRenderer.sendSync("get-user-name"),
     getHostName: () => ipcRenderer.sendSync("get-host-name"),

@@ -14,6 +14,20 @@ import { PlatformProvider, PlatformSelectorButton } from "@site/src/components/p
 <br/><br/>
 Context-aware terminal assistant with access to terminal output, widgets, and filesystem.
 
+Open **AI** to choose how to work:
+
+- **Chat with Codex in this panel** connects to Codex installed on this computer. Choose a folder, check the account shown in the panel and send a message. **Sign in with ChatGPT** opens a browser if you need to sign in. Use **Open Codex in terminal** for the CLI.
+- **Add an OpenAI API key** checks whether your key can access the selected model, then stores the key in your system keyring. Messages are billed to your API account.
+- **Configure other providers or local models** opens your model configuration. Your saved personal models are available in the panel.
+
+## Working with personal Codex
+
+To discuss terminal output, select the relevant lines in a terminal and choose **Add terminal selection**. Use **Add text file…** for a local text file or log. Review the included text, remove private details and choose **Send to Codex**. When Codex requests approval, review the action and choose **Allow once** or **Decline**. **Stop response** interrupts the current turn.
+
+Use **Load recent chats** to reopen a conversation on this computer. To resume from another device with terminal access to the same host and Codex account, use the resume command shown for the chat. The panel shows the account currently used by the local Codex installation. Signing out also affects Codex on this computer.
+
+For a personal OpenAI-compatible service, add the model ID and chat completions URL under **Personal models**. Choose a saved credential from **Secrets** if the service requires one. Apply the change, save the configuration and choose **Test saved model** to check the service's model list.
+
 ## Keyboard Shortcuts
 
 | Shortcut | Action |
@@ -26,7 +40,7 @@ Context-aware terminal assistant with access to terminal output, widgets, and fi
 
 ## Widget Context Toggle
 
-Controls AI's access to your workspace:
+For configured model providers, this toggle controls access to your workspace:
 
 **ON**: AI can read terminal output, capture widget screenshots, access files/directories (with approval), navigate web widgets, and use custom widget tools. Use for debugging, code analysis, and workspace tasks.
 
@@ -87,20 +101,12 @@ See the [**Local Models & BYOK guide**](./waveai-modes.mdx) for complete configu
 
 ## Privacy
 
-**Default Termove AI Service:**
-- Messages are proxied through the Termove Cloud AI service (powered by OpenAI's APIs). Please refer to OpenAI's privacy policy for details on how they handle your data.
-- Termove does not store your chats, attachments, or use them for training
-- Usage counters included in anonymous telemetry
-- File access requires explicit approval
-
 **Local Models & BYOK:**
 - When using local models, your chat data never leaves your machine
 - When using BYOK with cloud providers, requests are sent directly to your chosen provider
 - Refer to your provider's privacy policy for details on how they handle your data
 
 :::info Under Active Development
-Termove AI is in active beta with included AI credits while we refine the experience. Share feedback in our [Discord](https://discord.gg/XfvZ334gwU).
-
 **Coming Soon:**
 - **Remote File Access**: Read files on SSH-connected systems
 - **Command Execution**: Run terminal commands with approval

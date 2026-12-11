@@ -1,12 +1,15 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { uiText } from "@/app/store/ui-language";
 import { BlockNodeModel } from "@/app/block/blocktypes";
 import { globalStore } from "@/app/store/jotaiStore";
 import type { TabModel } from "@/app/store/tab-model";
 import { makeORef } from "@/app/store/wos";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { SecretsContent } from "@/app/view/waveconfig/secretscontent";
+import { GeneralSettings } from "./generalsettings";
+import { TermoveAIVisualContent } from "./waveaivisual";
 import { TermoveConfigView } from "@/app/view/waveconfig/waveconfig";
 import type { TermoveConfigEnv } from "@/app/view/waveconfig/waveconfigenv";
 import { base64ToString, stringToBase64 } from "@/util/util";
@@ -59,6 +62,7 @@ function makeConfigFiles(isWindows: boolean): ConfigFile[] {
     return [
         {
             name: "General",
+            visualComponent: GeneralSettings,
             path: "settings.json",
             language: "json",
             docsUrl: "https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/config.mdx",
@@ -87,7 +91,7 @@ function makeConfigFiles(isWindows: boolean): ConfigFile[] {
             docsUrl: "https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/waveai-modes.mdx",
             validator: validateTermoveAiJson,
             hasJsonView: true,
-            // visualComponent: TermoveAIVisualContent,
+            visualComponent: TermoveAIVisualContent,
         },
         {
             name: "Tab Backgrounds",
@@ -169,7 +173,7 @@ export class TermoveConfigViewModel implements ViewModel {
         this.env = waveEnv as TermoveConfigEnv;
         this.configDir = this.env.electron.getConfigDir();
         const platform = this.env.electron.getPlatform();
-        this.saveShortcut = platform === "darwin" ? "Cmd+S" : "Alt+S";
+        this.saveShortcut = platform === "darwin" ? "Cmd+S" : "Ctrl+S";
 
         this.selectedFileAtom = atom(null) as PrimitiveAtom<ConfigFile>;
         this.fileContentAtom = atom("");
@@ -260,14 +264,17 @@ export class TermoveConfigViewModel implements ViewModel {
     }
 
     hasChanges(): boolean {
-        return globalStore.get(this.hasEditedAtom);
+        return globalStore.get(this.hasEditedAtom) || !!(globalStore.get(this.selectedSecretAtom) && globalStore.get(this.secretEdited)) || (globalStore.get(this.isAddingNewAtom) && !!(globalStore.get(this.newSecretNameAtom) || globalStore.get(this.newSecretValueAtom)));
     }
 
+    hasUnsavedEdits() { return this.hasChanges() || globalStore.get(this.isSavingAtom); }
+
     confirmDiscardChanges(): boolean {
+        if (globalStore.get(this.isSavingAtom)) return false;
         if (!this.hasChanges()) {
             return true;
         }
-        return window.confirm("You have unsaved changes. Discard and continue?");
+        return window.confirm(uiText("You have unsaved changes. Discard and continue?", "放弃未保存的更改并继续？"));
     }
 
     discardChanges() {
@@ -282,7 +289,12 @@ export class TermoveConfigViewModel implements ViewModel {
         globalStore.set(this.hasEditedAtom, true);
     }
 
+    private fileRequest = 0;
+
     async loadFile(file: ConfigFile) {
+        const request = ++this.fileRequest;
+        this.closeSecretView();
+        this.cancelAddingSecret();
         globalStore.set(this.isLoadingAtom, true);
         globalStore.set(this.errorMessageAtom, null);
         globalStore.set(this.hasEditedAtom, false);
@@ -304,6 +316,7 @@ export class TermoveConfigViewModel implements ViewModel {
             const fileData = await this.env.rpc.FileReadCommand(TabRpcClient, {
                 info: { path: fullPath },
             });
+            if (request !== this.fileRequest) return;
             const content = fileData?.data64 ? base64ToString(fileData.data64) : "";
             globalStore.set(this.originalContentAtom, content);
             if (content.trim() === "") {
@@ -317,15 +330,17 @@ export class TermoveConfigViewModel implements ViewModel {
                 meta: { file: file.path },
             });
         } catch (err) {
+            if (request !== this.fileRequest) return;
             globalStore.set(this.errorMessageAtom, `Failed to load ${file.name}: ${err.message || String(err)}`);
             globalStore.set(this.fileContentAtom, "");
             globalStore.set(this.originalContentAtom, "");
         } finally {
-            globalStore.set(this.isLoadingAtom, false);
+            if (request === this.fileRequest) globalStore.set(this.isLoadingAtom, false);
         }
     }
 
     async saveFile() {
+        if (globalStore.get(this.isSavingAtom)) return;
         const selectedFile = globalStore.get(this.selectedFileAtom);
         if (!selectedFile) return;
 
@@ -342,9 +357,11 @@ export class TermoveConfigViewModel implements ViewModel {
                     info: { path: fullPath },
                     data64: stringToBase64(""),
                 });
-                globalStore.set(this.fileContentAtom, "");
                 globalStore.set(this.originalContentAtom, "");
-                globalStore.set(this.hasEditedAtom, false);
+                if (globalStore.get(this.fileContentAtom) === fileContent) {
+                    globalStore.set(this.fileContentAtom, "");
+                    globalStore.set(this.hasEditedAtom, false);
+                }
             } catch (err) {
                 globalStore.set(
                     this.errorMessageAtom,
@@ -384,9 +401,11 @@ export class TermoveConfigViewModel implements ViewModel {
                     info: { path: fullPath },
                     data64: stringToBase64(formatted),
                 });
-                globalStore.set(this.fileContentAtom, formatted);
                 globalStore.set(this.originalContentAtom, formatted);
-                globalStore.set(this.hasEditedAtom, false);
+                if (globalStore.get(this.fileContentAtom) === fileContent) {
+                    globalStore.set(this.fileContentAtom, formatted);
+                    globalStore.set(this.hasEditedAtom, false);
+                }
             } catch (err) {
                 globalStore.set(
                     this.errorMessageAtom,
@@ -438,7 +457,10 @@ export class TermoveConfigViewModel implements ViewModel {
         }
     }
 
+    secretEdited = atom(false);
+
     async viewSecret(name: string) {
+        globalStore.set(this.secretEdited, false);
         globalStore.set(this.errorMessageAtom, null);
         globalStore.set(this.selectedSecretAtom, name);
         globalStore.set(this.secretShownAtom, false);
@@ -446,6 +468,8 @@ export class TermoveConfigViewModel implements ViewModel {
     }
 
     closeSecretView() {
+        globalStore.set(this.secretEdited, false);
+        globalStore.set(this.secretShownAtom, false);
         globalStore.set(this.selectedSecretAtom, null);
         globalStore.set(this.secretValueAtom, "");
         globalStore.set(this.errorMessageAtom, null);
@@ -463,6 +487,7 @@ export class TermoveConfigViewModel implements ViewModel {
         try {
             const secrets = await this.env.rpc.GetSecretsCommand(TabRpcClient, [selectedSecret]);
             const value = secrets[selectedSecret];
+            if (globalStore.get(this.selectedSecretAtom) !== selectedSecret) return;
             if (value !== undefined) {
                 globalStore.set(this.secretValueAtom, value);
                 globalStore.set(this.secretShownAtom, true);
@@ -480,7 +505,7 @@ export class TermoveConfigViewModel implements ViewModel {
         const selectedSecret = globalStore.get(this.selectedSecretAtom);
         const secretValue = globalStore.get(this.secretValueAtom);
 
-        if (!selectedSecret) {
+        if (!selectedSecret || !secretValue || !globalStore.get(this.secretEdited) || globalStore.get(this.isLoadingAtom)) {
             return;
         }
 
@@ -510,7 +535,7 @@ export class TermoveConfigViewModel implements ViewModel {
     async deleteSecret() {
         const selectedSecret = globalStore.get(this.selectedSecretAtom);
 
-        if (!selectedSecret) {
+        if (!selectedSecret || !window.confirm(uiText(`Permanently delete the credential ${selectedSecret} from this device?`, `从这台设备永久删除凭据 ${selectedSecret}？`))) {
             return;
         }
 
@@ -548,6 +573,11 @@ export class TermoveConfigViewModel implements ViewModel {
 
         if (!name) {
             globalStore.set(this.errorMessageAtom, "Secret name cannot be empty");
+            return;
+        }
+
+        if (!value) {
+            globalStore.set(this.errorMessageAtom, "Enter a credential value before saving.");
             return;
         }
 

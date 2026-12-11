@@ -232,7 +232,7 @@ func Status(ctx context.Context, cwd string) (*StatusData, error) {
 		return nil, err
 	}
 	status.Cwd = normalizedCwd
-	status.Root = strings.TrimSpace(root)
+	status.Root = filepath.FromSlash(strings.TrimSpace(root))
 	return status, nil
 }
 
@@ -320,6 +320,9 @@ func FileDiff(ctx context.Context, cwd string, path string, origPath string, sta
 
 func resolveReviewBase(ctx context.Context, cwd string, base string) (string, error) {
 	trimmedBase := strings.TrimSpace(base)
+	if strings.HasPrefix(trimmedBase, "-") {
+		return "", fmt.Errorf("enter a branch name or revision")
+	}
 	candidates := make([]string, 0, 5)
 	if trimmedBase != "" {
 		candidates = append(candidates, trimmedBase)

@@ -31,18 +31,21 @@ class CodexWorkspace(private val context: Context) {
         val mode = launch.mode.takeIf { it in listOf("chat", "terminal") } ?: preferred
         if (mode == "ask") launches += launch else answer(launch, mode)
     }
+    fun openChat(origin: ShellSession, cwd: File) {
+        check(sessions.size < 8) { "最多同时打开 8 个 Codex 对话，请先关闭一个。" }
+        val id = UUID.randomUUID().toString()
+        val client = CodexController(context, CodexController.checkedDirectory(cwd), "codex_session_$id")
+        val session = CodexSession(id, ++sequence, origin, client)
+        sessions += session
+        selected = session
+        openRequest = session
+        client.connect()
+    }
     fun answer(launch: CodexLaunch, mode: String, remember: Boolean = false) {
         launches.remove(launch)
         if (!launch.request.exists() || !launch.origin.running) return
         runCatching {
-            if (mode == "chat") {
-                check(sessions.size < 8) { "最多同时打开 8 个 Codex 对话，请先关闭一个。" }
-                val id = UUID.randomUUID().toString()
-                val client = CodexController(context, CodexController.checkedDirectory(launch.cwd), "codex_session_$id")
-                val session = CodexSession(id, ++sequence, launch.origin, client)
-                sessions += session; selected = session; openRequest = session
-                client.connect()
-            }
+            if (mode == "chat") openChat(launch.origin, launch.cwd)
             if (remember) preference(mode)
             File(launch.request.path + ".reply").writeText(mode + "\n")
         }.onFailure {

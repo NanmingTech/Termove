@@ -35,6 +35,7 @@ class QuickTipsViewModel implements ViewModel {
 function QuickTipsView({ model }: { model: QuickTipsViewModel }) {
     return (
         <div className="px-[5px] py-[10px] overflow-auto w-full">
+            <button className="rounded border border-border px-2 py-1 mb-2" onClick={() => model.nodeModel.onClose()}>Close tips</button>
             <QuickTips />
         </div>
     );

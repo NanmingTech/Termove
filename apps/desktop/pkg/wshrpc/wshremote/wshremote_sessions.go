@@ -10,6 +10,20 @@ import (
 	"github.com/NanmingTech/Termove/protocols/sessionhost"
 )
 
+func (impl *ServerImpl) RemoteSessionDevicesCommand(ctx context.Context, data wshrpc.SessionDeviceRequest) (*wshrpc.SessionDeviceList, error) {
+	r, err := sessionhost.ManageRelayDevices(data.Action, data.ID, data.Name)
+	return (*wshrpc.SessionDeviceList)(r), err
+}
+
+func (impl *ServerImpl) RemoteSessionTaskCommand(ctx context.Context, data wshrpc.SessionTaskRequest) (string, error) {
+	return sessionhost.OwnerTask(ctx, data.ID, data.Action)
+}
+
+func (impl *ServerImpl) RemoteSessionTeamCommand(ctx context.Context, data wshrpc.SessionTeamRequest) (*wshrpc.SessionTeamRoster, error) {
+	r, err := sessionhost.ManageTeam(ctx, data.SessionID, data.Command)
+	return (*wshrpc.SessionTeamRoster)(r), err
+}
+
 func (impl *ServerImpl) RemoteSessionListCommand(ctx context.Context) (*wshrpc.SessionListData, error) {
 	path, err := impl.getWshPath()
 	if err != nil {

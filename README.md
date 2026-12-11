@@ -4,6 +4,8 @@ Termove 是南溟科技（Nanming Tech）开发的跨设备 AI 终端，支持 m
 
 <img src="docs/brand/termove/termove.svg" width="80" height="80" alt="Termove">
 
+当前开发版也可将 Windows 作为持久会话主机。仓库中的 iPhone 和 iPad 客户端通过自托管中继预览和接管会话，断开后可从另一台设备接续。可在 Xcode 模拟器中试用。[iOS 构建与连接说明](apps/ios/README.md)
+
 [官网](https://termove.nanmingtech.com/) · [中文官网](https://termove.nanmingtech.com/zh)
 
 版本从 0.1.0 起在电脑和 Android 上统一；发布同时更新 GitHub 与官网。见[版本与发布约定](docs/versioning.md)。
@@ -13,7 +15,8 @@ Termove 是南溟科技（Nanming Tech）开发的跨设备 AI 终端，支持 m
 ```text
 apps/android/   安卓客户端、终端组件源码、Gradle 工程与设备测试
 apps/desktop/   现有桌面应用、Go 后端与桌面文档站
-protocols/      桌面与安卓共同使用的版本化会话协议
+apps/ios/       iPhone、iPad 中继客户端与 Xcode 模拟器测试
+protocols/      桌面和移动客户端使用的版本化会话与中继协议
 scripts/        Mac mini 本地检查、各平台打包、草稿核对和发布
 docs/           产品调研、MVP 计划与验证记录
 ```

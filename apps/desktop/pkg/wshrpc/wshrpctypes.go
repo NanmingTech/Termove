@@ -9,7 +9,6 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/google/uuid"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat/uctypes"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/baseds"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/telemetry/telemetrydata"
@@ -17,6 +16,7 @@ import (
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/waveobj"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wconfig"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wps"
+	"github.com/google/uuid"
 )
 
 type RespOrErrorUnion[T any] struct {
@@ -35,6 +35,12 @@ type MultiArg struct {
 // * after modifying WshRpcInterface, run `task generate` to regnerate bindings
 
 type WshRpcInterface interface {
+	SessionDevicesCommand(ctx context.Context, data SessionDeviceRequest) (*SessionDeviceList, error)
+	RemoteSessionDevicesCommand(ctx context.Context, data SessionDeviceRequest) (*SessionDeviceList, error)
+	SessionTeamCommand(ctx context.Context, data SessionTeamRequest) (*SessionTeamRoster, error)
+	SessionTaskCommand(ctx context.Context, data SessionTaskRequest) (string, error)
+	RemoteSessionTaskCommand(ctx context.Context, data SessionTaskRequest) (string, error)
+	RemoteSessionTeamCommand(ctx context.Context, data SessionTeamRequest) (*SessionTeamRoster, error)
 	SessionListCommand(ctx context.Context, data SessionRequest) (*SessionListData, error)
 	SessionCreateCommand(ctx context.Context, data SessionRequest) (*SessionInfo, error)
 	RemoteSessionListCommand(ctx context.Context) (*SessionListData, error)
@@ -422,6 +428,7 @@ func (m MetaSettingsType) MarshalJSON() ([]byte, error) {
 
 type ConnConfigRequest struct {
 	Host        string              `json:"host"`
+	Remove      bool                `json:"remove,omitempty"`
 	MetaMapType waveobj.MetaMapType `json:"metamaptype"`
 }
 
@@ -455,10 +462,10 @@ type CommandWebSelectorData struct {
 }
 
 type BlockInfoData struct {
-	BlockId     string            `json:"blockid"`
-	TabId       string            `json:"tabid"`
-	WorkspaceId string            `json:"workspaceid"`
-	Block       *waveobj.Block    `json:"block"`
+	BlockId     string             `json:"blockid"`
+	TabId       string             `json:"tabid"`
+	WorkspaceId string             `json:"workspaceid"`
+	Block       *waveobj.Block     `json:"block"`
 	Files       []*TermoveFileInfo `json:"files"`
 }
 
@@ -657,32 +664,32 @@ type ActivityDisplayType struct {
 }
 
 type ActivityUpdate struct {
-	FgMinutes             int                   `json:"fgminutes,omitempty"`
-	ActiveMinutes         int                   `json:"activeminutes,omitempty"`
-	OpenMinutes           int                   `json:"openminutes,omitempty"`
+	FgMinutes              int                   `json:"fgminutes,omitempty"`
+	ActiveMinutes          int                   `json:"activeminutes,omitempty"`
+	OpenMinutes            int                   `json:"openminutes,omitempty"`
 	TermoveAIFgMinutes     int                   `json:"waveaifgminutes,omitempty"`
 	TermoveAIActiveMinutes int                   `json:"waveaiactiveminutes,omitempty"`
-	NumTabs               int                   `json:"numtabs,omitempty"`
-	NewTab                int                   `json:"newtab,omitempty"`
-	NumBlocks             int                   `json:"numblocks,omitempty"`
-	NumWindows            int                   `json:"numwindows,omitempty"`
-	NumWS                 int                   `json:"numws,omitempty"`
-	NumWSNamed            int                   `json:"numwsnamed,omitempty"`
-	NumSSHConn            int                   `json:"numsshconn,omitempty"`
-	NumWSLConn            int                   `json:"numwslconn,omitempty"`
-	NumMagnify            int                   `json:"nummagnify,omitempty"`
-	TermCommandsRun       int                   `json:"termcommandsrun,omitempty"`
-	NumPanics             int                   `json:"numpanics,omitempty"`
-	NumAIReqs             int                   `json:"numaireqs,omitempty"`
-	Startup               int                   `json:"startup,omitempty"`
-	Shutdown              int                   `json:"shutdown,omitempty"`
-	SetTabTheme           int                   `json:"settabtheme,omitempty"`
-	BuildTime             string                `json:"buildtime,omitempty"`
-	Displays              []ActivityDisplayType `json:"displays,omitempty"`
-	Renderers             map[string]int        `json:"renderers,omitempty"`
-	Blocks                map[string]int        `json:"blocks,omitempty"`
-	WshCmds               map[string]int        `json:"wshcmds,omitempty"`
-	Conn                  map[string]int        `json:"conn,omitempty"`
+	NumTabs                int                   `json:"numtabs,omitempty"`
+	NewTab                 int                   `json:"newtab,omitempty"`
+	NumBlocks              int                   `json:"numblocks,omitempty"`
+	NumWindows             int                   `json:"numwindows,omitempty"`
+	NumWS                  int                   `json:"numws,omitempty"`
+	NumWSNamed             int                   `json:"numwsnamed,omitempty"`
+	NumSSHConn             int                   `json:"numsshconn,omitempty"`
+	NumWSLConn             int                   `json:"numwslconn,omitempty"`
+	NumMagnify             int                   `json:"nummagnify,omitempty"`
+	TermCommandsRun        int                   `json:"termcommandsrun,omitempty"`
+	NumPanics              int                   `json:"numpanics,omitempty"`
+	NumAIReqs              int                   `json:"numaireqs,omitempty"`
+	Startup                int                   `json:"startup,omitempty"`
+	Shutdown               int                   `json:"shutdown,omitempty"`
+	SetTabTheme            int                   `json:"settabtheme,omitempty"`
+	BuildTime              string                `json:"buildtime,omitempty"`
+	Displays               []ActivityDisplayType `json:"displays,omitempty"`
+	Renderers              map[string]int        `json:"renderers,omitempty"`
+	Blocks                 map[string]int        `json:"blocks,omitempty"`
+	WshCmds                map[string]int        `json:"wshcmds,omitempty"`
+	Conn                   map[string]int        `json:"conn,omitempty"`
 }
 
 type ConnExtData struct {

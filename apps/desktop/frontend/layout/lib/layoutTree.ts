@@ -358,6 +358,13 @@ export function insertNode(layoutState: LayoutTreeState, action: LayoutTreeInser
         layoutState.rootNode = action.node;
     } else {
         const insertLoc = findNextInsertLocation(layoutState.rootNode, DEFAULT_MAX_CHILDREN);
+        if (action.node.size === DefaultNodeSize && insertLoc.node.children?.length) {
+            const totalSiblingSize = insertLoc.node.children.reduce(
+                (sum, child) => sum + (Number.isFinite(child.size) && child.size > 0 ? child.size : DefaultNodeSize),
+                0
+            );
+            action.node.size = totalSiblingSize / insertLoc.node.children.length;
+        }
         addChildAt(insertLoc.node, insertLoc.index, action.node);
         if (action.magnified) {
             layoutState.magnifiedNodeId = action.node.id;
@@ -637,11 +644,16 @@ export function splitHorizontal(layoutState: LayoutTreeState, action: LayoutTree
 // ─── SPLIT VERTICAL ─────────────────────────────────────────────────────────────
 
 export function splitVertical(layoutState: LayoutTreeState, action: LayoutTreeSplitVerticalAction) {
-    const { targetNodeId, newNode, position } = action;
+    const { targetNodeId, newNode, position, targetNodeSize } = action;
     const targetNode = findNode(layoutState.rootNode, targetNodeId);
     if (!targetNode) {
         console.error("splitVertical: Target node not found", targetNodeId);
         return;
+    }
+
+    const originalTargetSize = targetNode.size;
+    if (targetNodeSize != null) {
+        targetNode.size = targetNodeSize;
     }
 
     const parent = findParent(layoutState.rootNode, targetNodeId);
@@ -659,7 +671,7 @@ export function splitVertical(layoutState: LayoutTreeState, action: LayoutTreeSp
     } else {
         // Wrap target node in a new vertical group.
         // Create group node with an initial children array so that validation passes.
-        const groupNode = newLayoutNode(FlexDirection.Column, targetNode.size, [targetNode], undefined);
+        const groupNode = newLayoutNode(FlexDirection.Column, originalTargetSize, [targetNode], undefined);
         groupNode.children = position === "before" ? [newNode, targetNode] : [targetNode, newNode];
         if (parent) {
             const index = parent.children.findIndex((child) => child.id === targetNodeId);

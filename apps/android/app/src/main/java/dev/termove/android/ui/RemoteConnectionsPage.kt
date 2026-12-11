@@ -1,6 +1,10 @@
 package dev.termove.android.ui
 
+import androidx.compose.ui.res.stringResource
+import dev.termove.android.R
+
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -17,6 +21,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.termove.android.remote.RemoteConnection
 import dev.termove.android.remote.RemoteConnections
+import dev.termove.android.remote.SessionLink
+import dev.termove.android.remote.RelayAddress
 import dev.termove.android.terminal.TerminalWorkspace
 import java.io.File
 import java.util.UUID
@@ -28,12 +34,13 @@ private fun RemoteField(label: String, value: String, update: (String) -> Unit) 
 
 @Composable
 private fun RemoteChoice(label: String, value: String, choices: List<Pair<String, String>>, select: (String) -> Unit) {
+    val uiResources = androidx.compose.ui.platform.LocalContext.current.resources
     var open by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(label, style = MaterialTheme.typography.labelLarge)
         Box {
             OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth().semantics { contentDescription = label }) {
-                Text(choices.firstOrNull { it.first == value }?.second ?: "请选择", modifier = Modifier.weight(1f))
+                Text(choices.firstOrNull { it.first == value }?.second ?: uiResources.getString(R.string.mobile_choose), modifier = Modifier.weight(1f))
                 Text("▾")
             }
             DropdownMenu(open, { open = false }, modifier = Modifier.heightIn(max = 360.dp)) {
@@ -46,7 +53,8 @@ private fun RemoteChoice(label: String, value: String, choices: List<Pair<String
 }
 
 @Composable
-internal fun RemoteConnectionsPage(workspace: TerminalWorkspace, onTerminal: () -> Unit) {
+internal fun RemoteConnectionsPage(workspace: TerminalWorkspace, sessionLink: String? = null, consumeLink: () -> Unit = {}, onTerminal: () -> Unit) {
+    val uiResources = androidx.compose.ui.platform.LocalContext.current.resources
     val context = LocalContext.current
     val store = remember(workspace) { RemoteConnections(context, workspace.runtime.home) }
     var saved by remember { mutableStateOf(store.load()) }
@@ -58,11 +66,46 @@ internal fun RemoteConnectionsPage(workspace: TerminalWorkspace, onTerminal: () 
     var advanced by rememberSaveable { mutableStateOf(false) }
     var help by rememberSaveable { mutableStateOf(false) }
     var remove by rememberSaveable { mutableStateOf(false) }
-    val selected = saved.firstOrNull { it.id == selectedId }
+    var query by rememberSaveable { mutableStateOf("") }
+    var relay by rememberSaveable {mutableStateOf(false)}
+    var relaySeed by rememberSaveable {mutableStateOf("")}
+    var showImport by rememberSaveable { mutableStateOf(false) }
+    var importText by rememberSaveable { mutableStateOf("") }
+    val matches = saved.filter { (it.choiceLabel + " " + it.group).contains(query, ignoreCase = true) }
+    val selected = matches.firstOrNull { it.id == selectedId }
     fun startEditing(connection: RemoteConnection) {
         draft = connection; targetId = ""; jumpId = ""; advanced = false; editing = true
     }
     var error by remember { mutableStateOf<String?>(null) }
+    var discard by remember { mutableStateOf(false) }
+    var replacement by remember { mutableStateOf<String?>(null) }
+    var pendingHosts by remember { mutableStateOf(emptyList<RemoteConnection>()) }
+    BackHandler(enabled = editing && !discard) { discard = true }
+    BackHandler(enabled = !editing && !relay) { onTerminal() }
+    if (discard) AlertDialog(onDismissRequest = { discard = false }, title = { Text(stringResource(R.string.mobile_discard_this_unsaved_connection)) },
+        confirmButton = { QuietButton(onClick = { editing = false; discard = false }) { Text(stringResource(R.string.mobile_discard_changes)) } },
+        dismissButton = { QuietButton(onClick = { discard = false }) { Text(stringResource(R.string.mobile_keep_editing)) } })
+    fun reviewLink(source: String) {
+        if(source.trim().startsWith("termove://relay/")){
+            runCatching {RelayAddress.parse(source)}.onSuccess {relaySeed=source;relay=true;editing=false;showImport=false;importText="";error=null}.onFailure {error=it.message};return
+        }
+        relay=false
+        runCatching { SessionLink.parse(source) }.onSuccess {
+            startEditing(it); error = null; showImport = false; importText = ""
+        }.onFailure { error = it.message ?: "无法读取连接链接" }
+    }
+    LaunchedEffect(sessionLink) {
+        if (sessionLink != null) {
+            if (relay || editing) replacement = sessionLink else reviewLink(sessionLink)
+            consumeLink()
+        }
+    }
+    replacement?.let { link ->
+        AlertDialog(onDismissRequest = { replacement = null }, title = { Text(stringResource(R.string.mobile_open_a_new_pairing_link)) },
+            text = { Text(stringResource(R.string.mobile_opening_the_link_disconnects_this_phone_from_its_relay)) },
+            confirmButton = { QuietButton(onClick = { replacement = null; reviewLink(link) }) { Text(stringResource(R.string.mobile_open_new_connection)) } },
+            dismissButton = { QuietButton(onClick = { replacement = null }) { Text(stringResource(R.string.mobile_stay_here)) } })
+    }
     var tailscale by rememberSaveable { mutableStateOf(false) }
     var jumpKey by rememberSaveable { mutableStateOf(false) }
     val importKey = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -81,64 +124,87 @@ internal fun RemoteConnectionsPage(workspace: TerminalWorkspace, onTerminal: () 
             draft = if (jumpKey) draft.copy(jumpIdentity = file.path) else draft.copy(identity = file.path)
         }.onFailure { error = it.message }
     }
-    fun connect(connection: RemoteConnection, test: Boolean) {
+    fun connect(connection: RemoteConnection, test: Boolean, codexHistory: Boolean = false) {
         runCatching {
             connection.validate()
-            store.save(connection); saved = store.load()
-            workspace.createCommand(connection.script(store.prepare(connection), test), "${if (test) "检查" else "SSH"} · ${connection.label}", remote = true)
+            // Connecting and testing a saved profile do not reorder the host list.
+            val config = store.prepare(connection)
+            val command = "command -v ssh >/dev/null 2>&1 || { echo '请返回远程连接页，先安装 SSH 工具。'; exit 127; }\n" +
+                if (codexHistory) connection.codexHistory(config) else connection.script(config, test)
+            val label = if (codexHistory) "Codex 对话" else if (test) "检查" else "SSH"
+            workspace.createCommand(command, "$label · ${connection.label}", remote = true)
             onTerminal()
         }.onFailure { error = it.message }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    if(relay){ PersonalRelayPanel(workspace,relaySeed) {relay=false;relaySeed=""}; return }
+    Column(Modifier.fillMaxSize().imePadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!editing) {
-            Text("连接自己的电脑或服务器", style = MaterialTheme.typography.titleMedium)
-            Text("选择已保存的连接，继续主机上的任务。")
+            Text(stringResource(R.string.mobile_connect_to_your_computer_or_server), style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.mobile_ssh_uses_the_login_on_this_phone_a_personal))
             if (saved.isEmpty()) {
-                Text("还没有连接，先添加一台主机。之后直接选择即可。", style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.mobile_no_saved_hosts_add_a_computer_to_get_started), style = MaterialTheme.typography.bodyMedium)
             } else {
-                RemoteChoice("选择连接", selectedId, saved.map { it.id to it.choiceLabel }) {
-                    selectedId = it; error = null
+                RemoteField(uiResources.getString(R.string.mobile_search_hosts_or_groups), query) { query = it }
+                if (matches.isEmpty()) Text(stringResource(R.string.mobile_no_matching_hosts_or_groups))
+                matches.forEach { host ->
+                    FilterChip(selected = selectedId == host.id, onClick = { selectedId = host.id; error = null }, label = { Text(host.choiceLabel) })
+                    if (host.group.isNotBlank()) Text(host.group, style = MaterialTheme.typography.labelSmall)
                 }
                 selected?.let { connection ->
                     Text(connection.endpoint, style = MaterialTheme.typography.bodyMedium)
                     Text(connection.pathLabel, style = MaterialTheme.typography.bodySmall)
                     PrimaryButton(onClick = { connect(connection, false) }, enabled = workspace.sessions.size < 8, modifier = Modifier.fillMaxWidth()) {
-                        Text("连接并查看会话")
+                        Text(if (connection.sessionId.isBlank()) uiResources.getString(R.string.mobile_connect_and_list_sessions) else uiResources.getString(R.string.mobile_connect_and_preview_task))
                     }
+                    if (connection.sessionId.isNotBlank()) Text(stringResource(R.string.mobile_task) + connection.sessionId, style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(R.string.mobile_codex_history_and_sign_in_belong_to_the_target), style = MaterialTheme.typography.bodySmall)
+                    QuietButton(onClick = { connect(connection, false, codexHistory = true) }, enabled = workspace.sessions.size < 8) { Text(stringResource(R.string.mobile_continue_a_codex_chat_on_this_host)) }
+                    QuietButton(onClick = {
+                        val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, SessionLink.encode(connection))
+                        context.startActivity(Intent.createChooser(share, "分享 SSH 连接地址"))
+                    }) { Text(stringResource(R.string.mobile_share_connection_address)) }
                     Row {
-                        QuietButton(onClick = { startEditing(connection); error = null }) { Text("编辑连接") }
-                        QuietButton(onClick = { connect(connection, true) }, enabled = workspace.sessions.size < 8) { Text("测试连接") }
-                        QuietButton(onClick = { remove = true }) { Text("移除") }
+                        QuietButton(onClick = { startEditing(connection); error = null }) { Text(stringResource(R.string.mobile_edit_connection)) }
+                        QuietButton(onClick = { connect(connection, true) }, enabled = workspace.sessions.size < 8) { Text(stringResource(R.string.mobile_test_connection)) }
+                        QuietButton(onClick = { remove = true }) { Text(stringResource(R.string.mobile_remove)) }
                     }
                 }
             }
-            QuietButton(onClick = { startEditing(RemoteConnection()); error = null }) { Text("添加连接") }
+            QuietButton(onClick = { startEditing(RemoteConnection()); error = null }) { Text(stringResource(R.string.mobile_add_connection)) }
+            QuietButton(onClick = { showImport = !showImport }) { Text(stringResource(R.string.mobile_import_connection_link)) }
+            QuietButton(onClick = {relaySeed="";relay=true}) {Text(stringResource(R.string.mobile_connect_to_personal_relay))}
+            if (showImport) {
+                RemoteField(uiResources.getString(R.string.mobile_termove_connection_link), importText) { importText = it }
+                QuietButton(onClick = { reviewLink(importText) }) { Text(stringResource(R.string.mobile_preview_connection)) }
+            }
             HorizontalDivider()
-            QuietButton(onClick = { tailscale = true }) { Text("使用我的 Tailscale") }
-            QuietButton(onClick = { help = !help }) { Text(if (help) "收起连接帮助" else "首次使用与连接帮助") }
+            QuietButton(onClick = { tailscale = true }) { Text(stringResource(R.string.mobile_use_my_tailscale)) }
+            QuietButton(onClick = { help = !help }) { Text(if (help) uiResources.getString(R.string.mobile_hide_connection_help) else uiResources.getString(R.string.mobile_connection_help)) }
+            HostArchivePanel(saved, pendingHosts, { pendingHosts = it }) { connection -> startEditing(connection); error = null }
             if (help) {
                 QuietButton(onClick = {
                     runCatching { workspace.createCommand("pkg install ssh", "安装 SSH"); onTerminal() }.onFailure { error = it.message }
-                }, enabled = workspace.sessions.size < 8) { Text("安装 SSH 工具") }
-                Text("目标主机需有新版 Termove：服务器先用桌面连接一次；Mac 本机在桌面 Cross-device sessions 创建持久会话，并开启系统远程登录。", style = MaterialTheme.typography.bodySmall)
-                Text("首次连接请核对指纹，密码和私钥口令在终端输入。连接后按编号接管，n 新建，h 编号看历史，k 编号结束任务。Ctrl + ] 后按 d 断开，关闭手机终端也只断开连接。", style = MaterialTheme.typography.bodySmall)
+                }, enabled = workspace.sessions.size < 8) { Text(stringResource(R.string.mobile_install_ssh_tools)) }
+                Text(stringResource(R.string.mobile_the_host_needs_a_recent_termove_helper_connect_to), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.mobile_verify_the_host_fingerprint_enter_credentials_in_the_terminal), style = MaterialTheme.typography.bodySmall)
             }
         } else {
-            Text(if (saved.any { it.id == draft.id }) "编辑连接" else "添加连接", style = MaterialTheme.typography.titleMedium)
-            RemoteChoice("连接方式", draft.mode, listOf("direct" to "直接 SSH 到远端主机", "jump" to "经我的 Mac / 跳板机连接远端", "mac" to "SSH 到 Mac，接管 Mac 本机任务")) {
+            Text(if (saved.any { it.id == draft.id }) uiResources.getString(R.string.mobile_edit_connection) else uiResources.getString(R.string.mobile_add_connection), style = MaterialTheme.typography.titleMedium)
+            RemoteChoice(stringResource(R.string.mobile_connection_method), draft.mode, listOf("direct" to "直接 SSH 到远端主机", "jump" to "经我的 Mac / 跳板机连接远端", "mac" to "SSH 到 Mac，接管 Mac 本机任务")) {
                 draft = draft.copy(mode = it)
             }
             if (saved.isNotEmpty()) {
-                RemoteChoice("目标主机", targetId, listOf("" to "手动填写主机") + saved.map { it.id to it.choiceLabel }) { id ->
+                RemoteChoice(uiResources.getString(R.string.mobile_target_host), targetId, listOf("" to "手动填写主机") + saved.map { it.id to it.choiceLabel }) { id ->
                     targetId = id
                     saved.firstOrNull { it.id == id }?.let { draft = draft.withTarget(it) }
                 }
             }
             if (targetId.isEmpty()) {
-                RemoteField(if (draft.mode == "mac") "Mac 的地址 / Tailscale IP" else "目标主机地址", draft.host) { draft = draft.copy(host = it.trim()) }
-                RemoteField("目标主机的 SSH 用户名", draft.user) { draft = draft.copy(user = it.trim()) }
+                RemoteField(if (draft.mode == "mac") uiResources.getString(R.string.mobile_mac_address_or_tailscale_ip) else uiResources.getString(R.string.mobile_target_host_address), draft.host) { draft = draft.copy(host = it.trim()) }
+                RemoteField(uiResources.getString(R.string.mobile_target_ssh_username), draft.user) { draft = draft.copy(user = it.trim()) }
+                Text(stringResource(R.string.mobile_you_can_change_the_target_ssh_user_sign_in),style=MaterialTheme.typography.bodySmall)
                 QuietButton(onClick = { jumpKey = false; importKey.launch(arrayOf("*/*")) }) {
-                    Text(if (draft.identity.isBlank()) "选择目标私钥（可选）" else "更换目标私钥")
+                    Text(if (draft.identity.isBlank()) uiResources.getString(R.string.mobile_choose_target_ssh_identity_optional) else uiResources.getString(R.string.mobile_change_target_ssh_identity))
                 }
                 if (draft.identity.isNotBlank()) Text("已选择：${File(draft.identity).name}", style = MaterialTheme.typography.bodySmall)
             } else Text(draft.endpoint, style = MaterialTheme.typography.bodyMedium)
@@ -150,53 +216,60 @@ internal fun RemoteConnectionsPage(workspace: TerminalWorkspace, onTerminal: () 
                     jumps.firstOrNull { it.id == id }?.let { draft = draft.withJump(it) }
                 }
                 if (jumpId.isEmpty()) {
-                    RemoteField("Mac 地址 / Tailscale IP", draft.jumpHost) { draft = draft.copy(jumpHost = it.trim()) }
-                    RemoteField("Mac 的 SSH 用户名", draft.jumpUser) { draft = draft.copy(jumpUser = it.trim()) }
+                    RemoteField(uiResources.getString(R.string.mobile_mac_host_or_tailscale_ip), draft.jumpHost) { draft = draft.copy(jumpHost = it.trim()) }
+                    RemoteField(uiResources.getString(R.string.mobile_mac_ssh_username), draft.jumpUser) { draft = draft.copy(jumpUser = it.trim()) }
                     QuietButton(onClick = { jumpKey = true; importKey.launch(arrayOf("*/*")) }) {
-                        Text(if (draft.jumpIdentity.isBlank()) "选择跳板私钥（可选）" else "更换跳板私钥")
+                        Text(if (draft.jumpIdentity.isBlank()) uiResources.getString(R.string.mobile_choose_jump_host_ssh_identity_optional) else uiResources.getString(R.string.mobile_change_jump_host_ssh_identity))
                     }
                     if (draft.jumpIdentity.isNotBlank()) Text("已选择：${File(draft.jumpIdentity).name}", style = MaterialTheme.typography.bodySmall)
                 } else Text("${draft.jumpUser}@${draft.jumpHost}:${draft.jumpPort}", style = MaterialTheme.typography.bodyMedium)
-                Text("Mac 需开启远程登录并允许转发；目标主机仍需自己的登录权限。", style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.mobile_enable_remote_login_and_forwarding_on_the_mac_the), style = MaterialTheme.typography.bodySmall)
             }
-            QuietButton(onClick = { advanced = !advanced }) { Text(if (advanced) "收起高级选项" else "高级选项 · 名称、端口与密钥路径") }
+            QuietButton(onClick = { advanced = !advanced }) { Text(if (advanced) uiResources.getString(R.string.mobile_hide_advanced_options) else uiResources.getString(R.string.mobile_advanced_options_names_ports_and_key_paths)) }
             if (advanced) {
-                RemoteField("连接名称（可选）", draft.name) { draft = draft.copy(name = it) }
-                RemoteField("目标端口", draft.port) { draft = draft.copy(port = it) }
-                RemoteField("目标密钥文件（可选）", draft.identity) { draft = draft.copy(identity = it) }
+                RemoteField(uiResources.getString(R.string.mobile_connection_name_optional), draft.name) { draft = draft.copy(name = it) }
+                RemoteField(uiResources.getString(R.string.mobile_host_group_optional), draft.group) { draft = draft.copy(group = it) }
+                RemoteChoice("目标主机系统", draft.platform, listOf("posix" to "macOS / Linux", "windows" to "Windows")) { draft = draft.copy(platform = it) }
+                RemoteField(uiResources.getString(R.string.mobile_target_port), draft.port) { draft = draft.copy(port = it) }
+                RemoteField(uiResources.getString(R.string.mobile_target_identity_file_optional), draft.identity) { draft = draft.copy(identity = it) }
                 if (draft.mode == "jump") {
-                    RemoteField("跳板端口", draft.jumpPort) { draft = draft.copy(jumpPort = it) }
-                    RemoteField("跳板密钥文件（可选）", draft.jumpIdentity) { draft = draft.copy(jumpIdentity = it) }
+                    RemoteField(uiResources.getString(R.string.mobile_jump_host_port), draft.jumpPort) { draft = draft.copy(jumpPort = it) }
+                    RemoteField(uiResources.getString(R.string.mobile_jump_host_identity_file_optional), draft.jumpIdentity) { draft = draft.copy(jumpIdentity = it) }
                 }
             }
-            Text("默认 SSH 端口为 22。密码和私钥口令连接时再输入，不保存。", style = MaterialTheme.typography.bodySmall)
+            if (draft.sessionId.isNotBlank()) {
+                Text(stringResource(R.string.mobile_linked_task) + draft.sessionId + "。使用本机 SSH 凭据验证后可先预览，再决定是否接管。")
+                QuietButton(onClick = { draft = draft.copy(sessionId = "") }) { Text(stringResource(R.string.mobile_unlink_task)) }
+            }
+            Text(stringResource(R.string.mobile_ssh_defaults_to_port_22_passwords_and_passphrases_are), style = MaterialTheme.typography.bodySmall)
             PrimaryButton(onClick = {
                 runCatching {
                     store.save(draft); saved = store.load(); selectedId = draft.id; editing = false; error = null
+                    pendingHosts = pendingHosts.filterNot { it.id == draft.id }
                 }.onFailure { error = it.message }
-            }, modifier = Modifier.fillMaxWidth()) { Text("保存连接") }
-            QuietButton(onClick = { editing = false; error = null }) { Text("取消") }
+            }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.mobile_save_connection)) }
+            QuietButton(onClick = { discard = true }) { Text(stringResource(R.string.mobile_cancel)) }
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Spacer(Modifier.height(32.dp))
     }
     if (remove && selected != null) AlertDialog(onDismissRequest = { remove = false }, title = { Text("移除 ${selected.label}？") },
-        text = { Text("仅移除这条保存的连接，主机上的任务和私钥文件不会删除。") },
+        text = { Text(stringResource(R.string.mobile_this_removes_the_saved_connection_host_tasks_and_private)) },
         confirmButton = { QuietButton(onClick = {
             runCatching { store.delete(selected); saved = store.load(); selectedId = saved.lastOrNull()?.id.orEmpty() }.onFailure { error = it.message }
             remove = false
-        }) { Text("移除连接") } }, dismissButton = { QuietButton(onClick = { remove = false }) { Text("取消") } })
-    if (tailscale) AlertDialog(onDismissRequest = { tailscale = false }, title = { Text("使用自己的 Tailscale") }, text = {
+        }) { Text(stringResource(R.string.mobile_remove_connection)) } }, dismissButton = { QuietButton(onClick = { remove = false }) { Text(stringResource(R.string.mobile_cancel)) } })
+    if (tailscale) AlertDialog(onDismissRequest = { tailscale = false }, title = { Text(stringResource(R.string.mobile_use_your_own_tailscale)) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("1. 手机和 Mac 安装官方 Tailscale，登录自己的账号，加入同一个网络并允许设备互访。")
-            Text("2. 在 Tailscale 中开启连接，并接受安卓系统 VPN 提示。已有其他 VPN 时可能需要先断开。")
-            Text("3. 返回 Termove，选择已保存的 Mac 连接；首次添加时使用它的 Tailscale IP 或域名，再点测试连接。Tailscale 登录不代替 SSH 授权。")
-            Text("Termove 不接收 Tailscale 密码；是否连通以实际 SSH 连接结果为准。")
+            Text(stringResource(R.string.mobile_step_1_install_tailscale_on_your_phone_and_mac_sign))
+            Text(stringResource(R.string.mobile_step_2_connect_in_tailscale_and_accept_the_android_vpn))
+            Text(stringResource(R.string.mobile_step_3_return_to_termove_and_enter_the_mac_tailscale))
+            Text(stringResource(R.string.mobile_termove_never_receives_your_tailscale_password_test_ssh_to))
         }
     }, confirmButton = { PrimaryButton(onClick = {
         runCatching {
             val intent = context.packageManager.getLaunchIntentForPackage("com.tailscale.ipn") ?: Intent(Intent.ACTION_VIEW, Uri.parse("https://tailscale.com/download/android"))
             context.startActivity(intent)
         }.onFailure { error = "无法打开 Tailscale，请手动安装或打开官方应用。" }
-    }) { Text("安装 / 打开 Tailscale") } }, dismissButton = { QuietButton(onClick = { tailscale = false }) { Text("返回检查连接") } })
+    }) { Text(stringResource(R.string.mobile_install_or_open_tailscale)) } }, dismissButton = { QuietButton(onClick = { tailscale = false }) { Text(stringResource(R.string.mobile_back_to_connection_test)) } })
 }

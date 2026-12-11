@@ -42,7 +42,9 @@ function getTransferDetail(transfer: FileTransferEntry): string {
 function WorkspaceFileTransferStatus() {
     const model = FileTransferModel.getInstance();
     const transfers = useAtomValue(model.transfersAtom);
-    const visibleTransfers = transfers.filter((transfer) => transfer.status === "running" || transfer.clearAt > 0).slice(0, 3);
+    const [expanded, setExpanded] = React.useState(false);
+    const activeTransfers = transfers.filter((transfer) => transfer.status === "running" || transfer.clearAt > 0);
+    const visibleTransfers = expanded ? activeTransfers : activeTransfers.slice(0, 3);
 
     React.useEffect(() => {
         const nextClearAt = transfers
@@ -61,7 +63,8 @@ function WorkspaceFileTransferStatus() {
     }
 
     return (
-        <div className="shrink-0 border-t border-border bg-background/95 text-[11px] text-primary shadow-[0_-2px_10px_rgba(0,0,0,0.18)] backdrop-blur-sm">
+        <div className="max-h-48 overflow-auto shrink-0 border-t border-border bg-background/95 text-[11px] text-primary shadow-[0_-2px_10px_rgba(0,0,0,0.18)] backdrop-blur-sm">
+            {activeTransfers.length > 3 && <button onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>{expanded ? "Show fewer transfers" : `Show all ${activeTransfers.length} transfers`}</button>}
             {visibleTransfers.map((transfer) => (
                 <div key={transfer.id} className="relative h-7 overflow-hidden">
                     <div className="absolute inset-x-0 bottom-0 h-0.5 bg-foreground/10">

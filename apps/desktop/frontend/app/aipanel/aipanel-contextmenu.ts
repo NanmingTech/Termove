@@ -4,7 +4,7 @@
 import { waveAIHasSelection } from "@/app/aipanel/waveai-focus-utils";
 import { ContextMenuModel } from "@/app/store/contextmenu";
 import { isDev } from "@/app/store/global";
-import { globalStore } from "@/app/store/jotaiStore";
+import { uiText } from "@/app/store/ui-language";
 import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { TermoveAIModel } from "./waveai-model";
@@ -26,14 +26,15 @@ export async function handleTermoveAIContextMenu(e: React.MouseEvent, showCopy: 
         }
     }
 
-    menu.push({
-        label: "New Chat",
-        click: () => {
-            model.clearChat();
-        },
-    });
-
-    menu.push({ type: "separator" });
+    if (!e.currentTarget?.closest("[data-aipanel]")?.querySelector("[data-provider-setup]")) {
+        menu.push({
+            label: uiText("New Chat", "新对话"),
+            click: () => {
+                model.clearChat();
+            },
+        });
+        menu.push({ type: "separator" });
+    }
 
     const rtInfo = await RpcApi.GetRTInfoCommand(TabRpcClient, {
         oref: model.orefContext,
@@ -58,7 +59,7 @@ export async function handleTermoveAIContextMenu(e: React.MouseEvent, showCopy: 
                 },
             },
             {
-                label: "64k (Pro)",
+                label: "64k",
                 type: "checkbox",
                 checked: currentMaxTokens === 65536,
                 click: () => {
@@ -96,7 +97,7 @@ export async function handleTermoveAIContextMenu(e: React.MouseEvent, showCopy: 
                 },
             },
             {
-                label: "16k (Pro)",
+                label: "16k",
                 type: "checkbox",
                 checked: currentMaxTokens === 16384,
                 click: () => {
@@ -107,7 +108,7 @@ export async function handleTermoveAIContextMenu(e: React.MouseEvent, showCopy: 
                 },
             },
             {
-                label: "64k (Pro)",
+                label: "64k",
                 type: "checkbox",
                 checked: currentMaxTokens === 65536,
                 click: () => {
@@ -121,14 +122,14 @@ export async function handleTermoveAIContextMenu(e: React.MouseEvent, showCopy: 
     }
 
     menu.push({
-        label: "Max Output Tokens",
+        label: uiText("Max Output Tokens", "最大输出长度"),
         submenu: maxTokensSubmenu,
     });
 
     menu.push({ type: "separator" });
 
     menu.push({
-        label: "Configure Modes",
+        label: uiText("Configure Models", "配置模型"),
         click: () => {
             RpcApi.RecordTEventCommand(
                 TabRpcClient,
@@ -148,7 +149,7 @@ export async function handleTermoveAIContextMenu(e: React.MouseEvent, showCopy: 
         menu.push({ type: "separator" });
 
         menu.push({
-            label: "Hide Termove AI",
+            label: uiText("Hide Termove AI", "收起 Termove AI"),
             click: () => {
                 model.closeTermoveAIPanel();
             },

@@ -3,13 +3,38 @@ package dev.termove.android.files
 /** Small offline Markdown reader; raw HTML is escaped, never executed. */
 object MarkdownPreview {
     private fun escape(text: String) = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
-    private fun inline(text: String): String = escape(text)
-        .replace(Regex("`([^`]+)`"), "<code>$1</code>")
-        .replace(Regex("\\*\\*([^*]+)\\*\\*"), "<strong>$1</strong>")
-        .replace(Regex("\\*([^*]+)\\*"), "<em>$1</em>")
-        .replace(Regex("!?\\[([^]]*)]\\([^)]+\\)"), "<u>$1</u>")
+    private val inlineCode = Regex("`([^`]+)`")
+    private val links = Regex("""!?\[([^]]*)]\(([^)]+)\)""")
+
+    private fun prose(text: String): String {
+        val escaped = escape(text)
+            .replace(Regex("""\*\*([^*]+)\*\*"""), "<strong>$1</strong>")
+            .replace(Regex("""\*([^*]+)\*"""), "<em>$1</em>")
+        return links.replace(escaped) { match ->
+            val label = match.groupValues[1]
+            val target = match.groupValues[2]
+            if (target.startsWith("https://", true) || target.startsWith("http://", true))
+                "<a href=\"$target\">$label</a>" else label
+        }
+    }
+
+    private fun inline(text: String) = buildString {
+        var offset = 0
+        inlineCode.findAll(text).forEach { code ->
+            append(prose(text.substring(offset, code.range.first)))
+            append("<code>" + escape(code.groupValues[1]) + "</code>")
+            offset = code.range.last + 1
+        }
+        append(prose(text.substring(offset)))
+    }
+
     fun html(text: String): String = buildString {
         append("<html><head><meta name='viewport' content='width=device-width,initial-scale=1'><style>body{font:17px sans-serif;line-height:1.6;padding:16px;color:#e6e8ed;background:#101216;overflow-wrap:anywhere}pre,code{background:#181b21;white-space:pre-wrap}blockquote{border-left:4px solid #565d6b;padding-left:12px}table{border-collapse:collapse}td{border:1px solid #30343d;padding:6px}</style></head><body>")
+        append(fragment(text))
+        append("</body></html>")
+    }
+
+    fun fragment(text: String): String = buildString {
         var code = false; var table = false
         text.lines().forEach { line ->
             if (line.trimStart().startsWith("```")) {
@@ -36,6 +61,5 @@ object MarkdownPreview {
         }
         if (code) append("</code></pre>")
         if (table) append("</table>")
-        append("</body></html>")
     }
 }

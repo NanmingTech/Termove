@@ -74,12 +74,13 @@ type FileInfo struct {
 }
 
 type FileOpts struct {
-	MaxSize     int64 `json:"maxsize,omitempty"`
-	Circular    bool  `json:"circular,omitempty"`
-	IJson       bool  `json:"ijson,omitempty"`
-	IJsonBudget int   `json:"ijsonbudget,omitempty"`
-	Truncate    bool  `json:"truncate,omitempty"`
-	Append      bool  `json:"append,omitempty"`
+	ExpectedSHA256 string `json:"expectedsha256,omitempty"`
+	MaxSize        int64  `json:"maxsize,omitempty"`
+	Circular       bool   `json:"circular,omitempty"`
+	IJson          bool   `json:"ijson,omitempty"`
+	IJsonBudget    int    `json:"ijsonbudget,omitempty"`
+	Truncate       bool   `json:"truncate,omitempty"`
+	Append         bool   `json:"append,omitempty"`
 }
 
 type FileMeta = map[string]any

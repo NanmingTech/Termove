@@ -12,16 +12,19 @@ import com.termux.view.TerminalView
 import com.termux.view.TerminalViewClient
 import dev.termove.android.terminal.TerminalLog
 
-class InputState {
+class InputState(context: Context) {
+    private val prefs = context.getSharedPreferences("terminal_appearance", Context.MODE_PRIVATE)
     var control by mutableStateOf(false)
-    var fontSize by mutableStateOf(14f)
+    var fontSize by mutableStateOf(prefs.getFloat("size", 14f))
+        private set
+    fun resize(value: Float) { fontSize = value; prefs.edit().putFloat("size", value).apply() }
 }
 
 class TerminalInput(private val view: TerminalView, private val input: InputState) :
     TerminalLog(), TerminalViewClient {
     override fun onScale(scale: Float): Float {
         if (scale > 1.1f || scale < 0.9f) {
-            input.fontSize = (input.fontSize + if (scale > 1) 1 else -1).coerceIn(10f, 24f)
+            input.resize((input.fontSize + if (scale > 1) 1 else -1).coerceIn(10f, 24f))
             return 1f
         }
         return scale

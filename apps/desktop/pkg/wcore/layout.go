@@ -9,9 +9,9 @@ import (
 	"log"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/waveobj"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wstore"
+	"github.com/google/uuid"
 )
 
 const (
@@ -167,6 +167,9 @@ func BootstrapStarterLayout(ctx context.Context) error {
 	tabId := workspace.ActiveTabId
 
 	starterLayout := GetStarterLayout()
+	if client.Meta.GetBool(waveobj.MetaKey_OnboardingSimpleStarter, false) {
+		starterLayout = GetNewTabLayout()
+	}
 	err = ApplyPortableLayout(ctx, tabId, starterLayout, false)
 	if err != nil {
 		return fmt.Errorf("error applying starter layout: %w", err)

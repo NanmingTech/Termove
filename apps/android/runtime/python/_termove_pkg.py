@@ -134,11 +134,16 @@ class Manager:
                 request = urllib.request.Request(mirror + package['Filename'], headers={'User-Agent': 'Termove/0.8'})
                 digest = hashlib.sha256()
                 done = 0
+                checkpoint = 0
                 with urllib.request.urlopen(request, timeout=30, context=ssl.create_default_context()) as response, partial.open('wb') as output:
                     while block := response.read(256 * 1024):
                         done += len(block)
                         if done > int(package['Size']): raise ValueError('下载大小不符')
                         output.write(block); digest.update(block)
+                        percent = done * 100 // int(package["Size"])
+                        if percent >= checkpoint + 20:
+                            checkpoint = percent
+                            print(f"{name}: {percent}% ({done // 1024} KiB)", flush=True)
                 if done != int(package['Size']) or digest.hexdigest() != package['SHA256']: raise ValueError('校验失败，请重试或更新 Termove')
                 partial.replace(target)
                 print(f'已下载 {name}（100%）', flush=True)
@@ -238,6 +243,10 @@ def main(argv=None):
                     return 0
                 elif args.action in ('update', 'upgrade'):
                     print('按当前 Termove 的已验证目录更新；新目录随 App 更新，避免滚动源破坏兼容性。')
+                wanted = {name: manager.catalog['packages'][name]['Version'] for name in closure(roots, manager.catalog)}
+                if set(state['roots']) == roots and state['packages'] == wanted:
+                    print('软件包已是当前版本，无需重新安装。')
+                    return 0
                 manager.publish(roots)
         return 0
     except (OSError, ValueError, tarfile.TarError, KeyError) as exc:

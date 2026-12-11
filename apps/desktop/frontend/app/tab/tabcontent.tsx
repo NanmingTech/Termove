@@ -5,7 +5,7 @@ import { Block } from "@/app/block/block";
 import { CenteredDiv } from "@/element/quickelems";
 import { ContentRenderer, NodeModel, PreviewRenderer, TileLayout } from "@/layout/index";
 import { TileLayoutContents } from "@/layout/lib/types";
-import { atoms, getApi } from "@/store/global";
+import { atoms, getApi, getBlockComponentModel, getAllBlockComponentModels } from "@/store/global";
 import * as services from "@/store/services";
 import * as WOS from "@/store/wos";
 import { atom, useAtomValue } from "jotai";
@@ -25,6 +25,20 @@ const TabContent = React.memo(({ tabId, noTopPadding }: { tabId: string; noTopPa
     const tabData = useAtomValue(tabAtom);
     const tileGapSize = useAtomValue(tileGapSizeAtom);
 
+    React.useEffect(() => {
+        function protectDrafts(event: Event) {
+            if (getAllBlockComponentModels().some(block => block.viewModel?.hasUnsavedEdits?.())) {
+                event.preventDefault();
+                if (event.type === "beforeunload") (event as BeforeUnloadEvent).returnValue = "";
+            }
+        }
+        window.addEventListener("beforeunload", protectDrafts);
+        window.addEventListener("termove-check-drafts", protectDrafts);
+        return () => {
+            window.removeEventListener("beforeunload", protectDrafts);
+            window.removeEventListener("termove-check-drafts", protectDrafts);
+        };
+    }, []);
     const tileLayoutContents = useMemo(() => {
         const renderContent: ContentRenderer = (nodeModel: NodeModel) => {
             return <Block key={nodeModel.blockId} nodeModel={nodeModel} preview={false} />;
@@ -42,6 +56,7 @@ const TabContent = React.memo(({ tabId, noTopPadding }: { tabId: string; noTopPa
             renderContent,
             renderPreview,
             tabId,
+            canCloseNode: (data: TabLayoutData) => getBlockComponentModel(data.blockId)?.viewModel?.confirmDiscardChanges?.() ?? true,
             onNodeDelete,
             gapSizePx: tileGapSize,
         } as TileLayoutContents;

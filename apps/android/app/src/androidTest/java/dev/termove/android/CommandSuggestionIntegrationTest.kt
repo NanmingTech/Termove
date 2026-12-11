@@ -61,6 +61,19 @@ class CommandSuggestionIntegrationTest {
     }
     private fun output(session: ShellSession) = session.terminal.emulator.screen.transcriptText
 
+    @Test fun insertingMultilineDraftWaitsForExplicitEnter() = withShell { workspace, session, directory ->
+        val marker = File(directory, "insert-only")
+        val snapshot = main { workspace.captureContext() }
+        val command = "printf a > insert-only\nprintf b >> insert-only"
+        main { workspace.insertDraft(snapshot, command).getOrThrow() }
+        await("Inserted text did not reach Readline") { output(session).contains("printf b >> insert-only") }
+        assertFalse(marker.exists())
+        assertEquals(snapshot.epoch, main { session.promptEpoch })
+        main { session.terminal.write("\r") }
+        await("Draft did not run after Enter") { session.promptReady && session.promptEpoch > snapshot.epoch && marker.exists() }
+        assertEquals("ab", marker.readText())
+    }
+
     @Test fun defaultPromptPreservesUserConfiguration() {
         val file = File(context.cacheDir, "shell-config-test-${System.nanoTime()}")
         try {
@@ -313,7 +326,7 @@ class CommandSuggestionIntegrationTest {
             }
             SystemClock.sleep(100)
         }
-        error("Editor $tag did not become ready (focus=$focus); nodes=" + nodes().filter {
+        error("Editor $tag did not become ready (focus=$focus); screen=" + nodes().mapNotNull { it.text?.toString()?.take(80) }.take(15) + "; nodes=" + nodes().filter {
             it.isEditable || it.isScrollable
         }.map {
             "${it.viewIdResourceName}:editable=${it.isEditable},focused=${it.isFocused},visible=${it.isVisibleToUser}," +
@@ -331,7 +344,7 @@ class CommandSuggestionIntegrationTest {
                 if (node.isClickable && node.isEnabled && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
                 node = node.parent
             }
-            currentNodes.firstOrNull { it.isScrollable && it.actionList.any { action -> action.id == AccessibilityNodeInfo.ACTION_SCROLL_FORWARD } }
+            currentNodes.firstOrNull { it.viewIdResourceName == "ai-content" && it.isScrollable }
                 ?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
             SystemClock.sleep(100)
         }

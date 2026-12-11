@@ -20,7 +20,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/skratchdot/open-golang/open"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat/chatstore"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat/uctypes"
@@ -58,6 +57,7 @@ import (
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wslconn"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wstore"
 	"github.com/NanmingTech/Termove/apps/desktop/tsunami/build"
+	"github.com/skratchdot/open-golang/open"
 )
 
 var InvalidWslDistroNames = []string{"docker-desktop", "docker-desktop-data"}
@@ -556,7 +556,13 @@ func (ws *WshServer) SetConfigCommand(ctx context.Context, data wshrpc.MetaSetti
 }
 
 func (ws *WshServer) SetConnectionsConfigCommand(ctx context.Context, data wshrpc.ConnConfigRequest) error {
-	if err := wconfig.SetConnectionsConfigValue(data.Host, data.MetaMapType); err != nil {
+	var err error
+	if data.Remove {
+		err = wconfig.RemoveSavedConnection(data.Host)
+	} else {
+		err = wconfig.SetConnectionsConfigValue(data.Host, data.MetaMapType)
+	}
+	if err != nil {
 		return err
 	}
 	wconfig.GetWatcher().Reload()

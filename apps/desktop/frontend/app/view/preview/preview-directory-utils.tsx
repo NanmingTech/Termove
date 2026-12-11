@@ -1,6 +1,7 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { uiText } from "@/app/store/ui-language";
 import { type CreateBlockPlacement } from "@/app/store/block-placement";
 import { createBlock } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
@@ -157,7 +158,7 @@ export function handleRename(
             const errorText = `${e}`;
             console.warn(`Rename failed: ${errorText}`);
             const errorMsg: ErrorMsg = {
-                status: "Rename Failed",
+                status: uiText("Rename Failed", "重命名失败"),
                 text: `${e}`,
             };
             setErrorMsg(errorMsg);
@@ -175,6 +176,7 @@ export function handleFileDelete(
     fireAndForget(async () => {
         const formattedPath = await model.formatRemoteUri(path, globalStore.get);
         try {
+            if (!window.confirm(uiText(`Permanently delete ${formattedPath}${recursive ? " and all of its contents" : ""}?`, `永久删除 ${formattedPath}${recursive ? " 及其全部内容" : ""}？`))) return;
             await model.env.rpc.FileDeleteCommand(TabRpcClient, {
                 path: formattedPath,
                 recursive,
@@ -185,19 +187,19 @@ export function handleFileDelete(
             let errorMsg: ErrorMsg;
             if (errorText.includes(recursiveError) && !recursive) {
                 errorMsg = {
-                    status: "Confirm Delete Directory",
-                    text: "Deleting a directory requires the recursive flag. Proceed?",
+                    status: uiText("Confirm Delete Directory", "确认删除目录"),
+                    text: uiText(`This directory contains files. Delete ${formattedPath} and its contents?`, `此目录非空。删除 ${formattedPath} 及其全部内容？`),
                     level: "warning",
                     buttons: [
                         {
-                            text: "Delete Recursively",
+                            text: uiText("Delete Recursively", "删除目录及其全部内容"),
                             onClick: () => handleFileDelete(model, path, true, setErrorMsg),
                         },
                     ],
                 };
             } else {
                 errorMsg = {
-                    status: "Delete Failed",
+                    status: uiText("Delete Failed", "删除失败"),
                     text: `${e}`,
                 };
             }
@@ -212,10 +214,10 @@ export function makeDirectoryDefaultMenuItems(model: PreviewModel): ContextMenuI
     const showHiddenFiles = globalStore.get(model.showHiddenFiles) ?? true;
     return [
         {
-            label: "Directory Sort Order",
+            label: uiText("Directory Sort Order", "目录排序"),
             submenu: [
                 {
-                    label: "Name",
+                    label: uiText("Name", "名称"),
                     type: "checkbox",
                     checked: defaultSort === "name",
                     click: () =>
@@ -224,7 +226,7 @@ export function makeDirectoryDefaultMenuItems(model: PreviewModel): ContextMenuI
                         ),
                 },
                 {
-                    label: "Last Modified",
+                    label: uiText("Last Modified", "修改时间"),
                     type: "checkbox",
                     checked: defaultSort === "modtime",
                     click: () =>
@@ -235,10 +237,10 @@ export function makeDirectoryDefaultMenuItems(model: PreviewModel): ContextMenuI
             ],
         },
         {
-            label: "Show Hidden Files",
+            label: uiText("Show Hidden Files", "显示隐藏文件"),
             submenu: [
                 {
-                    label: "On",
+                    label: uiText("On", "开启"),
                     type: "checkbox",
                     checked: showHiddenFiles,
                     click: () => {
@@ -249,7 +251,7 @@ export function makeDirectoryDefaultMenuItems(model: PreviewModel): ContextMenuI
                     },
                 },
                 {
-                    label: "Off",
+                    label: uiText("Off", "关闭"),
                     type: "checkbox",
                     checked: !showHiddenFiles,
                     click: () => {

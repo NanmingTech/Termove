@@ -1,43 +1,28 @@
 // Copyright 2025, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { Modal } from "@/app/modals/modal";
+import { useUiText } from "@/app/store/ui-language";
 import { ClientModel } from "@/app/store/client-model";
 import { globalStore } from "@/app/store/global";
 import { modalsModel } from "@/app/store/modalmodel";
-import { useAtomValue } from "jotai";
-import { useEffect, useRef } from "react";
-import * as semver from "semver";
+import { makeORef } from "@/app/store/wos";
+import { RpcApi } from "@/app/store/wshclientapi";
+import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { CurrentOnboardingVersion } from "./onboarding-common";
-import { UpgradeOnboardingMinor } from "./onboarding-upgrade-minor";
-import { UpgradeOnboardingPatch } from "./onboarding-upgrade-patch";
 
-const UpgradeOnboardingModal = () => {
-    const clientData = useAtomValue(ClientModel.getInstance().clientAtom);
-    const initialVersionRef = useRef<string | null>(null);
-
-    if (initialVersionRef.current == null) {
-        initialVersionRef.current = clientData.meta?.["onboarding:lastversion"] ?? "v0.0.0";
+export function UpgradeOnboardingModal() {
+    const t = useUiText();
+    async function close() {
+        await RpcApi.SetMetaCommand(TabRpcClient, {
+            oref: makeORef("client", ClientModel.getInstance().clientId),
+            meta: { "onboarding:lastversion": CurrentOnboardingVersion },
+        });
+        globalStore.set(modalsModel.upgradeOnboardingOpen, false);
     }
-
-    const lastVersion = initialVersionRef.current;
-
-    useEffect(() => {
-        if (semver.gte(lastVersion, CurrentOnboardingVersion)) {
-            globalStore.set(modalsModel.upgradeOnboardingOpen, false);
-        }
-    }, [lastVersion]);
-
-    if (semver.gte(lastVersion, CurrentOnboardingVersion)) {
-        return null;
-    }
-
-    if (semver.gte(lastVersion, "v0.12.0")) {
-        return <UpgradeOnboardingPatch />;
-    }
-
-    return <UpgradeOnboardingMinor />;
-};
-
+    return <Modal onOk={close} okLabel={t("Continue", "继续")} onClose={close}>
+        <h2>Termove {CurrentOnboardingVersion}</h2>
+        <a target="_blank" rel="noopener" href="https://github.com/NanmingTech/Termove-Releases/releases">{t("Read Termove release notes", "阅读 Termove 发布说明")}</a>
+    </Modal>;
+}
 UpgradeOnboardingModal.displayName = "UpgradeOnboardingModal";
-
-export { UpgradeOnboardingModal };

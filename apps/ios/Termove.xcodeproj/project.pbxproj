@@ -1,0 +1,43 @@
+// !$*UTF8*$!
+{
+archiveVersion = 1;
+classes = {};
+objectVersion = 56;
+objects = {
+000000000000000000000040 = { isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
+000000000000000000000041 = { isa = PBXBuildFile; fileRef = 000000000000000000000040; };
+000000000000000000000032 = { isa = PBXNativeTarget; buildConfigurationList = 000000000000000000000038; buildPhases = (000000000000000000000035,); buildRules = (); dependencies = (00000000000000000000003C,); name = TermoveUITests; productName = TermoveUITests; productReference = 000000000000000000000033; productType = "com.apple.product-type.bundle.ui-testing"; };
+000000000000000000000033 = { isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = TermoveUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+000000000000000000000035 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (000000000000000000000037,); runOnlyForDeploymentPostprocessing = 0; };
+000000000000000000000036 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tests/TakeoverUITests.swift; sourceTree = "<group>"; };
+000000000000000000000037 = { isa = PBXBuildFile; fileRef = 000000000000000000000036; };
+000000000000000000000038 = { isa = XCConfigurationList; buildConfigurations = (000000000000000000000039, 00000000000000000000003A,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+000000000000000000000039 = { isa = XCBuildConfiguration; buildSettings = { GENERATE_INFOPLIST_FILE = YES; PRODUCT_NAME = TermoveUITests; PRODUCT_BUNDLE_IDENTIFIER = dev.termove.ios.UITests; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; TEST_TARGET_NAME = Termove; }; name = Debug; };
+00000000000000000000003A = { isa = XCBuildConfiguration; buildSettings = { GENERATE_INFOPLIST_FILE = YES; PRODUCT_NAME = TermoveUITests; PRODUCT_BUNDLE_IDENTIFIER = dev.termove.ios.UITests; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; TEST_TARGET_NAME = Termove; }; name = Release; };
+00000000000000000000003B = { isa = PBXContainerItemProxy; containerPortal = 000000000000000000000001; proxyType = 1; remoteGlobalIDString = 000000000000000000000005; remoteInfo = Termove; };
+00000000000000000000003C = { isa = PBXTargetDependency; target = 000000000000000000000005; targetProxy = 00000000000000000000003B; };
+000000000000000000000014 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TermoveApp.swift; sourceTree = "<group>"; };
+00000000000000000000001E = { isa = PBXBuildFile; fileRef = 000000000000000000000014; };
+000000000000000000000015 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Relay.swift; sourceTree = "<group>"; };
+00000000000000000000001F = { isa = PBXBuildFile; fileRef = 000000000000000000000015; };
+000000000000000000000016 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalView.swift; sourceTree = "<group>"; };
+000000000000000000000020 = { isa = PBXBuildFile; fileRef = 000000000000000000000016; };
+000000000000000000000017 = { isa = PBXFileReference; lastKnownFileType = folder; path = TerminalResources; sourceTree = "<group>"; };
+000000000000000000000021 = { isa = PBXBuildFile; fileRef = 000000000000000000000017; };
+000000000000000000000001 = { isa = PBXProject; buildConfigurationList = 00000000000000000000000B; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; knownRegions = (en, "zh-Hans", Base); mainGroup = 000000000000000000000002; productRefGroup = 000000000000000000000003; projectDirPath = ""; projectRoot = ""; targets = (000000000000000000000005, 000000000000000000000032,); };
+000000000000000000000002 = { isa = PBXGroup; children = (000000000000000000000040, 000000000000000000000036, 000000000000000000000014, 000000000000000000000015, 000000000000000000000016, 000000000000000000000017, 000000000000000000000003,); sourceTree = "<group>"; };
+000000000000000000000003 = { isa = PBXGroup; children = (000000000000000000000004, 000000000000000000000033,); name = Products; sourceTree = "<group>"; };
+000000000000000000000004 = { isa = PBXFileReference; explicitFileType = wrapper.application; path = Termove.app; sourceTree = BUILT_PRODUCTS_DIR; };
+000000000000000000000005 = { isa = PBXNativeTarget; buildConfigurationList = 00000000000000000000000C; buildPhases = (000000000000000000000006, 000000000000000000000007, 000000000000000000000008,); buildRules = (); dependencies = (); name = Termove; productName = Termove; productReference = 000000000000000000000004; productType = "com.apple.product-type.application"; };
+000000000000000000000006 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (00000000000000000000001E, 00000000000000000000001F, 000000000000000000000020,); runOnlyForDeploymentPostprocessing = 0; };
+000000000000000000000007 = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+000000000000000000000008 = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (000000000000000000000041, 000000000000000000000021,); runOnlyForDeploymentPostprocessing = 0; };
+00000000000000000000000B = { isa = XCConfigurationList; buildConfigurations = (00000000000000000000000D, 00000000000000000000000E,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+00000000000000000000000C = { isa = XCConfigurationList; buildConfigurations = (00000000000000000000000F, 000000000000000000000010,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+00000000000000000000000D = { isa = XCBuildConfiguration; buildSettings = {CLANG_ENABLE_MODULES = YES; IPHONEOS_DEPLOYMENT_TARGET = 16.0; SDKROOT = iphoneos; }; name = Debug; };
+00000000000000000000000E = { isa = XCBuildConfiguration; buildSettings = {CLANG_ENABLE_MODULES = YES; IPHONEOS_DEPLOYMENT_TARGET = 16.0; SDKROOT = iphoneos; }; name = Release; };
+00000000000000000000000F = { isa = XCBuildConfiguration; buildSettings = {INFOPLIST_FILE = Info.plist; PRODUCT_BUNDLE_IDENTIFIER = dev.termove.ios; PRODUCT_NAME = Termove; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; SUPPORTS_MACCATALYST = NO; }; name = Debug; };
+000000000000000000000010 = { isa = XCBuildConfiguration; buildSettings = {INFOPLIST_FILE = Info.plist; PRODUCT_BUNDLE_IDENTIFIER = dev.termove.ios; PRODUCT_NAME = Termove; SWIFT_VERSION = 5.0; TARGETED_DEVICE_FAMILY = "1,2"; SUPPORTS_MACCATALYST = NO; }; name = Release; };
+};
+rootObject = 000000000000000000000001;
+}

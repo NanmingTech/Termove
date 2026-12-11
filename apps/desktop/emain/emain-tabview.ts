@@ -4,11 +4,11 @@
 import { RpcApi } from "@/app/store/wshclientapi";
 import { adaptFromElectronKeyEvent, checkKeyPressed } from "@/util/keyutil";
 import { CHORD_TIMEOUT } from "@/util/sharedconst";
-import { Rectangle, shell, WebContentsView } from "electron";
+import { dialog, Rectangle, shell, WebContentsView } from "electron";
 import { createNewTermoveWindow, getTermoveWindowById } from "emain/emain-window";
 import path from "path";
 import { configureAuthKeyRequestInjection } from "./authkey";
-import { setWasActive } from "./emain-activity";
+import { getGlobalIsQuitting, setWasActive } from "./emain-activity";
 import { getElectronAppBasePath, isDevVite, unamePlatform } from "./emain-platform";
 import {
     decreaseZoomLevel,
@@ -164,6 +164,25 @@ export class TermoveTabView extends WebContentsView {
         } else {
             this.webContents.loadFile(path.join(getElectronAppBasePath(), "frontend", "index.html"));
         }
+        let lastRecovery = 0;
+        this.webContents.on("render-process-gone", async (_event, details) => {
+            if (!this.waveTabId || !["killed", "crashed", "oom", "abnormal-exit"].includes(details.reason)) return;
+            // Let Electron finish removing the old render frame before starting a replacement.
+            await new Promise<void>(resolve => setImmediate(resolve));
+            if (getGlobalIsQuitting() || this.webContents.isDestroyed()) return;
+            if (Date.now() - lastRecovery < 60000) {
+                const window = getTermoveWindowById(this.waveWindowId);
+                if (!window || window.isDestroyed()) return;
+                const answer = await dialog.showMessageBox(window, {
+                    type: "warning", message: "This workspace stopped responding again.",
+                    detail: "Reload the saved workspace and reconnect to available terminals?",
+                    buttons: ["Reload workspace", "Later"], defaultId: 1, cancelId: 1,
+                });
+                if (answer.response !== 0) return;
+            }
+            lastRecovery = Date.now();
+            if (!this.webContents.isDestroyed()) this.webContents.reload();
+        });
         this.webContents.on("destroyed", () => {
             wcIdToTermoveTabMap.delete(wcId);
             removeTermoveTabView(this.waveTabId);
@@ -312,6 +331,13 @@ export async function getOrCreateWebViewForTab(waveWindowId: string, tabId: stri
     tabView.lastUsedTs = Date.now();
     setTermoveTabView(tabId, tabView);
     tabView.waveTabId = tabId;
+    tabView.webContents.on("will-prevent-unload", (event) => {
+        const choice = dialog.showMessageBoxSync({
+            type: "warning", buttons: ["Keep editing", "Discard and continue"], defaultId: 0, cancelId: 0,
+            message: "This tab contains unsaved edits. Discard them and continue?",
+        });
+        if (choice === 1) event.preventDefault();
+    });
     tabView.webContents.on("will-navigate", shNavHandler);
     tabView.webContents.on("will-frame-navigate", shFrameNavHandler);
     tabView.webContents.on("did-attach-webview", (event, wc) => {

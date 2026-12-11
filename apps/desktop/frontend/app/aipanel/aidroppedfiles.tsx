@@ -1,6 +1,7 @@
-// Copyright 2025, Command Line Inc.
+// Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { useUiText } from "@/app/store/ui-language";
 import { cn } from "@/util/util";
 import { useAtomValue } from "jotai";
 import { memo } from "react";
@@ -12,6 +13,7 @@ interface AIDroppedFilesProps {
 }
 
 export const AIDroppedFiles = memo(({ model }: AIDroppedFilesProps) => {
+    const t = useUiText();
     const droppedFiles = useAtomValue(model.droppedFiles);
 
     if (droppedFiles.length === 0) {
@@ -19,39 +21,39 @@ export const AIDroppedFiles = memo(({ model }: AIDroppedFilesProps) => {
     }
 
     return (
-        <div className="p-2 border-b border-gray-600">
-            <div className="flex gap-2 overflow-x-auto pb-1">
+        <div className="shrink-0 border-t border-white/10 bg-zinc-900/80 px-2.5 py-2">
+            <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
                 {droppedFiles.map((file) => (
-                    <div key={file.id} className="relative bg-zinc-700 rounded-lg p-2 min-w-20 flex-shrink-0 group">
-                        <button
-                            onClick={() => model.removeFile(file.id)}
-                            className="absolute top-1 right-1 w-4 h-4 bg-red-500 hover:bg-red-600 rounded-full flex items-center justify-center text-white text-xs opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
-                        >
-                            <i className="fa fa-times text-xs"></i>
-                        </button>
-
-                        <div className="flex flex-col items-center text-center">
-                            {file.previewUrl ? (
-                                <div className="w-12 h-12 mb-1">
-                                    <img
-                                        src={file.previewUrl}
-                                        alt={file.name}
-                                        className="w-full h-full object-cover rounded"
-                                    />
-                                </div>
-                            ) : (
-                                <div className="w-12 h-12 mb-1 flex items-center justify-center bg-zinc-600 rounded">
-                                    <i
-                                        className={cn("fa text-lg text-gray-300", getFileIcon(file.name, file.type))}
-                                    ></i>
-                                </div>
-                            )}
-
-                            <div className="text-[10px] text-gray-200 truncate w-full max-w-16" title={file.name}>
+                    <div
+                        key={file.id}
+                        className="flex max-w-full items-center gap-2 rounded-lg border border-white/12 bg-white/[0.06] pl-1.5 pr-1 py-1 text-xs"
+                    >
+                        {file.previewUrl ? (
+                            <img
+                                src={file.previewUrl}
+                                alt={file.name}
+                                className="h-6 w-6 shrink-0 rounded object-cover"
+                            />
+                        ) : (
+                            <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-white/[0.08] text-secondary">
+                                <i className={cn("fa text-xs", getFileIcon(file.name, file.type))} aria-hidden="true" />
+                            </div>
+                        )}
+                        <div className="min-w-0">
+                            <div className="max-w-[140px] truncate text-[11px] font-medium text-primary" title={file.name}>
                                 {file.name}
                             </div>
-                            <div className="text-[9px] text-gray-400">{formatFileSize(file.size)}</div>
+                            <div className="text-[10px] text-muted">{formatFileSize(file.size)}</div>
                         </div>
+                        <button
+                            type="button"
+                            onClick={() => model.removeFile(file.id)}
+                            aria-label={`${t("Remove", "移除")} ${file.name}`}
+                            title={t("Remove file", "移除附件")}
+                            className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-muted hover:bg-white/10 hover:text-primary transition-colors cursor-pointer"
+                        >
+                            <i className="fa fa-xmark text-[10px]" aria-hidden="true" />
+                        </button>
                     </div>
                 ))}
             </div>

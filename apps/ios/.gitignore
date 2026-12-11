@@ -1,0 +1,7 @@
+node_modules/
+TerminalResources/xterm.js
+TerminalResources/xterm.css
+TerminalResources/addon-fit.js
+TerminalResources/*-LICENSE
+DerivedData/
+xcuserdata/

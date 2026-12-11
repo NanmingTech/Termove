@@ -107,7 +107,7 @@ class NavigationIntegrationTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             val workspace = workspace(scenario)
             main { workspace.files.showLocations() }
-            click("打开文件")
+            click("打开手机本机文件")
             await("Locations missing") { visible("手机存储") && visible("Termove 文件") && visible("其他来源") }
             assertFalse(visible("在当前文件夹打开终端"))
             click("Termove 文件")
@@ -136,7 +136,7 @@ class NavigationIntegrationTest {
                 val cwd = main { original.cwd }
                 main { original.terminal.write("read -r keep_original_running\r") }
                 await("Original read did not start") { main { !original.promptReady } }
-                click("打开文件")
+                click("打开手机本机文件")
                 main { workspace.files.clearNotice(); workspace.files.openLocal(root) }
                 await("Folder list missing") { main { !workspace.files.loading && workspace.files.entries.any { it.name == folder.name } } }
                 click("文件夹 ${folder.name} 的操作"); click("在所选文件夹打开终端")
@@ -156,7 +156,7 @@ class NavigationIntegrationTest {
                 assertTrue(File(folder, "listing.txt").readText().contains("existing.txt"))
                 assertEquals("created here", File(folder, "created.txt").readText())
                 assertFalse(File(root, "created.txt").exists())
-                click("打开文件")
+                click("打开手机本机文件")
                 await("Browser moved while opening child shell") { main { workspace.files.current?.file == root.canonicalFile } }
                 click(folder.name)
                 await("Cannot enter folder") { main { !workspace.files.loading && workspace.files.current?.file == folder.canonicalFile } }
@@ -186,7 +186,7 @@ class NavigationIntegrationTest {
             val root = File(workspace.runtime.home, "limit-here-${System.nanoTime()}").apply { mkdir() }
             val folder = File(root, "remove-me").apply { mkdir() }
             try {
-                click("打开文件")
+                click("打开手机本机文件")
                 main { workspace.files.clearNotice(); workspace.files.openLocal(root) }
                 await("Folder not listed") { main { !workspace.files.loading && workspace.files.entries.any { it.name == folder.name } } }
                 folder.delete()
@@ -220,7 +220,7 @@ class NavigationIntegrationTest {
             val uri = Uri.parse("content://dev.termove.mobile.test.files/tree/root")
             var imported: File? = null
             try {
-                click("打开文件")
+                click("打开手机本机文件")
                 main { workspace.files.clearNotice(); workspace.files.openGrant(GrantedFolder(uri, "项目 中文", false)) }
                 await("Shared children not listed") { main { !workspace.files.loading && workspace.files.entries.any { it.directory } } }
                 click("文件夹 子 目录 的操作"); click("复制所选文件夹")
@@ -263,7 +263,7 @@ class NavigationIntegrationTest {
                 await("Output missing") { main { session.terminal.emulator.screen.transcriptText.contains("__NAV_KEEP__") } }
                 val cwd = main { session.cwd }
                 val handle = session.terminal.mHandle
-                click("打开文件")
+                click("打开手机本机文件")
                 main { workspace.files.openLocal(fixture) }
                 await("Directory missing") { main { !workspace.files.loading && workspace.files.current?.file == fixture.canonicalFile } }
                 assertEquals(cwd, main { session.cwd })
@@ -297,11 +297,11 @@ class NavigationIntegrationTest {
         }
     }
 
-    @Test fun accountsAndHelpAreReachableWithoutCreationEntries() {
+    @Test fun accountsHelpAndEditionSpecificCodexEntryAreReachable() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             val workspace = workspace(scenario)
             openDrawer()
-            assertFalse(nodes().any { it.text?.contains("Codex") == true })
+            assertEquals(BuildConfig.BUNDLED_AGENTS, visible("新建 Codex 对话"))
             click("设置与运行环境")
             await("Settings missing") { visible("账号") }
             click("打开账号页")
@@ -318,7 +318,7 @@ class NavigationIntegrationTest {
             openDrawer(); click("帮助")
             await("Help missing") { visible("使用 Termove") }
             click("知道了")
-            click("打开文件")
+            click("打开手机本机文件")
             if (main { !workspace.files.showingLocations }) click("位置")
             click("Termove 文件")
             await("Folder missing") { visible("在当前文件夹打开终端") }

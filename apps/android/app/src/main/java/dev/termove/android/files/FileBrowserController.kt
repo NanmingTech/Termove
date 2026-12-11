@@ -20,6 +20,7 @@ data class GrantedFolder(val uri: Uri, val name: String, val persistent: Boolean
 
 class FileBrowserController(private val context: Context, val home: File) {
     private val access = FileAccess(context)
+    private val strings get() = dev.termove.android.AppLanguage.wrap(context).resources
     val phoneStorage = PhoneStorage(context)
     var storageAllowed by mutableStateOf(phoneStorage.allowed()); private set
     var storageLocations by mutableStateOf(phoneStorage.locations()); private set
@@ -41,14 +42,14 @@ class FileBrowserController(private val context: Context, val home: File) {
         } else if (!showingLocations) refresh()
     }
     fun locationLabel(): String {
-        val folder = current ?: return "文件"
-        if (!folder.local) return "其他来源 · 原文件"
+        val folder = current ?: return strings.getString(dev.termove.android.R.string.mobile_files)
+        if (!folder.local) return strings.getString(dev.termove.android.R.string.mobile_other_source_original)
         val file = folder.file.canonicalFile
         return when {
-            file.toPath().startsWith(File(home, "Imports").canonicalFile.toPath()) -> "Termove 文件 · 副本"
+            file.toPath().startsWith(File(home, "Imports").canonicalFile.toPath()) -> strings.getString(dev.termove.android.R.string.mobile_termove_files_copy)
             file.toPath().startsWith(home.canonicalFile.toPath()) -> "Termove 文件"
-            storageLocations.any { file.toPath().startsWith(it.root.canonicalFile.toPath()) } -> "手机存储 · 原文件"
-            else -> "本机路径"
+            storageLocations.any { file.toPath().startsWith(it.root.canonicalFile.toPath()) } -> strings.getString(dev.termove.android.R.string.mobile_phone_storage_original)
+            else -> strings.getString(dev.termove.android.R.string.mobile_local_path)
         }
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -73,9 +74,14 @@ class FileBrowserController(private val context: Context, val home: File) {
     var importBusy by mutableStateOf(false); private set
     var cancelling by mutableStateOf(false); private set
     var imported by mutableStateOf<FileEntry?>(null); private set
+    var pendingImport by mutableStateOf<FileEntry?>(null); private set
+    var previousCopy by mutableStateOf<File?>(null); private set
     var notice by mutableStateOf<String?>(null); private set
     var showHidden by mutableStateOf(false)
     val current get() = path.lastOrNull()
+
+    var moreEntries by mutableStateOf(false); private set
+    private var pageLimit = 250
 
     init {
         runCatching {
@@ -90,10 +96,10 @@ class FileBrowserController(private val context: Context, val home: File) {
     }
 
     private fun message(e: Throwable) = when (e) {
-        is SecurityException -> if (e.message?.contains("手机存储") == true) e.message!! else "访问权限已失效，请重新选择文件或授权文件夹。"
-        is java.nio.file.AccessDeniedException -> "没有权限直接访问此目录，请使用手机文件夹或选择手机文件入口授权。"
-        is java.nio.file.NoSuchFileException -> "文件或目录已不存在，请刷新后重新选择。"
-        else -> e.message ?: "无法访问，请检查文件、授权和存储设备是否可用。"
+        is SecurityException -> if (e.message?.contains("手机存储") == true) e.message!! else strings.getString(dev.termove.android.R.string.mobile_access_expired_select_the_file_or_grant_folder_access_again)
+        is java.nio.file.AccessDeniedException -> strings.getString(dev.termove.android.R.string.mobile_no_direct_access_to_this_folder_grant_access_through_the)
+        is java.nio.file.NoSuchFileException -> strings.getString(dev.termove.android.R.string.mobile_this_file_or_directory_no_longer_exists_refresh_and_choose)
+        else -> e.message ?: strings.getString(dev.termove.android.R.string.mobile_unable_to_access_the_file_check_its_permissions_and_storage)
     }
     fun clearNotice() { notice = null; imported = null }
     fun report(text: String) { imported = null; notice = text }
@@ -117,11 +123,30 @@ class FileBrowserController(private val context: Context, val home: File) {
     fun enter(entry: FileEntry) {
         if (entry.directory) { val destination = path + entry; load { destination } } else select(entry)
     }
+    fun editEntry(parent: FileEntry, entry: FileEntry?, name: String, directory: Boolean) {
+        scope.launch {
+            runCatching { withContext(Dispatchers.IO) {
+                require(parent.local && parent.directory && parent.file.canWrite()) { "当前位置仅供读取。" }
+                val target = File(parent.file, FileAccess.safeName(name))
+                if (entry == null) {
+                    if (directory) java.nio.file.Files.createDirectory(target.toPath()) else java.nio.file.Files.createFile(target.toPath())
+                } else {
+                    require(entry.local && entry.file.parentFile == parent.file) { "来源目录已改变，请刷新后重试。" }
+                    java.nio.file.Files.move(entry.file.toPath(), target.toPath())
+                }
+            } }.onSuccess { refresh() }.onFailure { notice = message(it) }
+        }
+    }
+
     fun goTo(index: Int) { if (index in path.indices) { val destination = path.take(index + 1); load { destination } } }
     fun up() { if (path.size > 1) goTo(path.lastIndex - 1) }
+    fun more() { val destination = path; pageLimit += 250; load(resetLimit = false) { destination } }
     fun refresh() { val destination = path; if (destination.isNotEmpty()) load { destination } }
 
-    private fun load(destination: () -> List<FileEntry>) {
+    private fun load(resetLimit: Boolean = true, destination: () -> List<FileEntry>) {
+        if (resetLimit) pageLimit = 250
+        val limit = pageLimit
+        moreEntries = false
         showingLocations = false
         clearNotice()
         listing?.cancel()
@@ -132,8 +157,8 @@ class FileBrowserController(private val context: Context, val home: File) {
             try {
                 val chain = withContext(Dispatchers.IO) { destination() }
                 if (version == listingVersion) path = chain
-                val children = withContext(Dispatchers.IO) { access.children(chain.last()) }
-                if (version == listingVersion) entries = children
+                val children = withContext(Dispatchers.IO) { access.children(chain.last(), limit + 1) }
+                if (version == listingVersion) { moreEntries = children.size > limit; entries = children }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { if (version == listingVersion) error = message(e) }
             finally { if (version == listingVersion) loading = false }
@@ -149,20 +174,24 @@ class FileBrowserController(private val context: Context, val home: File) {
                     GrantedFolder(uri, entry.name, persistent)
                 }
                 grants.removeAll { it.uri == uri }; grants += grant; saveGrants()
-                if (!grant.persistent) notice = "此来源只提供临时访问，重开应用后需要重新选择。"
                 openGrant(grant)
+                if (!grant.persistent) notice = "此来源只提供临时访问，重开应用后需要重新选择。"
             } catch (e: Exception) { notice = message(e) }
         }
     }
     fun forget(grant: GrantedFolder) {
-        if (importBusy) { notice = "请先完成或取消导入。"; return }
+        if (importBusy) { notice = strings.getString(dev.termove.android.R.string.mobile_finish_or_cancel_the_current_import_first); return }
         scope.launch {
             withContext(Dispatchers.IO) {
                 runCatching { context.contentResolver.releasePersistableUriPermission(grant.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             }
             grants.remove(grant); saveGrants()
-            dismissSelection(); openLocal(home)
-            notice = "已移除文件夹入口；之前导入的副本仍保留在 Termove。"
+            val grantTree = DocumentsContract.getTreeDocumentId(grant.uri)
+            if (path.any { !it.local && it.uri.authority == grant.uri.authority &&
+                    DocumentsContract.isTreeUri(it.uri) && DocumentsContract.getTreeDocumentId(it.uri) == grantTree }) {
+                showLocations()
+            }
+            notice = strings.getString(dev.termove.android.R.string.mobile_folder_removed_existing_copies_remain_in_termove)
         }
     }
     private fun saveGrants() {
@@ -211,7 +240,33 @@ class FileBrowserController(private val context: Context, val home: File) {
         selected = null; preview = null; previewError = null; previewLoading = false
     }
 
+    private fun copyPreference(entry: FileEntry): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(entry.uri.toString().toByteArray())
+        return "copy:" + android.util.Base64.encodeToString(digest, android.util.Base64.NO_WRAP)
+    }
+
+    fun requestImport(entry: FileEntry) {
+        if (importBusy) return
+        dismissSelection()
+        previousCopy = prefs.getString(copyPreference(entry), null)?.let(::File)?.takeIf {
+            it.exists() && it.toPath().normalize().startsWith(File(home, "Imports").toPath())
+        }
+        pendingImport = entry
+    }
+
+    fun dismissImport() {
+        pendingImport = null
+        previousCopy = null
+    }
+
+    fun openPreviousCopy() {
+        val file = previousCopy ?: return
+        dismissImport()
+        openPath(file)
+    }
+
     fun import(entry: FileEntry) {
+        dismissImport()
         if (importBusy) return
         importBusy = true; cancelling = false; imported = null; notice = null
         progress = ImportProgress(entry.name, 0, 0)
@@ -232,14 +287,15 @@ class FileBrowserController(private val context: Context, val home: File) {
                 }
                 val copy = access.local(result)
                 openLocal(if (copy.directory) result else result.parentFile!!)
+                prefs.edit().putString(copyPreference(entry), result.path).apply()
                 imported = copy
-                notice = "已进入 Termove 副本 · 修改不会写回原文件"
+                notice = strings.getString(dev.termove.android.R.string.mobile_copied_to_1_s_changes_stay_in_the_copy, result.path)
                 dismissSelection()
             } catch (_: CancellationException) {
                 // Cancellation can arrive after the atomic rename but before withContext returns.
                 withContext(NonCancellable) {
                     val removed = withContext(Dispatchers.IO) { published?.parentFile?.deleteRecursively() ?: true }
-                    notice = if (removed) "导入已取消，未完成的副本已清理。" else "导入已停止，但未能清理副本：${published?.parent}"
+                    notice = if (removed) strings.getString(dev.termove.android.R.string.mobile_import_cancelled_incomplete_copies_were_removed) else "导入已停止，但未能清理副本：${published?.parent}"
                 }
             } catch (e: Exception) { notice = "导入失败：${message(e)}" }
             finally { importBusy = false; cancelling = false; progress = null }

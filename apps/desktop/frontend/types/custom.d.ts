@@ -84,11 +84,27 @@ declare global {
         truncate?: boolean;
     };
 
+    type SessionWatchAction = { op:"list" } | { op:"subscribe" | "unsubscribe"; connection:string; id:string };
+    type SessionWatchStatus = {
+        id:string; connection:string; name:string; status:string; lastSeen:number;
+        availability:"observed" | "offline" | "missing"; lastEvent?:string; gap:boolean;
+    };
+
     type ElectronApi = {
+        sessionWatches: (action:SessionWatchAction) => Promise<SessionWatchStatus[]>;
+        desktopDiagnostics: () => Promise<{
+            version: string; platform: string; firstWindowMs: number | null; windows: number;
+            processes: { role: string; pid: number; rssKiB: number | null }[];
+        }>;
         getAuthKey(): string; // get-auth-key
         getIsDev(): boolean; // get-is-dev
         getCursorPoint: () => Electron.Point; // get-cursor-point
         getPlatform: () => NodeJS.Platform; // get-platform
+        remoteTools: (action: RemoteToolAction) => Promise<RemoteToolResult>;
+        verifyPersonalOpenAIKey: (key: string, model: string) => Promise<string | null>; // verify-personal-openai-key
+        testSavedModel: (id: string, endpoint: string) => Promise<string>;
+        codexPanelAction: (action: CodexPanelAction) => Promise<CodexPanelState>;
+        onCodexPanelState: (callback: (state: CodexPanelState) => void) => () => void;
         getEnv: (varName: string) => string; // get-env
         getUserName: () => string; // get-user-name
         getHostName: () => string; // get-host-name
@@ -319,6 +335,8 @@ declare global {
     type ViewModelClass = new (initOpts: ViewModelInitType) => ViewModel;
 
     interface ViewModel {
+        hasUnsavedEdits?(): boolean;
+        confirmDiscardChanges?(): boolean;
         // The type of view, used for identifying and rendering the appropriate component.
         viewType: string;
 

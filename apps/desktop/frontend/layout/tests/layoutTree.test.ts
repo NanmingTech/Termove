@@ -8,8 +8,10 @@ import {
     computeMoveNode,
     deleteNode,
     insertLeftSidebar,
+    insertNode,
     moveNode,
     splitHorizontal,
+    splitVertical,
 } from "../lib/layoutTree";
 import {
     DropDirection,
@@ -305,4 +307,40 @@ test("deleteNode can keep a left sidebar fixed while equalizing remaining main p
 
     assert(treeState.rootNode.children?.[0].size === 20, "files should stay one fifth of the row after close");
     assert(treeState.rootNode.children?.[1].size === 80, "remaining main pane should take the full main area");
+});
+
+test("insertNode sizes default-sized nodes proportionally to percentage-weighted siblings", () => {
+    const filesNode = newLayoutNode(undefined, 20, undefined, { blockId: "files" });
+    const terminalNode = newLayoutNode(undefined, 80, undefined, { blockId: "terminal" });
+    const insertedNode = newLayoutNode(undefined, undefined, undefined, { blockId: "pinned-ephemeral" });
+    const treeState = newLayoutTreeState(newLayoutNode(FlexDirection.Row, undefined, [filesNode, terminalNode]));
+
+    insertNode(treeState, {
+        type: LayoutTreeActionType.InsertNode,
+        node: insertedNode,
+        magnified: false,
+        focused: true,
+    });
+
+    expect(treeState.rootNode.children?.map((node) => node.size)).toEqual([20, 80, 50]);
+});
+
+test("splitVertical preserves outer column width while splitting target height 50/50", () => {
+    const filesNode = newLayoutNode(undefined, 20, undefined, { blockId: "files" });
+    const terminalNode = newLayoutNode(undefined, 80, undefined, { blockId: "terminal" });
+    const splitTermNode = newLayoutNode(undefined, 40, undefined, { blockId: "terminal-2" });
+    const treeState = newLayoutTreeState(newLayoutNode(FlexDirection.Row, undefined, [filesNode, terminalNode]));
+
+    splitVertical(treeState, {
+        type: LayoutTreeActionType.SplitVertical,
+        targetNodeId: terminalNode.id,
+        newNode: splitTermNode,
+        position: "after",
+        targetNodeSize: 40,
+        focused: true,
+    });
+
+    expect(treeState.rootNode.children?.[0].size).toBe(20);
+    expect(treeState.rootNode.children?.[1].size).toBe(80);
+    expect(treeState.rootNode.children?.[1].children?.map((node) => node.size)).toEqual([40, 40]);
 });

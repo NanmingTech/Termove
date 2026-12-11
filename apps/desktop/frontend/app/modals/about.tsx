@@ -4,6 +4,7 @@
 import Logo from "@/app/asset/logo.svg";
 import { OnboardingGradientBg } from "@/app/onboarding/onboarding-common";
 import { atoms } from "@/app/store/global";
+import { useUiText } from "@/app/store/ui-language";
 import { modalsModel } from "@/app/store/modalmodel";
 import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
@@ -20,8 +21,7 @@ interface AboutModalVProps {
 }
 
 const AboutModalV = ({ versionString, updaterChannel, onClose }: AboutModalVProps) => {
-    const currentDate = new Date();
-
+    const t = useUiText();
     return (
         <Modal className="pt-[34px] pb-[34px] overflow-hidden w-[450px]" onClose={onClose}>
             <OnboardingGradientBg />
@@ -30,15 +30,13 @@ const AboutModalV = ({ versionString, updaterChannel, onClose }: AboutModalVProp
                     <Logo />
                     <div className="text-[25px]">Termove</div>
                     <div className="leading-5">
-                        Open-Source AI-Integrated Terminal
-                        <br />
-                        Built for Seamless Workflows
+                        {t("Open-source terminal with personal AI", "集成个人 AI 的开源终端")}
                     </div>
                 </div>
                 <div className="items-center gap-4 self-stretch w-full text-center">
-                    Client Version {versionString}
+                    {t("Client version", "客户端版本")} {versionString}
                     <br />
-                    Update Channel: {updaterChannel}
+                    {t("Update channel", "更新渠道")} · {updaterChannel}
                 </div>
                 <div className="grid grid-cols-2 gap-[10px] self-stretch w-full">
                     <a
@@ -55,7 +53,7 @@ const AboutModalV = ({ versionString, updaterChannel, onClose }: AboutModalVProp
                         rel="noopener"
                         className="inline-flex items-center justify-center px-4 py-2 rounded border border-border hover:bg-hoverbg transition-colors duration-200"
                     >
-                        <i className="fa-sharp fa-light fa-globe mr-2"></i>Website
+                        <i className="fa-sharp fa-light fa-globe mr-2"></i>{t("Website", "官网")}
                     </a>
                     <a
                         href="https://github.com/NanmingTech/Termove/blob/main/apps/desktop/ACKNOWLEDGEMENTS.md"
@@ -63,7 +61,7 @@ const AboutModalV = ({ versionString, updaterChannel, onClose }: AboutModalVProp
                         rel="noopener"
                         className="inline-flex items-center justify-center px-4 py-2 rounded border border-border hover:bg-hoverbg transition-colors duration-200"
                     >
-                        <i className="fa-sharp fa-light fa-book mr-2"></i>Open Source
+                        <i className="fa-sharp fa-light fa-book mr-2"></i>{t("Open Source", "开源致谢")}
                     </a>
                     <a
                         href="https://github.com/NanmingTech/Termove/issues"
@@ -71,13 +69,14 @@ const AboutModalV = ({ versionString, updaterChannel, onClose }: AboutModalVProp
                         rel="noopener"
                         className="inline-flex items-center justify-center px-4 py-2 rounded border border-border hover:bg-hoverbg transition-colors duration-200"
                     >
-                        <i className="fa-sharp fa-light fa-comment mr-2"></i>Feedback
+                        <i className="fa-sharp fa-light fa-comment mr-2"></i>{t("Feedback", "反馈")}
                     </a>
                 </div>
                 <div className="items-center gap-4 self-stretch w-full text-center">
-                    <a className="text-accent" href="https://termove.nanmingtech.com/#privacy" target="_blank" rel="noopener">Privacy Policy</a>
+                    <a className="text-accent" href="https://termove.nanmingtech.com/#privacy" target="_blank" rel="noopener">{t("Privacy Policy", "隐私政策")}</a>
                     <br />
-                    &copy; {currentDate.getFullYear()} Command Line Inc.
+                    {t("Termove is maintained by Nanming Tech.", "Termove 由 Nanming Tech 维护。")}<br />
+                    {t("Built on Wave Terminal, © Command Line Inc.", "基于 Wave Terminal，© Command Line Inc.")}
                 </div>
             </div>
         </Modal>

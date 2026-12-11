@@ -112,7 +112,7 @@ const TypeAheadModal = ({
     const suggestionsRef = useRef<HTMLDivElement>(null);
 
     useLayoutEffect(() => {
-        if (!modalRef.current || !inputGroupRef.current || !suggestionsRef.current || !suggestionsWrapperRef.current) {
+        if (!modalRef.current || !inputGroupRef.current || !suggestionsWrapperRef.current) {
             return;
         }
 
@@ -130,7 +130,8 @@ const TypeAheadModal = ({
         const inputHeight = inputGroupRef.current.getBoundingClientRect().height;
         let suggestionsTotalHeight = 0;
 
-        const suggestionItems = suggestionsRef.current.children;
+        const suggestionItems = suggestionsRef.current?.children ?? [];
+        if (!suggestionItems.length) suggestionsTotalHeight = 40;
         for (let i = 0; i < suggestionItems.length; i++) {
             suggestionsTotalHeight += suggestionItems[i].getBoundingClientRect().height;
         }
@@ -153,7 +154,7 @@ const TypeAheadModal = ({
 
         const minGap = 20;
 
-        const availableWidth = blockRect.width - minGap * 2;
+        const availableWidth = Math.max(1, blockRect.width - minGap * 2);
         let modalWidth = 300;
 
         if (modalWidth > availableWidth) {
@@ -174,7 +175,7 @@ const TypeAheadModal = ({
         }
 
         modalRef.current.style.width = `${modalWidth}px`;
-        modalRef.current.style.left = `${leftPosition}px`;
+        modalRef.current.style.left = `${Math.max(0, leftPosition)}px`;
     }, [width]);
 
     useLayoutEffect(() => {
@@ -217,6 +218,7 @@ const TypeAheadModal = ({
             {renderBackdrop(onClickBackdrop)}
             <div
                 ref={modalRef}
+                role="dialog" aria-label={label}
                 className={clsx("type-ahead-modal", className, { "has-suggestions": suggestions?.length > 0 })}
             >
                 <InputGroup ref={inputGroupRef}>
@@ -239,6 +241,7 @@ const TypeAheadModal = ({
                         overflowY: "auto",
                     }}
                 >
+                    {!suggestions?.length && <p role="status">No matches. Try another name or press Escape.</p>}
                     {suggestions?.length > 0 && (
                         <Suggestions
                             ref={suggestionsRef}

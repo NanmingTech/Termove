@@ -67,7 +67,7 @@ export const TermoveAIPage = ({ onNext, onSkip }: { onNext: () => void; onSkip: 
                                         <i className="fa fa-sparkles" />
                                         <span className="font-bold ml-1 font-mono">AI</span>
                                     </span>{" "}
-                                    button in the header (top left)
+                                    button in the top-right header
                                 </p>
                             </div>
 

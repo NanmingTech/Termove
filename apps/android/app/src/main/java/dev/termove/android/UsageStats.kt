@@ -123,22 +123,7 @@ internal object UsageStats {
         if (!sending.compareAndSet(false, true)) return
         thread(name = "termove-usage", isDaemon = true) {
             try {
-                val oldest = LocalDate.now(ZoneOffset.UTC).minusDays(7).toString()
-                for ((key, raw) in store.all) {
-                    if (store.getString("install", null) != install) break
-                    if (raw !is Long || key.startsWith("sent/")) continue
-                    val parts = key.split('|')
-                    if (parts.size != 4) continue
-                    val (day, version, edition, metric) = parts
-                    if (day < oldest) {
-                        store.edit().remove(key).remove("sent/$key").apply()
-                        continue
-                    }
-                    val value = if (metric.endsWith("_seconds")) raw / 1000 else raw
-                    if (value <= store.getLong("sent/$key", 0)) continue
-                    val point = JSONObject().put("install", install).put("day", day).put("version", version)
-                        .put("platform", "android").put("edition", edition).put("metric", metric).put("value", value)
-                    if (!send(point)) break
+                reportPending(store, BuildConfig.PUBLISHED_BUILD, install, { send(it) }) { key, value ->
                     handler.post {
                         if (store.getString("install", null) == install) store.edit().putLong("sent/$key", value).apply()
                     }
@@ -151,8 +136,36 @@ internal object UsageStats {
         }
     }
 
-    private fun send(point: JSONObject): Boolean {
-        val connection = URL("https://termove.nanmingtech.com/api/usage").openConnection() as HttpURLConnection
+    internal fun reportPending(
+        store: android.content.SharedPreferences,
+        published: Boolean,
+        install: String,
+        send: (JSONObject) -> Boolean,
+        onSent: (String, Long) -> Unit,
+    ) {
+        if (!published || !store.getBoolean("enabled", false)) return
+        val oldest = LocalDate.now(ZoneOffset.UTC).minusDays(7).toString()
+        for ((key, raw) in store.all) {
+            if (store.getString("install", null) != install) break
+            if (raw !is Long || key.startsWith("sent/")) continue
+            val parts = key.split('|')
+            if (parts.size != 4) continue
+            val (day, version, edition, metric) = parts
+            if (day < oldest) {
+                store.edit().remove(key).remove("sent/$key").apply()
+                continue
+            }
+            val value = if (metric.endsWith("_seconds")) raw / 1000 else raw
+            if (value <= store.getLong("sent/$key", 0)) continue
+            val point = JSONObject().put("install", install).put("day", day).put("version", version)
+                .put("platform", "android").put("edition", edition).put("metric", metric).put("value", value)
+            if (!send(point)) break
+            onSent(key, value)
+        }
+    }
+
+    internal fun send(point: JSONObject, open: (URL) -> HttpURLConnection = { it.openConnection() as HttpURLConnection }): Boolean {
+        val connection = open(URL("https://termove.nanmingtech.com/api/usage"))
         try {
             val bytes = point.toString().toByteArray(Charsets.UTF_8)
             connection.requestMethod = "POST"

@@ -822,10 +822,28 @@ export class RpcApiType {
         return client.wshRpcCall("remotesessioncreate", data, opts);
     }
 
+    // command "remotesessiondevices" [call]
+    RemoteSessionDevicesCommand(client: WshClient, data: SessionDeviceRequest, opts?: RpcOpts): Promise<SessionDeviceList> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "remotesessiondevices", data, opts);
+        return client.wshRpcCall("remotesessiondevices", data, opts);
+    }
+
     // command "remotesessionlist" [call]
     RemoteSessionListCommand(client: WshClient, opts?: RpcOpts): Promise<SessionListData> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "remotesessionlist", null, opts);
         return client.wshRpcCall("remotesessionlist", null, opts);
+    }
+
+    // command "remotesessiontask" [call]
+    RemoteSessionTaskCommand(client: WshClient, data: SessionTaskRequest, opts?: RpcOpts): Promise<string> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "remotesessiontask", data, opts);
+        return client.wshRpcCall("remotesessiontask", data, opts);
+    }
+
+    // command "remotesessionteam" [call]
+    RemoteSessionTeamCommand(client: WshClient, data: SessionTeamRequest, opts?: RpcOpts): Promise<SessionTeamRoster> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "remotesessionteam", data, opts);
+        return client.wshRpcCall("remotesessionteam", data, opts);
     }
 
     // command "remotestartjob" [call]
@@ -894,10 +912,28 @@ export class RpcApiType {
         return client.wshRpcCall("sessioncreate", data, opts);
     }
 
+    // command "sessiondevices" [call]
+    SessionDevicesCommand(client: WshClient, data: SessionDeviceRequest, opts?: RpcOpts): Promise<SessionDeviceList> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "sessiondevices", data, opts);
+        return client.wshRpcCall("sessiondevices", data, opts);
+    }
+
     // command "sessionlist" [call]
     SessionListCommand(client: WshClient, data: SessionRequest, opts?: RpcOpts): Promise<SessionListData> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "sessionlist", data, opts);
         return client.wshRpcCall("sessionlist", data, opts);
+    }
+
+    // command "sessiontask" [call]
+    SessionTaskCommand(client: WshClient, data: SessionTaskRequest, opts?: RpcOpts): Promise<string> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "sessiontask", data, opts);
+        return client.wshRpcCall("sessiontask", data, opts);
+    }
+
+    // command "sessionteam" [call]
+    SessionTeamCommand(client: WshClient, data: SessionTeamRequest, opts?: RpcOpts): Promise<SessionTeamRoster> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "sessionteam", data, opts);
+        return client.wshRpcCall("sessionteam", data, opts);
     }
 
     // command "setblockfocus" [call]

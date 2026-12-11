@@ -30,6 +30,7 @@ import {
 } from "./layoutTree";
 import {
     ContentRenderer,
+    DefaultNodeSize,
     FlexDirection,
     LayoutNode,
     LayoutNodeAdditionalProps,
@@ -120,6 +121,7 @@ export class LayoutModel {
     /**
      * Callback that is invoked when a node is closed.
      */
+    canCloseNode?: (data: TabLayoutData) => boolean;
     onNodeDelete?: (data: TabLayoutData) => Promise<void>;
     /**
      * The size of the gap between nodes in CSS pixels.
@@ -526,7 +528,9 @@ export class LayoutModel {
                     );
                     break;
                 }
-                const newNode = newLayoutNode(undefined, action.nodesize, undefined, {
+                const fallbackSplitSize =
+                    (Number.isFinite(targetNode.size) && targetNode.size > 0 ? targetNode.size : DefaultNodeSize) / 2;
+                const newNode = newLayoutNode(undefined, action.nodesize ?? fallbackSplitSize, undefined, {
                     blockId: action.blockid,
                 });
                 const splitAction: LayoutTreeSplitHorizontalAction = {
@@ -534,6 +538,7 @@ export class LayoutModel {
                     targetNodeId: targetNode.id,
                     newNode: newNode,
                     position: action.position,
+                    ...(action.nodesize == null ? { targetNodeSize: fallbackSplitSize } : {}),
                 };
                 this.treeReducer(splitAction, false);
                 break;
@@ -554,7 +559,9 @@ export class LayoutModel {
                     );
                     break;
                 }
-                const newNode = newLayoutNode(undefined, action.nodesize, undefined, {
+                const fallbackSplitSize =
+                    (Number.isFinite(targetNode.size) && targetNode.size > 0 ? targetNode.size : DefaultNodeSize) / 2;
+                const newNode = newLayoutNode(undefined, action.nodesize ?? fallbackSplitSize, undefined, {
                     blockId: action.blockid,
                 });
                 const splitAction: LayoutTreeSplitVerticalAction = {
@@ -562,6 +569,7 @@ export class LayoutModel {
                     targetNodeId: targetNode.id,
                     newNode: newNode,
                     position: action.position,
+                    ...(action.nodesize == null ? { targetNodeSize: fallbackSplitSize } : {}),
                 };
                 this.treeReducer(splitAction, false);
                 break;
@@ -604,6 +612,7 @@ export class LayoutModel {
         this.renderContent = contents.renderContent;
         this.renderPreview = contents.renderPreview;
         this.onNodeDelete = contents.onNodeDelete;
+        this.canCloseNode = contents.canCloseNode;
         if (contents.gapSizePx !== undefined) {
             this.setter(this.gapSizePx, contents.gapSizePx);
         }
@@ -1126,7 +1135,11 @@ export class LayoutModel {
      * Switch focus to the next node in the given direction in the layout.
      * @param direction The direction in which to switch focus.
      */
-    switchNodeFocusInDirection(direction: NavigateDirection, inTermoveAI: boolean): NavigationResult {
+    switchNodeFocusInDirection(direction: NavigateDirection): NavigationResult {
+        // A lone root leaf has no sibling layout rectangle to navigate from.
+        if (direction === NavigateDirection.Right && this.getter(this.numLeafs) === 1) {
+            return { success: false, atRight: true };
+        }
         const curNodeId = this.focusedNodeId;
 
         // If no node is focused, set focus to the first leaf.
@@ -1145,30 +1158,11 @@ export class LayoutModel {
                 nodePositions.set(leaf.id, pos);
             }
         }
-        let curNodePos: Dimensions;
-        if (inTermoveAI) {
-            // For TermoveAI, use a fake position to the left of all nodes
-            curNodePos = { left: -10, top: 10, width: 0, height: 0 };
-
-            // Only allow "right" navigation from TermoveAI
-            if (direction !== NavigateDirection.Right) {
-                const result: NavigationResult = { success: false };
-                if (direction === NavigateDirection.Up) {
-                    result.atTop = true;
-                } else if (direction === NavigateDirection.Down) {
-                    result.atBottom = true;
-                } else if (direction === NavigateDirection.Left) {
-                    result.atLeft = true;
-                }
-                return result;
-            }
-        } else {
-            curNodePos = nodePositions.get(curNodeId);
-            if (!curNodePos) {
-                return { success: false };
-            }
-            nodePositions.delete(curNodeId);
+        const curNodePos = nodePositions.get(curNodeId);
+        if (!curNodePos) {
+            return { success: false };
         }
+        nodePositions.delete(curNodeId);
         const boundingRect = this.displayContainerRef?.current.getBoundingClientRect();
         if (!boundingRect) {
             return { success: false };
@@ -1336,13 +1330,14 @@ export class LayoutModel {
      * Close a given node and update the tree state.
      * @param nodeId The id of the node that is being closed.
      */
-    async closeNode(nodeId: string) {
+    async closeNode(nodeId: string, alreadyConfirmed = false) {
         const nodeToDelete = findNode(this.treeState.rootNode, nodeId);
         if (!nodeToDelete) {
             // TODO: clean up the ephemeral node handling
             // The ephemeral node is not in the tree, so we need to handle it separately.
             const ephemeralNode = this.getter(this.ephemeralNode);
             if (ephemeralNode?.id === nodeId) {
+                if (!alreadyConfirmed && this.canCloseNode?.(ephemeralNode.data) === false) return;
                 this.setter(this.ephemeralNode, undefined);
                 this.treeState.focusedNodeId = undefined;
                 this.updateTree(false);
@@ -1354,6 +1349,7 @@ export class LayoutModel {
             console.error("unable to close node, cannot find it in tree", nodeId);
             return;
         }
+        if (this.canCloseNode?.(nodeToDelete.data) === false) return;
         if (nodeId === this.magnifiedNodeId) {
             this.magnifyNodeToggle(nodeId);
         }
@@ -1373,9 +1369,21 @@ export class LayoutModel {
         await this.closeNode(this.focusedNodeId);
     }
 
+    async dismissEphemeralNode() {
+        const previous = this.getter(this.ephemeralNode);
+        if (!previous) return;
+        if (this.canCloseNode?.(previous.data) === false) {
+            this.addEphemeralNodeToLayout();
+        } else {
+            await this.closeNode(previous.id, true);
+        }
+    }
+
     newEphemeralNode(blockId: string) {
         if (this.getter(this.ephemeralNode)) {
-            this.closeNode(this.getter(this.ephemeralNode).id);
+            const previous = this.getter(this.ephemeralNode);
+            if (this.canCloseNode?.(previous.data) === false) this.addEphemeralNodeToLayout();
+            else this.closeNode(previous.id, true);
         }
 
         const ephemeralNode = newLayoutNode(undefined, undefined, undefined, { blockId });

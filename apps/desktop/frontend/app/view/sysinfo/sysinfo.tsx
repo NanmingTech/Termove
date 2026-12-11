@@ -733,11 +733,11 @@ function MetricValue({ reading }: MetricValueProps) {
     return (
         <div
             className={clsx(
-                "flex min-w-0 items-baseline gap-1 font-mono tabular-nums transition-all duration-200",
-                changing && "scale-[1.03] text-accent"
+                "flex max-w-full flex-wrap items-baseline gap-x-1 gap-y-0.5 font-mono tabular-nums",
+                changing && "text-accent"
             )}
         >
-            <span className="min-w-0 truncate text-[28px] leading-none font-semibold text-primary">{reading.value}</span>
+            <span className="text-[clamp(14px,17cqi,28px)] leading-none font-semibold text-primary">{reading.value}</span>
             {reading.unit && <span className="shrink-0 text-[11px] leading-none text-secondary">{reading.unit}</span>}
         </div>
     );
@@ -766,17 +766,11 @@ function SysinfoMetricCard({
     const previousDataItem = findPreviousMetricDataItem(plotData, yval);
     const reading = makeMetricReading(yval, latestDataItem, previousDataItem, yvalMeta);
     const chartTitle = expanded ? "Hide trend" : "Show trend";
-    const deltaClass = {
-        up: "text-success",
-        down: "text-error",
-        flat: "text-secondary",
-        unknown: "text-secondary",
-    }[reading.deltaDirection];
 
     return (
         <section
             className={clsx(
-                "min-w-0 rounded-[8px] border border-border bg-black/10 px-3 py-2 transition-colors",
+                "min-w-0 [container-type:inline-size] rounded-[8px] border border-border bg-black/10 px-3 py-2 transition-colors",
                 expanded && "border-accent/70 bg-accent/5"
             )}
         >
@@ -798,10 +792,10 @@ function SysinfoMetricCard({
                     </button>
                 </Tooltip>
             </div>
-            <div className="flex min-w-0 items-end justify-between gap-2">
+            <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
                 <MetricValue reading={reading} />
                 {reading.deltaLabel && (
-                    <span className={clsx("shrink-0 font-mono text-[11px] tabular-nums", deltaClass)}>
+                    <span className="shrink-0 font-mono text-[11px] tabular-nums text-secondary">
                         {reading.deltaLabel}
                     </span>
                 )}
@@ -864,7 +858,7 @@ function SysinfoMetricDashboard({ plotData, yvals, plotMeta, blockId, targetLen 
     }
 
     return (
-        <div className="grid w-full content-start gap-2 p-2 [grid-template-columns:repeat(auto-fit,minmax(150px,1fr))]">
+        <div className="grid w-full content-start gap-2 p-2 [grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))]">
             {yvals.map((yval) => {
                 return (
                     <SysinfoMetricCard

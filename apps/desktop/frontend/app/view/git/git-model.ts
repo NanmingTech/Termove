@@ -2,14 +2,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { globalStore } from "@/app/store/jotaiStore";
-import { createBlock } from "@/app/store/global";
+import { createBlock, getApi } from "@/app/store/global";
 import { makeORef } from "@/app/store/wos";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
-import { isBlank, makeConnRoute, stringToBase64 } from "@/util/util";
+import { isBlank, makeConnRoute } from "@/util/util";
+import { attachGitDraft, codexDestination, codexInPanel, recipient } from "@/app/aipanel/draft-routing";
+import { TermoveAIModel } from "@/app/aipanel/waveai-model";
+import { WorkspaceLayoutModel } from "@/app/workspace/workspace-layout-model";
 import * as jotai from "jotai";
 import { createRef } from "react";
 import { GitView } from "./git";
 import type { GitEnv } from "./gitenv";
+
+type ReviewPreview = {base: string; diff: string; cwd: string; destination?:string; scope?:string};
 
 export type GitFileBucket = "staged" | "changes" | "untracked";
 
@@ -48,7 +53,9 @@ export function groupGitFiles(files: GitFileStatus[]): GitFileGroups {
         untracked: [],
     };
     (files ?? []).forEach((file) => {
-        groups[getGitFileBucket(file)].push(file);
+        const bucket = getGitFileBucket(file);
+        groups[bucket].push(file);
+        if (bucket === "staged" && file.worktreestatus && file.worktreestatus !== ".") groups.changes.push(file);
     });
     return groups;
 }
@@ -253,6 +260,7 @@ export class GitViewModel implements ViewModel {
 
     async setProjectCwd(cwd: string): Promise<void> {
         const nextCwd = normalizeGitProjectCwd(cwd);
+        globalStore.set(this.reviewPreview, null);
         globalStore.set(this.projectPathAtom, nextCwd);
         globalStore.set(this.actionStatusAtom, null);
         try {
@@ -378,7 +386,11 @@ export class GitViewModel implements ViewModel {
         }
     }
 
+    reviewBase = jotai.atom("");
+    reviewPreview = jotai.atom<ReviewPreview>(null) as jotai.PrimitiveAtom<ReviewPreview>;
     async findIssues(): Promise<void> {
+        const target = globalStore.get(recipient(TermoveAIModel.getInstance()));
+        globalStore.set(this.reviewPreview, null);
         const cwd = normalizeGitProjectCwd(globalStore.get(this.cwdAtom));
         const conn = globalStore.get(this.connection);
         globalStore.set(this.reviewLoadingAtom, true);
@@ -386,7 +398,7 @@ export class GitViewModel implements ViewModel {
         try {
             const response = await this.env.rpc.GitReviewDiffCommand(
                 TabRpcClient,
-                { cwd, base: "main" },
+                { cwd, base: globalStore.get(this.reviewBase).trim() },
                 makeGitRpcOpts(conn)
             );
             if ((response.diff ?? "").trim() === "") {
@@ -396,22 +408,32 @@ export class GitViewModel implements ViewModel {
                 });
                 return;
             }
-            const prompt = makeGitReviewPrompt(response.base, cwd);
-            await this.env.rpc.TermoveAIAddContextCommand(TabRpcClient, {
-                newchat: true,
-                submit: true,
-                text: prompt,
-                files: [
-                    {
-                        name: `git-diff-${response.base.replace(/\//g, "-")}.patch`,
-                        type: "text/x-diff",
-                        size: new TextEncoder().encode(response.diff).length,
-                        data64: stringToBase64(response.diff),
-                    },
-                ],
-            });
+            globalStore.set(this.reviewPreview, { base: response.base, diff: response.diff, cwd, destination:target?.label, scope:target?.scope });
+            globalStore.set(this.reviewStatusAtom, null);
+        } catch (e) {
+            globalStore.set(this.reviewStatusAtom, { message: formatGitRpcError(e, conn), isError: true });
+        } finally {
+            globalStore.set(this.reviewLoadingAtom, false);
+        }
+    }
+
+    async attachReview() {
+        const response = globalStore.get(this.reviewPreview);
+        if (!response || globalStore.get(this.reviewLoadingAtom)) return;
+        const conn = globalStore.get(this.connection);
+        globalStore.set(this.reviewLoadingAtom, true);
+        try {
+            const prompt = makeGitReviewPrompt(response.base, response.cwd);
+            if (globalStore.get(codexInPanel)) {
+                const current = await getApi().codexPanelAction({ type: "state" });
+                globalStore.set(codexDestination, current);
+            }
+            const destination = attachGitDraft(TermoveAIModel.getInstance(), response.scope, prompt,
+                `git-diff-${response.base.replace(/\//g, "-")}.patch`, response.diff);
+            WorkspaceLayoutModel.getInstance().setAIPanelVisible(true,{nofocus:true});
+            globalStore.set(this.reviewPreview, null);
             globalStore.set(this.reviewStatusAtom, {
-                message: `Sent changes against ${response.base} to AI review`,
+                message: `Added the diff against ${response.base} to the draft for ${destination}.`,
                 isError: false,
             });
         } catch (e) {

@@ -14,7 +14,8 @@ class RemoteConnections(context: Context, private val home: File) {
         (0 until array.length()).map { i ->
             val o = array.getJSONObject(i)
             RemoteConnection(o.getString("id"), o.optString("name"), o.optString("mode", "direct"), o.optString("host"), o.optString("user"),
-                o.optString("port", "22"), o.optString("identity"), o.optString("jumpHost"), o.optString("jumpUser"), o.optString("jumpPort", "22"), o.optString("jumpIdentity"))
+                o.optString("port", "22"), o.optString("identity"), o.optString("jumpHost"), o.optString("jumpUser"), o.optString("jumpPort", "22"), o.optString("jumpIdentity"),
+                o.optString("group"), o.optString("sessionId"), o.optString("platform", "posix"))
         }
     }.getOrDefault(emptyList())
 
@@ -35,6 +36,7 @@ class RemoteConnections(context: Context, private val home: File) {
         for (c in items) array.put(JSONObject().apply {
             put("id", c.id); put("name", c.name); put("mode", c.mode); put("host", c.host); put("user", c.user); put("port", c.port)
             put("identity", c.identity); put("jumpHost", c.jumpHost); put("jumpUser", c.jumpUser); put("jumpPort", c.jumpPort); put("jumpIdentity", c.jumpIdentity)
+            put("group", c.group); put("sessionId", c.sessionId); put("platform", c.platform)
         })
         val temp = File(root, "connections.next")
         temp.writeText(array.toString())

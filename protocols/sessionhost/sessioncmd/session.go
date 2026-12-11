@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
-	"github.com/spf13/cobra"
 	"github.com/NanmingTech/Termove/protocols/sessionhost"
 	"github.com/NanmingTech/Termove/protocols/sessionhost/migration"
+	"github.com/google/uuid"
+	"github.com/spf13/cobra"
 )
 
 func Command(report func(string, bool)) *cobra.Command {
@@ -57,13 +57,37 @@ func Command(report func(string, bool)) *cobra.Command {
 	attach.Flags().BoolVar(&takeover, "takeover", false, "explicitly transfer control from another device")
 	attach.Flags().StringVar(&device, "device", "Termove", "device label")
 	history := &cobra.Command{Use: "history <id>", Args: cobra.ExactArgs(1), Short: "Show bounded recent output", RunE: func(cmd *cobra.Command, args []string) error { return sessionHistory(cmd.Context(), args[0]) }}
+	preview := &cobra.Command{Use: "preview <id>", Args: cobra.ExactArgs(1), Short: "Preview a task before taking control", RunE: func(cmd *cobra.Command, args []string) error {
+		info, err := sessionhost.Inspect(cmd.Context(), args[0])
+		if err != nil {
+			return err
+		}
+		fmt.Printf("%s · %s\n", info.Name, info.ID)
+		if info.Device != "" {
+			fmt.Printf("控制设备 / Controller: %s\n", info.Device)
+		}
+		if err := sessionHistory(cmd.Context(), info.ID); err != nil {
+			return err
+		}
+		if !info.Running {
+			fmt.Println("任务已结束 / Session ended")
+			return nil
+		}
+		fmt.Print("\n接管此会话？输入 y 确认，其他输入返回 / Take over this session? [y/N] ")
+		answer, err := bufio.NewReader(os.Stdin).ReadString('\n')
+		if err != nil || strings.TrimSpace(answer) != "y" {
+			return nil
+		}
+		return sessionAttach(cmd.Context(), info.ID, device, true, false)
+	}}
+	preview.Flags().StringVar(&device, "device", "Termove", "device label")
 	menu := &cobra.Command{Use: "menu", Args: cobra.NoArgs, Short: "Browse, create and take over sessions", RunE: func(cmd *cobra.Command, args []string) error { return sessionMenu(cmd.Context()) }}
 	var serveID, serveName, serveCwd string
 	serve := &cobra.Command{Use: "serve", Hidden: true, Args: cobra.NoArgs, RunE: func(*cobra.Command, []string) error {
 		if _, err := uuid.Parse(serveID); err != nil {
 			return fmt.Errorf("invalid session ID")
 		}
-		ready := os.NewFile(3, "session-ready")
+		ready := readinessFile()
 		if _, err := ready.Stat(); err != nil {
 			return err
 		}
@@ -81,7 +105,8 @@ func Command(report func(string, bool)) *cobra.Command {
 			return run(cmd, args)
 		}
 	}
-	group.AddCommand(list, newCmd, attach, history, menu, serve)
+	group.AddCommand(list, newCmd, attach, history, preview, menu, serve)
+	group.AddCommand(relayCommand(), teamCommand(), devicesCommand())
 	return group
 }
 

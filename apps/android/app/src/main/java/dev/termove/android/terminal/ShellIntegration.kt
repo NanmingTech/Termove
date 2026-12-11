@@ -19,7 +19,7 @@ internal object ShellIntegration {
             local mode=ask
             local python_context='developer_instructions="Termove Android bundles Python 3.14 (python/python3, csv, json, sqlite3, zipfile, HTTPS) and pip for pure Python wheels such as requests/openpyxl. Use python3 for scripts and data processing. Install optional tools with pkg install nodejs ffmpeg ssh zip unzip numpy; Node includes npm and numpy integrates with Python. Use pkg search/list/uninstall/update; pkg reset --yes removes optional packages only. Request user approval for every command. No native builds, pandas, Pillow, sudo or apt. Python shares the shell cwd and Android storage permissions."'
             case "§{1-}" in
-                --termove-chat) mode=chat; shift ;;
+                --termove-chat) mode=chat; shift; if (( §# > 0 )); then builtin printf '对话模式请在界面输入任务。需要传递参数时请使用 codex --termove-terminal。\\n' >&2; return 2; fi ;;
                 --termove-terminal) mode=terminal; shift ;;
                 ?*) command codex -c "§python_context" "§@"; return ;;
             esac
@@ -84,7 +84,16 @@ internal object ShellIntegration {
                 builtin printf '\033]777;termove;$nonce;rejected\007'
             fi
         }
+        __termove_insert() {
+            local epoch cwd draft
+            if { IFS= builtin read -r epoch && IFS= builtin read -r cwd && IFS= builtin read -r -d '' draft; } < ${quote(File(directory, "insert").path)} 2>/dev/null &&
+                [[ "§epoch" == "§__termove_epoch" && "§cwd" == "§(builtin pwd -P)" ]]; then
+                READLINE_LINE="§{READLINE_LINE:0:READLINE_POINT}§draft§{READLINE_LINE:READLINE_POINT}"
+                ((READLINE_POINT+=§{#draft}))
+            fi
+        }
         for __termove_map in emacs-standard vi-insert vi-command; do
+            builtin bind -m "§__termove_map" -x '"\e[9878~":__termove_insert'
             builtin bind -m "§__termove_map" -x '"\e[9876~":__termove_command'
             builtin bind -m "§__termove_map" '"\e[9877~":accept-line'
         done

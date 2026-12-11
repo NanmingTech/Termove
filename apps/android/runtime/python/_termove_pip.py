@@ -28,6 +28,7 @@ def notice():
 
 
 def configure():
+    from pip._vendor.packaging.requirements import InvalidRequirement, Requirement
     from pip._internal.exceptions import InstallationError
     from pip._internal.commands.install import InstallCommand
     from pip._internal.req.req_uninstall import UninstallPathSet
@@ -43,7 +44,16 @@ def configure():
     original_install = InstallCommand.run
 
     def install(self, options, args):
-        print(notice(), file=sys.stderr)
+        names = set()
+        for arg in args:
+            try:
+                names.add(Requirement(arg).name.lower())
+            except InvalidRequirement:
+                continue  # File paths and wheel URLs are checked by the preparer.
+        if "numpy" in names:
+            print(notice(), file=sys.stderr)
+        elif names.intersection({"pandas", "pillow"}):
+            print(NOTICE, file=sys.stderr)
         if options.target_dir or options.prefix_path or options.root_path:
             raise InstallationError("Termove pip 将库保存在持久的用户目录；不支持 --target、--prefix 或 --root。")
         options.use_user_site = True
@@ -89,7 +99,4 @@ def configure():
 def main():
     configure()
     from pip._internal.cli.main import cli
-    result = cli()
-    if result:
-        print("操作未完成。" + notice() + " 若为网络错误，请检查连接后重试。", file=sys.stderr)
-    return result
+    return cli()

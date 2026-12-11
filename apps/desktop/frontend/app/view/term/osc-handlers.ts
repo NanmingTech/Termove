@@ -15,6 +15,7 @@ import {
 import { base64ToString, fireAndForget, isSshConnName, isWslConnName } from "@/util/util";
 import debug from "debug";
 import type { TermWrap } from "./termwrap";
+import { commandStarted, commandEnded } from "./command-journal";
 
 const dlog = debug("wave:termwrap");
 
@@ -41,7 +42,7 @@ type Osc16162Command =
               comp?: string;
           };
       }
-    | { command: "D"; data: { exitcode?: number } }
+    | { command: "D"; data: { exitcode?: number; result?: string } }
     | { command: "I"; data: { inputempty?: boolean } }
     | { command: "R"; data: Record<string, never> };
 
@@ -134,6 +135,7 @@ function handleShellIntegrationCommandStart(
         globalStore.set(termWrap.claudeCodeActiveAtom, false);
     }
     rtInfo["shell:lastcmdexitcode"] = null;
+    commandStarted(termWrap.terminal, rtInfo["shell:lastcmd"], connName, globalStore.get(getBlockMetaKeyAtom(blockId, "cmd:cwd")));
 }
 
 // for xterm OSC handlers, we return true always because we "own" the OSC number.
@@ -346,6 +348,7 @@ export function handleOsc16162Command(data: string, blockId: string, loaded: boo
             }
             break;
         case "D":
+            commandEnded(terminal, cmd.data.exitcode, cmd.data.result);
             globalStore.set(termWrap.claudeCodeActiveAtom, false);
             if (cmd.data.exitcode != null) {
                 rtInfo["shell:lastcmdexitcode"] = cmd.data.exitcode;

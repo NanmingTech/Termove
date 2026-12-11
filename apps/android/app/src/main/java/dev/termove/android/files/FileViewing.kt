@@ -31,7 +31,7 @@ fun FileEntry.viewKind(): ViewKind {
         mime.startsWith("video/") || mime.startsWith("audio/") || ext in setOf("mp4", "m4v", "webm", "mkv", "mp3", "m4a", "wav", "ogg", "flac") -> ViewKind.MEDIA
         ext in setOf("md", "markdown") -> ViewKind.MARKDOWN
         ext in setOf("html", "htm") || mime == "text/html" -> ViewKind.HTML
-        mime.startsWith("text/") || ext in setOf("json", "yaml", "yml", "toml", "xml", "kt", "java", "py", "sh", "js", "ts", "css", "log", "csv", "rs", "go", "c", "h") || ext.isEmpty() -> ViewKind.TEXT
+        mime.startsWith("text/") || ext in setOf("json", "yaml", "yml", "toml", "xml", "kt", "java", "py", "sh", "js", "ts", "css", "log", "csv", "rs", "go", "c", "h", "cpp", "hpp", "tsx", "jsx", "kts", "sql", "ini", "env", "swift", "ps1", "conf", "properties") || ext.isEmpty() -> ViewKind.TEXT
         else -> ViewKind.OTHER
     }
 }
@@ -134,16 +134,30 @@ class FileViewing(private val context: Context) {
         context.contentResolver.openOutputStream(uri)?.use { output -> access.open(entry).use { it.copyTo(output) } } ?: error("无法保存文件。")
     }
 
-    fun pdf(entry: FileEntry, pageIndex: Int, edge: Int = 2400): Pair<Bitmap, Int> {
+    fun preparePdf(entry: FileEntry): File {
         checked(entry)
         // SAF providers can return pipes. A bounded temporary copy guarantees PdfRenderer a seekable FD.
-        val temp = if (!entry.local) File.createTempFile("pdf-", ".pdf", context.cacheDir) else null
+        if (entry.local) return entry.file
+        val temp = File.createTempFile("pdf-", ".pdf", context.cacheDir)
         try {
-            if (temp != null) access.open(entry).use { input -> temp.outputStream().use { output ->
+            access.open(entry).use { input -> temp.outputStream().use { output ->
                 val buffer = ByteArray(65536); var total = 0L
                 while (true) { val n = input.read(buffer); if (n < 0) break; total += n; check(total <= FileAccess.MAX_BYTES) { "PDF 超过 512 MiB，请用其他应用打开。" }; output.write(buffer, 0, n) }
             } }
-            ParcelFileDescriptor.open(temp ?: entry.file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+            return temp
+        } catch (failure: Throwable) {
+            temp.delete()
+            throw failure
+        }
+    }
+
+    fun pdf(entry: FileEntry, pageIndex: Int, edge: Int = 2400): Pair<Bitmap, Int> {
+        val source = preparePdf(entry)
+        try { return pdf(source, pageIndex, edge) } finally { if (!entry.local) source.delete() }
+    }
+
+    fun pdf(source: File, pageIndex: Int, edge: Int = 2400): Pair<Bitmap, Int> {
+        ParcelFileDescriptor.open(source, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
                 PdfRenderer(fd).use { renderer ->
                     check(renderer.pageCount > 0) { "PDF 没有可显示的页面。" }
                     renderer.openPage(pageIndex.coerceIn(0, renderer.pageCount - 1)).use { page ->
@@ -154,7 +168,6 @@ class FileViewing(private val context: Context) {
                         return bitmap to renderer.pageCount
                     }
                 }
-            }
-        } finally { temp?.delete() }
+        }
     }
 }

@@ -10,8 +10,10 @@ test('usage accepts only a bounded daily counter and discards request metadata',
   const send = obj => worker.fetch(new Request('https://termove.nanmingtech.com/api/usage', { method:'POST',
     body:JSON.stringify(obj), headers:{'content-type':'application/json','cookie':'private'} }), env, {});
   assert.equal((await send(body)).status, 204);
-  for (const extra of [{cmd:'ls'}, {metric:'chat-id'}, {install:'email@example.com'}, {value:-1}, {edition:'desktop'}]) {
+  for (const extra of [{cmd:'ls'}, {metric:'chat-id'}, {install:'email@example.com'}, {value:-1}, {edition:'desktop'}, {version:'1.2.3'}]) {
     assert.equal((await send({...body,...extra})).status, 400);
   }
   assert.deepEqual(records,[{indexes:['termove-usage'],blobs:[body.install,body.day,'android','0.1.1','domestic','active_seconds'],doubles:[18]}]);
+  assert.equal((await send({...body, version:'0.2.0'})).status, 204);
+  assert.deepEqual(records.at(-1), {indexes:['termove-usage'],blobs:[body.install,body.day,'android','0.2.0','domestic','active_seconds'],doubles:[18]});
 });

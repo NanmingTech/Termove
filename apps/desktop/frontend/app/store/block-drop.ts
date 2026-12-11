@@ -59,7 +59,7 @@ async function createBlockAtLayoutPositionWithDeps(
     }
 
     const placementAction =
-        layoutModel.treeState?.rootNode == null || placement === "default"
+        layoutModel.treeState?.rootNode == null
             ? null
             : makeCreateBlockPlacementAction(layoutModel.treeState.rootNode, newNode, placement, getBlockMeta);
     const insertNodeAction: LayoutTreeInsertNodeAction = {
