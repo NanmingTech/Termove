@@ -2,9 +2,9 @@
 export const siteOrigin = 'https://termove.nanmingtech.com';
 export const repository = 'NanmingTech/Termove-Releases';
 export const sourceRepository = 'https://github.com/NanmingTech/Termove';
-export const tag = 'v0.2.0';
+export const tag = 'v0.3.0';
 // Keep versions that shipped the counters eligible when the recommended release changes.
-export const statisticsVersions = new Set(['0.1.1', tag.slice(1)]);
+export const statisticsVersions = new Set(['0.1.1', '0.2.0', tag.slice(1)]);
 export const releases = `https://github.com/${repository}/releases`;
 export const sourceArchive = `${releases}/download/${tag}/Termove-Android-source.tar.gz`;
 export const desktopNotices = `${releases}/download/${tag}/Termove-desktop-notices.zip`;

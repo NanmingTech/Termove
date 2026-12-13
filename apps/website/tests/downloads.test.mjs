@@ -21,8 +21,10 @@ test('first open records only the published build dimensions on the production o
     assert.equal((await request(url)).status, 404);
   }
   assert.deepEqual(points, [{ indexes: ['termove-first-open'], blobs: ['android', '0.1.1', 'domestic'], doubles: [1] }]);
-  assert.equal((await request(origin + route.replace('0.1.1', '0.2.0'))).status, 204);
-  assert.deepEqual(points.at(-1), { indexes: ['termove-first-open'], blobs: ['android', '0.2.0', 'domestic'], doubles: [1] });
+  for (const version of ['0.2.0', '0.3.0']) {
+    assert.equal((await request(origin + route.replace('0.1.1', version))).status, 204);
+    assert.deepEqual(points.at(-1), { indexes: ['termove-first-open'], blobs: ['android', version, 'domestic'], doubles: [1] });
+  }
   for (const pair of ['android/international', 'macos/desktop', 'windows/desktop', 'linux/desktop']) {
     assert.equal((await request(origin + route.replace('android/domestic', pair))).status, 204);
   }
@@ -30,9 +32,11 @@ test('first open records only the published build dimensions on the production o
   const redirect = await request(origin + previous, 'HEAD');
   assert.equal(redirect.status, 302);
   assert.equal(redirect.headers.get('Location'), 'https://github.com/NanmingTech/Termove-Releases/releases/download/v0.1.0/Termove-international-debug.apk');
-  const prior = await request(origin + previous.replace('v0.1.0', 'v0.1.1'), 'HEAD');
-  assert.equal(prior.status, 302);
-  assert.equal(prior.headers.get('Location'), redirect.headers.get('Location').replace('v0.1.0', 'v0.1.1'));
+  for (const tag of ['v0.1.1', 'v0.2.0']) {
+    const prior = await request(origin + previous.replace('v0.1.0', tag), 'HEAD');
+    assert.equal(prior.status, 302);
+    assert.equal(prior.headers.get('Location'), redirect.headers.get('Location').replace('v0.1.0', tag));
+  }
 });
 const assets = { fetch(request) {
   const pagePath = new URL(request.url).pathname;
