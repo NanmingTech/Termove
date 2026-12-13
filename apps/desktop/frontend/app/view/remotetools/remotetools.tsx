@@ -4,9 +4,10 @@
 import { Tooltip } from "@/app/element/tooltip";
 import { uiText, useUiText } from "@/app/store/ui-language";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
+import { savedSessionConnections } from "@/app/view/sessions/sessionconfig";
 import type { TermoveEnv } from "@/app/waveenv/waveenv";
 import { cn } from "@/util/util";
-import { atom } from "jotai";
+import { atom, useAtomValue } from "jotai";
 import { useEffect, useState } from "react";
 import { CommandTool } from "./command-tool";
 import { ConnectTool } from "./connect-tool";
@@ -21,6 +22,8 @@ function shortConfigName(filePath: string): string {
     return parts.length > 0 ? parts[parts.length - 1] : filePath;
 }
 
+const EmptyFullConfigAtom = atom<FullConfigType>(null);
+
 export type SftpEditorDirtyState = { dirty: boolean; saving: boolean };
 
 export class RemoteToolsModel implements ViewModel {
@@ -28,7 +31,8 @@ export class RemoteToolsModel implements ViewModel {
     viewName = atom("Remote Ops");
     viewIcon = atom("network-wired");
     env: TermoveEnv;
-    private editorStates = new Map<string, SftpEditorDirtyState>();
+    editorStates = new Map<string, SftpEditorDirtyState>();
+    transferBusy = false;
     constructor({ waveEnv }: ViewModelInitType) {
         this.env = waveEnv;
     }
@@ -41,6 +45,9 @@ export class RemoteToolsModel implements ViewModel {
         } else {
             this.editorStates.set(id, state);
         }
+    };
+    setTransferBusy = (busy: boolean) => {
+        this.transferBusy = busy;
     };
     hasSavingEditors(): boolean {
         for (const state of this.editorStates.values()) {
@@ -55,11 +62,27 @@ export class RemoteToolsModel implements ViewModel {
         return false;
     }
     hasUnsavedEdits(): boolean {
-        return this.hasDirtyEditors() || this.hasSavingEditors();
+        return this.hasDirtyEditors() || this.hasSavingEditors() || this.transferBusy;
     }
     confirmDiscardChanges(): boolean {
         if (this.hasSavingEditors()) {
             return false;
+        }
+        if (this.transferBusy && this.hasDirtyEditors()) {
+            return window.confirm(
+                uiText(
+                    "A file transfer is running and you have unsaved SFTP edits. Cancel the transfer, discard changes, and close Remote Operations?",
+                    "当前正在执行文件传输且有未保存的 SFTP 修改，确定取消传输、放弃修改并关闭远程运维面板吗？"
+                )
+            );
+        }
+        if (this.transferBusy) {
+            return window.confirm(
+                uiText(
+                    "A file transfer is currently running. Cancel the transfer and close Remote Operations?",
+                    "当前正在执行文件传输，确定取消传输并关闭远程运维面板吗？"
+                )
+            );
         }
         if (!this.hasDirtyEditors()) {
             return true;
@@ -76,6 +99,7 @@ export class RemoteToolsModel implements ViewModel {
 function RemoteTools({ model }: { model: RemoteToolsModel }) {
     const ui = useUiText();
     const env = model.env;
+    const fullConfig = useAtomValue(env.atoms?.fullConfigAtom ?? EmptyFullConfigAtom);
     const [tab, setTab] = useState<RemoteTabId>("Files");
     const [hosts, setHosts] = useState<string[]>([]);
     const [error, setMessage] = useState("");
@@ -87,7 +111,10 @@ function RemoteTools({ model }: { model: RemoteToolsModel }) {
             .ConnListCommand(TabRpcClient)
             .then((all) => setHosts((all ?? []).filter((h) => h && h !== "local")))
             .catch((e) => setMessage(String(e)));
-    }, [env]);
+    }, [env, fullConfig?.connections]);
+
+    const activeHosts = config ? (config.hosts ?? []) : hosts;
+    const hostChoices = savedSessionConnections(activeHosts, config ? {} : fullConfig?.connections);
 
     const tabs: Array<{ id: RemoteTabId; icon: string; label: string; desc: string }> = [
         {
@@ -256,21 +283,33 @@ function RemoteTools({ model }: { model: RemoteToolsModel }) {
                 )}
 
                 <div hidden={tab !== "Files"}>
-                    <Transfers env={env} hosts={hosts} config={config?.id} onEditorStatusChange={model.setEditorState} />
+                    <Transfers
+                        env={env}
+                        hosts={activeHosts}
+                        config={config?.id}
+                        onEditorStatusChange={model.setEditorState}
+                        onTransferBusyChange={model.setTransferBusy}
+                    />
                 </div>
                 {visited.has("SSH tunnels") && (
                     <div hidden={tab !== "SSH tunnels"}>
-                        <TunnelTool env={env} hosts={hosts} visible={tab === "SSH tunnels"} config={config?.id} />
+                        <TunnelTool
+                            env={env}
+                            hosts={activeHosts}
+                            hostChoices={hostChoices}
+                            visible={tab === "SSH tunnels"}
+                            config={config?.id}
+                        />
                     </div>
                 )}
                 {visited.has("Run command") && (
                     <div hidden={tab !== "Run command"}>
-                        <CommandTool env={env} hosts={hosts} config={config?.id} />
+                        <CommandTool env={env} hosts={activeHosts} hostChoices={hostChoices} config={config?.id} />
                     </div>
                 )}
                 {visited.has("Connect") && (
                     <div hidden={tab !== "Connect"} className="h-full">
-                        <ConnectTool env={env} hosts={hosts} config={config?.path} />
+                        <ConnectTool env={env} hosts={activeHosts} hostChoices={hostChoices} config={config?.path} />
                     </div>
                 )}
             </div>

@@ -45,8 +45,10 @@ export function savedSessionConnections(
         .map((value) => {
             const config = configs[value];
             const endpoint = config?.["ssh:hostname"];
-            const host = endpoint
-                ? `${config["ssh:user"] ? config["ssh:user"] + "@" : ""}${endpoint}:${config["ssh:port"] || "22"}`
+            const formattedEndpoint =
+                endpoint && endpoint.includes(":") && !endpoint.startsWith("[") ? `[${endpoint}]` : endpoint;
+            const host = formattedEndpoint
+                ? `${config["ssh:user"] ? config["ssh:user"] + "@" : ""}${formattedEndpoint}:${config["ssh:port"] || "22"}`
                 : "";
             const via = config?.["ssh:proxyjump"]?.map((jump) => configs[jump]?.["ssh:hostname"] || jump).join(", ");
             const label =
@@ -62,10 +64,19 @@ export function savedSessionConnections(
         );
 }
 
+export function isValidSessionHost(value: string): boolean {
+    if (!value || /^\s|\s$/.test(value)) return false;
+    if (/^[a-zA-Z0-9_][a-zA-Z0-9._-]{0,252}$/.test(value)) return true;
+    const inner = value.startsWith("[") && value.endsWith("]") ? value.slice(1, -1) : value;
+    if (!inner || !/^[a-fA-F0-9:.]+$/.test(inner) || inner.includes(":::")) return false;
+    const colons = (inner.match(/:/g) ?? []).length;
+    return colons >= 2 && colons <= 7;
+}
+
 export function validateSessionConnection(draft: SessionConnection): void {
     if (draft.mode === "local") return;
     const host = (value: string) => {
-        if (!/^[a-zA-Z0-9][a-zA-Z0-9._:-]*$/.test(value) && !/^\[[a-fA-F0-9:]+\]$/.test(value)) {
+        if (!isValidSessionHost(value)) {
             throw new Error("Enter a host name or IP address without spaces.");
         }
     };

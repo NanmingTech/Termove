@@ -3,7 +3,11 @@
 
 package sessionhost
 
-import "errors"
+import (
+	"encoding/json"
+	"errors"
+	"github.com/NanmingTech/Termove/protocols/sessionhost/gitwork"
+)
 
 const (
 	Version      = 1
@@ -33,33 +37,38 @@ type Info struct {
 }
 
 type Request struct {
-	Team     *TeamCommand `json:"team,omitempty"`
-	Version  int          `json:"version"`
-	Auth     string       `json:"auth,omitempty"`
-	Op       string       `json:"op"`
-	Device   string       `json:"device,omitempty"`
-	Takeover bool         `json:"takeover,omitempty"`
-	Lease    string       `json:"lease,omitempty"`
-	Seq      uint64       `json:"seq,omitempty"`
-	Data     []byte       `json:"data,omitempty"`
-	Rows     int          `json:"rows,omitempty"`
-	Cols     int          `json:"cols,omitempty"`
+	Git      *gitwork.Request `json:"git,omitempty"`
+	Team     *TeamCommand     `json:"team,omitempty"`
+	Version  int              `json:"version"`
+	Auth     string           `json:"auth,omitempty"`
+	Op       string           `json:"op"`
+	Device   string           `json:"device,omitempty"`
+	Takeover bool             `json:"takeover,omitempty"`
+	Lease    string           `json:"lease,omitempty"`
+	Seq      uint64           `json:"seq,omitempty"`
+	Data     []byte           `json:"data,omitempty"`
+	Rows     int              `json:"rows,omitempty"`
+	Cols     int              `json:"cols,omitempty"`
 }
 
 type Event struct {
-	Team  *TeamRoster `json:"team,omitempty"`
-	Type  string      `json:"type"`
-	Info  *Info       `json:"info,omitempty"`
-	Lease string      `json:"lease,omitempty"`
-	Data  string      `json:"data,omitempty"`
-	Error string      `json:"error,omitempty"`
+	Generation uint64          `json:"generation,omitempty"`
+	Git        json.RawMessage `json:"git,omitempty"`
+	Team       *TeamRoster     `json:"team,omitempty"`
+	Type       string          `json:"type"`
+	Info       *Info           `json:"info,omitempty"`
+	Lease      string          `json:"lease,omitempty"`
+	Data       string          `json:"data,omitempty"`
+	Error      string          `json:"error,omitempty"`
 }
 
 type Callbacks struct {
-	Input     func([]byte) error
-	Resize    func(int, int) error
-	Terminate func()
-	Takeover  func()
+	Standalone bool
+	Directory  func() string
+	Input      func([]byte) error
+	Resize     func(int, int) error
+	Terminate  func()
+	Takeover   func()
 }
 
 func validSize(cols, rows int) bool {

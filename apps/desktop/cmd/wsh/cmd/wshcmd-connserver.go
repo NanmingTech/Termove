@@ -265,15 +265,16 @@ func serverRunRouter() error {
 	// now set up the domain socket
 	unixListener, err := MakeRemoteUnixListener()
 	if err != nil {
-		return fmt.Errorf("cannot create unix listener: %v", err)
-	}
-	log.Printf("unix listener started")
-	go func() {
-		defer func() {
-			panichandler.PanicHandler("serverRunRouter:runListener", recover())
+		log.Printf("optional local listener unavailable: %v", err)
+	} else {
+		log.Printf("unix listener started")
+		go func() {
+			defer func() {
+				panichandler.PanicHandler("serverRunRouter:runListener", recover())
+			}()
+			runListener(unixListener, router)
 		}()
-		runListener(unixListener, router)
-	}()
+	}
 	// run the sysinfo loop
 	go func() {
 		defer func() {
@@ -372,17 +373,17 @@ func serverRunRouterDomainSocket(jwtToken string) error {
 	// set up the local domain socket listener for local wsh commands
 	unixListener, err := MakeRemoteUnixListener()
 	if err != nil {
-		return fmt.Errorf("cannot create unix listener: %v", err)
-	}
-	log.Printf("unix listener started")
+		log.Printf("optional local listener unavailable: %v",err)
+ }else{
+ log.Printf("unix listener started")
 	go func() {
 		defer func() {
 			panichandler.PanicHandler("serverRunRouterDomainSocket:runListener", recover())
 		}()
 		runListener(unixListener, router)
-	}()
-
-	// run the sysinfo loop
+ }()
+ }
+ // run the sysinfo loop
 	go func() {
 		defer func() {
 			panichandler.PanicHandler("serverRunRouterDomainSocket:RunSysInfoLoop", recover())

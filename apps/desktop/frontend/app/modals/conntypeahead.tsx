@@ -31,11 +31,15 @@ function filterConnections(
     fullConfig: FullConfigType,
     filterOutNowsh: boolean
 ): Array<string> {
-    const connectionsConfig = fullConfig.connections;
+    const connectionsConfig = fullConfig?.connections;
+    const query = connSelected.toLowerCase();
     return connList.filter((conn) => {
-        const hidden = connectionsConfig?.[conn]?.["display:hidden"] ?? false;
-        const wshEnabled = connectionsConfig?.[conn]?.["conn:wshenabled"] ?? true;
-        return conn.includes(connSelected) && !hidden && (wshEnabled || !filterOutNowsh);
+        const cfg = connectionsConfig?.[conn];
+        const hidden = cfg?.["display:hidden"] ?? false;
+        const wshEnabled = cfg?.["conn:wshenabled"] ?? true;
+        const label = formatSshConnectionLabel(conn, cfg);
+        const matches = conn.includes(connSelected) || label.toLowerCase().includes(query);
+        return matches && !hidden && (wshEnabled || !filterOutNowsh);
     });
 }
 
@@ -56,7 +60,8 @@ function sortConnSuggestionItems(
 function createRemoteSuggestionItems(
     filteredList: Array<string>,
     connection: string,
-    connStatusMap: Map<string, ConnStatus>
+    connStatusMap: Map<string, ConnStatus>,
+    fullConfig?: FullConfigType
 ): Array<SuggestionConnectionItem> {
     return filteredList.map((connName) => {
         const connStatus = connStatusMap.get(connName);
@@ -67,7 +72,7 @@ function createRemoteSuggestionItems(
             iconColor:
                 connStatus?.status == "connected" ? `var(--conn-icon-color-${connColorNum})` : "var(--grey-text-color)",
             value: connName,
-            label: formatSshConnectionLabel(connName),
+            label: formatSshConnectionLabel(connName, fullConfig?.connections?.[connName]),
             current: connName == connection,
         };
         return item;
@@ -188,8 +193,12 @@ function getRemoteSuggestions(
     fullConfig: FullConfigType,
     filterOutNowsh: boolean
 ): SuggestionConnectionScope | null {
-    const filtered = filterConnections(connList, connSelected, fullConfig, filterOutNowsh);
-    const suggestionItems = createRemoteSuggestionItems(filtered, connection, connStatusMap);
+    const internalKeys = Object.keys(fullConfig?.connections ?? {}).filter(
+        (key) => key && !util.isLocalConnName(key) && !key.startsWith("wsl://")
+    );
+    const mergedConnList = [...new Set([...connList, ...internalKeys])];
+    const filtered = filterConnections(mergedConnList, connSelected, fullConfig, filterOutNowsh);
+    const suggestionItems = createRemoteSuggestionItems(filtered, connection, connStatusMap, fullConfig);
     const sortedSuggestionItems = sortConnSuggestionItems(suggestionItems, fullConfig);
     if (sortedSuggestionItems.length == 0) {
         return null;

@@ -215,6 +215,11 @@ def main():
             if needed not in system_libraries and not (native / needed).is_file():
                 raise ValueError(f'Unbundled native dependency: {lib.name} needs {needed}')
     (assets / 'packages.lock.json').write_text(json.dumps(lock, indent=2) + '\n')
+    subprocess.run(['go', 'build', '-mod=readonly', '-trimpath', '-buildvcs=false',
+                    '-ldflags=-s -w', '-o', str(native / 'libtermove_gitwork.so'), './cmd/termove-git'],
+                   cwd=ROOT.parents[1] / 'protocols/sessionhost', check=True,
+                   env={**os.environ, 'CC': str(clang), 'GOOS': 'android', 'CGO_ENABLED': '1',
+                        'GOARCH': 'arm64' if args.abi == 'arm64-v8a' else 'amd64'})
     # The phone sends only the matching executable over the user's SSH connection.
     helpers = assets / 'session-helpers'
     helpers.mkdir()

@@ -3,6 +3,7 @@ export const escapeHTML = value => String(value).replace(/[&<>"']/g, char => ({ 
 
 const strings = {
   en: {
+    eyebrow: 'DIRECT FEEDBACK',
     title: 'Feedback', intro: 'What would you like to see in Termove? Tell us what worked or where you got stuck.',
     message: 'Your feedback', limit: 'Up to 2,000 characters',
     platform: 'Platform (optional)', choose: 'Select a platform', android: 'Android', other: 'Other',
@@ -13,7 +14,8 @@ const strings = {
     retry: 'Your feedback couldn’t be sent. Please try again later.', received: 'Feedback received. Thank you!', home: 'Back to home',
   },
   zh: {
-    title: '意见反馈', intro: '想要什么功能、遇到了什么问题，都可以告诉我们。',
+    eyebrow: '直接反馈',
+    title: '意见反馈', intro: '想要什么功能、遇到了什么问题，都可以直接告诉我们。',
     message: '反馈内容', limit: '最多 2000 字',
     platform: '使用平台（选填）', choose: '选择平台', android: '安卓', other: '其他',
     email: '联系邮箱（选填）', reply: '想要我们回复，就留下你的邮箱。', send: '发送反馈',
@@ -39,17 +41,21 @@ export function feedbackForm(domestic, language, values = {}, error = '', suffix
     (field === 'message' && ['empty', 'long'].includes(error)) ||
     (field === 'email' && error === 'invalidEmail') || (field === 'platform' && error === 'invalidPlatform')
   ) ? ' aria-invalid="true" aria-errormessage="feedback-error"' : '';
-  return `<section id="feedback" class="feedback" aria-labelledby="feedback-title">
-    <h2 class="section-title" id="feedback-title"><span class="prompt" aria-hidden="true">&gt;</span> ${t.title}</h2>
-    <div class="feedback-layout">
-      <div class="feedback-intro"><p>${t.intro}</p></div>
+  return `<section id="feedback" class="feedback editorial-section" aria-labelledby="feedback-title">
+    <div class="feedback-layout editorial-grid">
+      <div class="feedback-intro editorial-head">
+        <p class="eyebrow">${t.eyebrow}</p>
+        <h2 class="editorial-title" id="feedback-title"><span class="prompt" aria-hidden="true">&gt;</span> ${t.title}</h2>
+        <p>${t.intro}</p>
+        <p class="editorial-note">${t.privacy}</p>
+      </div>
       <form method="post" action="${feedbackPath(domestic, language)}${escapeHTML(suffix)}">
         ${error ? `<p id="feedback-error" role="alert">${t[error]}</p>` : ''}
         <label for="message">${t.message} <small id="feedback-limit">${t.limit}</small></label>
         <textarea id="message" name="message" rows="5" required maxlength="${feedbackLimit}" aria-describedby="feedback-limit"${invalid('message')}>
 ${escapeHTML(values.message ?? '')}</textarea>
         <div class="feedback-fields">
-          <div><label for="platform">${t.platform}</label><select id="platform" name="platform"${invalid('platform')}><option value="">${t.choose}</option>${options.join('')}</select></div>
+          <div><label for="platform">${t.platform}</label><div class="select-wrap"><select id="platform" name="platform"${invalid('platform')}><option value="">${t.choose}</option>${options.join('')}</select><svg class="select-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></div></div>
           <div><label for="email">${t.email}</label><input id="email" name="email" type="email" maxlength="254" autocomplete="email" value="${escapeHTML(values.email ?? '')}" aria-describedby="feedback-reply"${invalid('email')}><small id="feedback-reply">${t.reply}</small></div>
         </div>
         <div hidden><label>Website <input name="website" tabindex="-1" autocomplete="off"></label></div>

@@ -28,16 +28,19 @@ func RunStandalone(id, name, cwd string, ready *os.File) error {
 	if err != nil {
 		return err
 	}
+	wait := ProcessWaiter(cmd)
 	terminal, err := MakeBoundedPty(original)
 	if err != nil {
 		original.Close()
 		cmd.Process.Kill()
-		cmd.Wait()
+		wait()
 		return err
 	}
 	defer terminal.Close()
 	host, err := Start(id, name, 80, 24, Callbacks{
-		Input: func(data []byte) error { _, err := terminal.Write(data); return err },
+		Standalone: true,
+		Directory:  func() string { return ShellDirectory(cmd.Process.Pid, cmd.Dir) },
+		Input:      func(data []byte) error { _, err := terminal.Write(data); return err },
 		Resize: func(cols, rows int) error {
 			return pty.Setsize(terminal, &pty.Winsize{Cols: uint16(cols), Rows: uint16(rows)})
 		},
@@ -45,14 +48,14 @@ func RunStandalone(id, name, cwd string, ready *os.File) error {
 	})
 	if err != nil {
 		cmd.Process.Kill()
-		cmd.Wait()
+		wait()
 		return err
 	}
 	defer host.Close()
 	go func() {
-		cmd.Wait()
-		if cmd.ProcessState != nil && cmd.ProcessState.ExitCode() >= 0 {
-			host.RecordExitCode(cmd.ProcessState.ExitCode())
+		state, _ := wait()
+		if state != nil && state.ExitCode() >= 0 {
+			host.RecordExitCode(state.ExitCode())
 		}
 	}()
 	if ready != nil {
@@ -60,7 +63,7 @@ func RunStandalone(id, name, cwd string, ready *os.File) error {
 		ready.Close()
 	}
 	io.Copy(host, terminal)
-	host.End()
+	host.EndAfterEOF()
 	time.Sleep(10 * time.Minute)
 	return nil
 }

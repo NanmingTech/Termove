@@ -1,6 +1,7 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Clear GitHub credential": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"清除 GitHub 凭据"}}}},
     "Choose a session to preview its latest output.": {
       "localizations": {
         "zh-Hans": {

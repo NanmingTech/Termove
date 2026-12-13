@@ -5,7 +5,18 @@ import type { MetaKeyAtomFnType, TermoveEnv, TermoveEnvSubset } from "@/app/wave
 
 export type GitDiffEnv = TermoveEnvSubset<{
     rpc: {
+        GitWorkCommand: TermoveEnv["rpc"]["GitWorkCommand"];
+        SetMetaCommand: TermoveEnv["rpc"]["SetMetaCommand"];
         GitFileDiffCommand: TermoveEnv["rpc"]["GitFileDiffCommand"];
     };
-    getBlockMetaKeyAtom: MetaKeyAtomFnType<"connection" | "cmd:cwd" | "git:path" | "git:origpath" | "git:staged">;
+    getBlockMetaKeyAtom: MetaKeyAtomFnType<
+        | "connection"
+        | "cmd:cwd"
+        | "git:path"
+        | "git:origpath"
+        | "git:staged"
+        | "git:revision"
+        | "git:pinned"
+        | "git:conflict"
+    >;
 }>;

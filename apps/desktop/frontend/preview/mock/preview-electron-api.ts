@@ -58,6 +58,7 @@ const previewElectronApi: ElectronApi = {
     onQuicklook: (_filePath: string) => {},
     openNativePath: (_filePath: string) => {},
     getPathForFile: (_file: File) => "",
+    chooseGitFolder: () => Promise.resolve(""),
     captureScreenshot: (_rect: Electron.Rectangle) => Promise.resolve(""),
     setKeyboardChordMode: () => {},
     clearWebviewStorage: (_webContentsId: number) => Promise.resolve(),

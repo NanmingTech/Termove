@@ -4,8 +4,10 @@
 import { useUiText } from "@/app/store/ui-language";
 import type { TermoveEnv } from "@/app/waveenv/waveenv";
 import { cn } from "@/util/util";
+import { atom, useAtomValue } from "jotai";
 import { useState } from "react";
 import {
+    type HostChoice,
     HostField,
     port,
     RemoteDangerBtnClass,
@@ -17,8 +19,40 @@ import {
 } from "./remote-form";
 import { VncScreen } from "./vnc";
 
+const EmptyFullConfigAtom = atom<FullConfigType>(null);
+
 function quote(value: string, windows: boolean) {
     return "'" + value.replace(/'/g, windows ? "''" : "'\\''") + "'";
+}
+
+function toWslPathIfNeeded(filePath: string, useWsl: boolean): string {
+    if (!useWsl || !filePath) return filePath;
+    return filePath
+        .replace(/^([a-z]):/i, (_, drive: string) => "/mnt/" + drive.toLowerCase())
+        .split("\\")
+        .join("/");
+}
+
+function isValidIpv6Literal(raw: string): boolean {
+    const inner = raw.startsWith("[") && raw.endsWith("]") ? raw.slice(1, -1) : raw;
+    if (!inner || !/^[0-9a-fA-F:.]+$/.test(inner)) return false;
+    const colonCount = (inner.match(/:/g) ?? []).length;
+    return colonCount >= 2 && colonCount <= 7 && !inner.includes(":::");
+}
+
+function isValidHostEndpoint(raw: string): boolean {
+    if (!raw) return false;
+    if (/^[a-zA-Z0-9_][a-zA-Z0-9._-]{0,252}$/.test(raw)) return true;
+    return isValidIpv6Literal(raw);
+}
+
+function isValidSshTarget(raw: string): boolean {
+    if (!raw) return false;
+    const at = raw.lastIndexOf("@");
+    const userPart = at >= 0 ? raw.slice(0, at) : "";
+    const hostPart = at >= 0 ? raw.slice(at + 1) : raw;
+    if (at >= 0 && !/^[a-zA-Z0-9_][\w.@-]{0,63}$/.test(userPart)) return false;
+    return isValidHostEndpoint(hostPart);
 }
 
 type Preset = {
@@ -34,8 +68,19 @@ type Preset = {
 
 const CommonBaudRates = ["9600", "19200", "38400", "57600", "115200", "230400"];
 
-export function ConnectTool({ env, hosts, config }: { env: TermoveEnv; hosts: string[]; config?: string }) {
+export function ConnectTool({
+    env,
+    hosts,
+    hostChoices,
+    config,
+}: {
+    env: TermoveEnv;
+    hosts: string[];
+    hostChoices?: HostChoice[];
+    config?: string;
+}) {
     const ui = useUiText();
+    const fullConfig = useAtomValue(env.atoms?.fullConfigAtom ?? EmptyFullConfigAtom);
     const [host, setHost] = useState("");
     const [networkPort, setNetworkPort] = useState("3389");
     const [protocol, setProtocol] = useState("RDP");
@@ -81,48 +126,115 @@ export function ConnectTool({ env, hosts, config }: { env: TermoveEnv; hosts: st
         });
     }
 
+    function resolveEndpointHost(raw: string): string {
+        const trimmed = raw.trim();
+        const savedHost = fullConfig?.connections?.[trimmed]?.["ssh:hostname"]?.trim();
+        const target = savedHost || trimmed;
+        if (!isValidHostEndpoint(target)) {
+            throw new Error(ui("Enter a valid host name or IP address.", "请输入有效的主机名或 IP 地址。"));
+        }
+        return target.replace(/^\[|\]$/g, "");
+    }
+
     async function connect() {
+        const trimmedHost = host.trim();
+        const trimmedPort = networkPort.trim();
+        const trimmedGateway = gateway.trim();
+        const trimmedSerial = serial.trim();
+        const trimmedBaud = baud.trim();
+
         if (protocol === "Web gateway") {
-            const url = new URL(gateway);
+            const url = new URL(trimmedGateway);
             if (url.protocol !== "https:" || url.username || url.password)
                 throw new Error("Enter your gateway's HTTPS URL, without embedded credentials.");
             await env.createBlock({ meta: { view: "web", url: url.href, "frame:title": "Remote desktop" } });
         } else if (protocol === "VNC") {
-            setVnc({ host, port: port(networkPort) });
+            const targetHost = resolveEndpointHost(trimmedHost);
+            setVnc({ host: targetHost, port: port(trimmedPort) });
         } else if (protocol === "RDP") {
-            setMessage((await api({ op: "viewer", protocol: "rdp", host, port: port(networkPort) })).message);
+            const targetHost = resolveEndpointHost(trimmedHost);
+            setMessage((await api({ op: "viewer", protocol: "rdp", host: targetHost, port: port(trimmedPort) })).message);
         } else if (protocol === "X11") {
-            if (!/^(?:[\w][\w.-]*@)?(?:[\w][\w.-]*|\[[0-9a-fA-F:]+\])$/.test(host))
-                throw new Error("Enter an OpenSSH host or alias.");
-            const client = env.isWindows() && x11Client === "WSLg" ? "wsl.exe --exec ssh" : "ssh";
-            const configPath =
-                env.isWindows() && x11Client === "WSLg" && config
-                    ? config
-                          .replace(/^([a-z]):/i, (_, drive: string) => "/mnt/" + drive.toLowerCase())
-                          .split("\\")
-                          .join("/")
-                    : config;
+            const windows = env.isWindows();
+            const useWsl = windows && x11Client === "WSLg";
+            const client = useWsl ? "wsl.exe --exec ssh" : "ssh";
+            const configPath = toWslPathIfNeeded(config || "", useWsl);
+            const saved = !config ? fullConfig?.connections?.[trimmedHost] : undefined;
+            const savedHostname = saved?.["ssh:hostname"]?.trim();
+            let sshTarget = trimmedHost;
+            let titleLabel = trimmedHost;
+            let extraFlags = "";
+
+            if (saved && savedHostname) {
+                if (!isValidHostEndpoint(savedHostname)) {
+                    throw new Error(ui("Saved host has an invalid address.", "已保存主机的地址无效。"));
+                }
+                const savedUser = saved["ssh:user"]?.trim();
+                sshTarget = (savedUser ? `${savedUser}@` : "") + savedHostname.replace(/^\[|\]$/g, "");
+                titleLabel = saved["display:name"]?.trim() || sshTarget;
+                const effectivePort = trimmedPort
+                    ? port(trimmedPort)
+                    : saved["ssh:port"]
+                      ? port(String(saved["ssh:port"]))
+                      : undefined;
+                if (effectivePort) extraFlags += " -p " + effectivePort;
+                const jumpSpecs: string[] = [];
+                const identities: string[] = [];
+                for (const key of saved["ssh:identityfile"] ?? []) {
+                    if (key?.trim()) identities.push(toWslPathIfNeeded(key.trim(), useWsl));
+                }
+                for (const jumpRef of saved["ssh:proxyjump"] ?? []) {
+                    if (!jumpRef) continue;
+                    const jumpCfg = fullConfig?.connections?.[jumpRef];
+                    if (jumpCfg?.["ssh:hostname"]) {
+                        const rawJumpHost = jumpCfg["ssh:hostname"].trim().replace(/^\[|\]$/g, "");
+                        const formattedJumpHost = isValidIpv6Literal(rawJumpHost) ? `[${rawJumpHost}]` : rawJumpHost;
+                        const jumpUser = jumpCfg["ssh:user"]?.trim();
+                        const jumpPort = jumpCfg["ssh:port"] ? port(String(jumpCfg["ssh:port"])) : undefined;
+                        jumpSpecs.push(`${jumpUser ? jumpUser + "@" : ""}${formattedJumpHost}${jumpPort ? ":" + jumpPort : ""}`);
+                        for (const jKey of jumpCfg["ssh:identityfile"] ?? []) {
+                            const mapped = jKey?.trim() ? toWslPathIfNeeded(jKey.trim(), useWsl) : "";
+                            if (mapped && !identities.includes(mapped)) identities.push(mapped);
+                        }
+                    } else {
+                        jumpSpecs.push(jumpRef);
+                    }
+                }
+                if (jumpSpecs.length > 0) extraFlags += " -J " + quote(jumpSpecs.join(","), windows);
+                for (const idFile of identities) extraFlags += " -i " + quote(idFile, windows);
+            } else {
+                if (!isValidSshTarget(trimmedHost)) {
+                    throw new Error(ui("Enter an OpenSSH host or alias.", "请输入有效的 OpenSSH 主机或别名。"));
+                }
+                const at = trimmedHost.lastIndexOf("@");
+                sshTarget =
+                    (at >= 0 ? trimmedHost.slice(0, at + 1) : "") +
+                    (at >= 0 ? trimmedHost.slice(at + 1) : trimmedHost).replace(/^\[|\]$/g, "");
+                if (trimmedPort) extraFlags += " -p " + port(trimmedPort);
+            }
+
             await terminal(
-                "X11 · " + host,
+                "X11 · " + titleLabel,
                 client +
                     " -X -t" +
-                    (configPath ? " -F " + quote(configPath, env.isWindows()) : "") +
-                    (networkPort.trim() ? " -p " + port(networkPort) : "") +
+                    (configPath ? " -F " + quote(configPath, windows) : "") +
+                    extraFlags +
                     " -- " +
-                    quote(host, env.isWindows())
+                    quote(sshTarget, windows)
             );
         } else {
-            if (!/^\d{1,7}$/.test(baud) || Number(baud) < 1 || Number(baud) > 4_000_000)
+            if (!/^\d{1,7}$/.test(trimmedBaud) || Number(trimmedBaud) < 1 || Number(trimmedBaud) > 4_000_000)
                 throw new Error("Enter a baud rate between 1 and 4,000,000 supported by your device.");
             const windows = env.isWindows();
-            if (windows && !/^COM[1-9]\d{0,3}$/i.test(serial)) throw new Error("Enter a COM port, for example COM3.");
-            if (!windows && (!/^\/dev\/[a-zA-Z0-9_./-]+$/.test(serial) || serial.includes("..")))
+            if (windows && !/^COM[1-9]\d{0,3}$/i.test(trimmedSerial))
+                throw new Error("Enter a COM port, for example COM3.");
+            if (!windows && (!/^\/dev\/[a-zA-Z0-9_./-]+$/.test(trimmedSerial) || trimmedSerial.includes("..")))
                 throw new Error("Enter a serial device path under /dev.");
             const helper = env.electron.getDataDir() + (windows ? "\\bin\\wsh.exe" : "/bin/wsh");
             const executable = (windows ? "& " : "") + quote(helper, windows);
             await terminal(
-                "Serial · " + serial,
-                executable + " serial --baud " + baud + " -- " + quote(serial, windows)
+                "Serial · " + trimmedSerial,
+                executable + " serial --baud " + trimmedBaud + " -- " + quote(trimmedSerial, windows)
             );
         }
     }
@@ -319,7 +431,12 @@ export function ConnectTool({ env, hosts, config }: { env: TermoveEnv; hosts: st
                         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-start">
                             <div className="sm:col-span-3">
                                 {protocol === "X11" ? (
-                                    <HostField host={host} hosts={hosts.filter((h) => !h.includes("://"))} change={setHost} />
+                                    <HostField
+                                        host={host}
+                                        hosts={hosts.filter((h) => !h.includes("://"))}
+                                        hostChoices={hostChoices}
+                                        change={setHost}
+                                    />
                                 ) : (
                                     <label className="flex flex-col gap-1.5 text-xs font-medium text-secondary">
                                         {ui("Host name or IP address", "主机名或 IP 地址")}
@@ -404,7 +521,14 @@ export function ConnectTool({ env, hosts, config }: { env: TermoveEnv; hosts: st
                             onClick={() =>
                                 void action(async () =>
                                     setMessage(
-                                        (await api({ op: "viewer", protocol: "vnc", host, port: port(networkPort) })).message
+                                        (
+                                            await api({
+                                                op: "viewer",
+                                                protocol: "vnc",
+                                                host: resolveEndpointHost(host),
+                                                port: port(networkPort.trim()),
+                                            })
+                                        ).message
                                     )
                                 )
                             }
@@ -420,7 +544,15 @@ export function ConnectTool({ env, hosts, config }: { env: TermoveEnv; hosts: st
                             disabled={busy}
                             onClick={() =>
                                 void action(async () =>
-                                    setMessage((await api({ op: "diagnose", host, port: port(networkPort) })).message)
+                                    setMessage(
+                                        (
+                                            await api({
+                                                op: "diagnose",
+                                                host: resolveEndpointHost(host),
+                                                port: port(networkPort.trim()),
+                                            })
+                                        ).message
+                                    )
                                 )
                             }
                             className={RemoteSecondaryBtnClass}

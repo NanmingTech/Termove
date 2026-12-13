@@ -11,7 +11,7 @@ object SessionLink {
     fun parse(input: String): RemoteConnection {
         require(input.length <= 2048) { "连接链接太长" }
         val uri = URI(input.trim())
-        require(uri.scheme == "termove" && uri.rawAuthority == "session" && uri.rawPath == "/v1" && uri.fragment == null) { "请选择 Termove 会话链接" }
+        require(uri.scheme?.lowercase() == "termove" && uri.rawAuthority?.lowercase() == "session" && uri.rawPath == "/v1" && uri.fragment == null) { "请选择 Termove 会话链接" }
         val values = mutableMapOf<String, String>()
         for (pair in uri.rawQuery.orEmpty().split('&')) {
             val key = decode(pair.substringBefore('='))
@@ -19,7 +19,7 @@ object SessionLink {
             values[key] = decode(pair.substringAfter('='))
         }
         require("jumpHost" in values || ("jumpUser" !in values && "jumpPort" !in values)) { "缺少跳板主机" }
-        val session = values["id"]
+        val session = values["id"]?.lowercase()
         require(session == null || RemoteConnection.sessionIdPattern.matches(session)) { "无效的会话标识" }
         return RemoteConnection(host = values["host"].orEmpty(), user = values["user"].orEmpty(), port = values["port"] ?: "22",
             mode = if ("jumpHost" in values) "jump" else "direct", jumpHost = values["jumpHost"].orEmpty(),

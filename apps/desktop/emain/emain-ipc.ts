@@ -28,7 +28,7 @@ import { registerRemoteTools } from "./remote-tools";
 import { registerSessionWatches } from "./session-watches";
 import { handleCtrlShiftState } from "./emain-util";
 import { getTermoveVersion } from "./emain-wavesrv";
-import { createNewTermoveWindow, getTermoveWindowByWebContentsId } from "./emain-window";
+import { createNewTermoveWindow, getTermoveWindowByWebContentsId, getTermoveWindowById } from "./emain-window";
 import { ElectronWshClient } from "./emain-wsh";
 
 const electronApp = electron.app;
@@ -362,6 +362,15 @@ export function initIpcHandlers() {
             y: screenPoint.y - windowRect.y,
         };
         event.returnValue = retVal;
+    });
+
+    electron.ipcMain.handle("choose-git-folder", async (event) => {
+        const tab = getTermoveTabViewByWebContentsId(event.sender.id);
+        if (!tab || event.senderFrame !== event.sender.mainFrame) return "";
+        const parent = getTermoveWindowById(tab.waveWindowId);
+        if (!parent) return "";
+        const result = await electron.dialog.showOpenDialog(parent, { properties: ["openDirectory"] });
+        return result.canceled ? "" : result.filePaths[0];
     });
 
     electron.ipcMain.handle("capture-screenshot", async (event, rect) => {

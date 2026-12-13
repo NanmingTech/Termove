@@ -82,6 +82,9 @@ type MetaTSType struct {
 	GitPath     string `json:"git:path,omitempty"`
 	GitOrigPath string `json:"git:origpath,omitempty"`
 	GitStaged   bool   `json:"git:staged,omitempty"`
+	GitRevision string `json:"git:revision,omitempty"`
+	GitPinned   bool   `json:"git:pinned,omitempty"`
+	GitConflict bool   `json:"git:conflict,omitempty"`
 
 	EditorClear               bool    `json:"editor:*,omitempty"`
 	EditorMinimapEnabled      bool    `json:"editor:minimapenabled,omitempty"`

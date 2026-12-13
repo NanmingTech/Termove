@@ -243,7 +243,7 @@ func (jm *JobManager) StartJob(msc *MainServerConn, data wshrpc.CommandStartJobD
 	}
 	jm.Cmd = jobCmd
 	log.Printf("StartJob: job cmd created successfully")
-	host, err := jm.makeSessionHost(jobCmd, data.TermSize, filepath.Base(data.Cmd))
+	host, err := jm.makeSessionHost(jobCmd, jobCmd.termSize, filepath.Base(data.Cmd))
 	if err != nil {
 		jobCmd.TerminateByClosingPtyMaster()
 		return nil, fmt.Errorf("failed to create transferable session: %w", err)

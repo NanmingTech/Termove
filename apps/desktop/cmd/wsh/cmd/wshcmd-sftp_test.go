@@ -217,3 +217,31 @@ func TestEditorSavePreservesPreexistingLockNamedFiles(t *testing.T) {
 		t.Fatalf("preexisting fresh lock-named file was modified or deleted: got %q err=%v", gotFresh, err)
 	}
 }
+
+func TestStandardRenameAndHomePaths(t *testing.T) {
+	dir := t.TempDir()
+	w := &sftpWorkspace{client: newPipeSftpClient(t, dir), home: "/home/test"}
+	if got, _ := w.resolve("~//file"); got != "/home/test/file" {
+		t.Fatal(got)
+	}
+	if _, err := w.resolve("~//../file"); err == nil {
+		t.Fatal("escaped")
+	}
+	if got := recoveryPath(recoveryPath("file")); strings.Count(got, ".termove-recovery-") != 1 {
+		t.Fatal(got)
+	}
+	for j := 0; j < 6; j++ {
+		for k, n := range []string{"file", "tmp"} {
+			if err := os.WriteFile(filepath.Join(dir, n), []byte{byte(j + k)}, 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		ok, err := w.replaceStandard("file", "tmp", fmt.Sprintf("%x", sha256.Sum256([]byte{byte(j)})))
+		if !ok || err != nil {
+			t.Fatal(ok, err)
+		}
+		if b, err := os.ReadFile(filepath.Join(dir, "file")); err != nil || len(b) != 1 || b[0] != byte(j+1) {
+			t.Fatal(b, err)
+		}
+	}
+}

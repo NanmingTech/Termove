@@ -1,8 +1,12 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { createBlock, getAllBlockComponentModels } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
+import { uiText } from "@/app/store/ui-language";
+import { makeORef } from "@/app/store/wos";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
+import type { GitViewModel } from "@/app/view/git/git-model";
 import { isBlank } from "@/util/util";
 import * as jotai from "jotai";
 import { formatGitRpcError, makeGitRpcOpts, normalizeGitProjectCwd } from "../git/git-model";
@@ -21,7 +25,7 @@ export class GitDiffViewModel implements ViewModel {
     env: GitDiffEnv;
 
     viewIcon = jotai.atom<string>("code-compare");
-    viewName = jotai.atom<string>("Git Diff");
+    viewName = jotai.atom<string>(uiText("Git Diff", "Git 差异"));
     noPadding = jotai.atom<boolean>(true);
     manageConnection = jotai.atom<boolean>(true);
     filterOutNowsh = jotai.atom<boolean>(true);
@@ -37,6 +41,10 @@ export class GitDiffViewModel implements ViewModel {
     stagedAtom: jotai.Atom<boolean>;
     viewText: jotai.Atom<HeaderElem[]>;
 
+    revisionAtom: jotai.Atom<string>;
+    pinnedAtom: jotai.Atom<boolean>;
+    conflictAtom: jotai.Atom<boolean>;
+    working = jotai.atom(false);
     refreshEpoch = 0;
 
     constructor({ blockId, waveEnv }: ViewModelInitType) {
@@ -63,22 +71,110 @@ export class GitDiffViewModel implements ViewModel {
         this.pathAtom = this.env.getBlockMetaKeyAtom(blockId, "git:path");
         this.origPathAtom = this.env.getBlockMetaKeyAtom(blockId, "git:origpath");
         this.stagedAtom = this.env.getBlockMetaKeyAtom(blockId, "git:staged");
-        this.viewText = jotai.atom((get) => [
-            {
-                elemtype: "text",
-                text: get(this.pathAtom) || "Git Diff",
-                className: "preview-filename",
-            },
-            {
+        this.revisionAtom = this.env.getBlockMetaKeyAtom(blockId, "git:revision");
+        this.pinnedAtom = this.env.getBlockMetaKeyAtom(blockId, "git:pinned");
+        this.conflictAtom = this.env.getBlockMetaKeyAtom(blockId, "git:conflict");
+        this.viewText = jotai.atom((get) => {
+            const revision = get(this.revisionAtom);
+            const staged = get(this.stagedAtom);
+            const pinned = get(this.pinnedAtom);
+            const busy = get(this.working);
+            const suffix = revision
+                ? revision.slice(0, 8)
+                : staged
+                  ? uiText("Index", "暂存区")
+                  : uiText("Working tree", "工作区");
+            const header: HeaderElem[] = [
+                { elemtype: "text", text: (get(this.pathAtom) || "") + " · " + suffix, className: "preview-filename" },
+            ];
+            const action = (icon: string, title: string, op: string) =>
+                header.push({ elemtype: "iconbutton", icon, title, disabled: busy, click: () => void this.action(op) });
+            if (!revision) {
+                action(
+                    staged ? "minus" : "plus",
+                    staged ? uiText("Unstage", "取消暂存") : uiText("Stage", "暂存"),
+                    staged ? "unstage" : "stage"
+                );
+                if (!get(this.conflictAtom)) action("rotate-left", uiText("Discard changes", "放弃更改"), "discard");
+            }
+            action("arrow-up-right-from-square", uiText("Open file", "打开原文件"), "open");
+            action(
+                pinned ? "thumbtack-slash" : "thumbtack",
+                pinned ? uiText("Unpin", "取消固定") : uiText("Pin comparison", "固定对比"),
+                "pin"
+            );
+            header.push({
                 elemtype: "iconbutton",
                 icon: "refresh",
-                title: "Refresh Diff",
+                title: uiText("Refresh diff", "刷新差异"),
                 iconSpin: get(this.loadingAtom),
                 click: () => this.refresh(),
-            },
-        ]);
+            });
+            return header;
+        });
+    }
 
-        this.refresh();
+    async action(op: string) {
+        if (globalStore.get(this.working)) return;
+        const cwd = globalStore.get(this.cwdAtom);
+        const path = globalStore.get(this.pathAtom);
+        const conn = globalStore.get(this.connection);
+        const staged = !!globalStore.get(this.stagedAtom);
+        const epoch = this.refreshEpoch;
+        const update = (meta: MetaType) =>
+            this.env.rpc.SetMetaCommand(TabRpcClient, { oref: makeORef("block", this.blockId), meta });
+        globalStore.set(this.working, true);
+        try {
+            if (op === "pin") {
+                await update({ "git:pinned": !globalStore.get(this.pinnedAtom) });
+                return;
+            }
+            if (op === "open") {
+                await createBlock({
+                    meta: { view: "preview", file: cwd + "/" + path, connection: conn === "local" ? undefined : conn },
+                });
+                return;
+            }
+            if (
+                op === "discard" &&
+                !window.confirm(
+                    (staged
+                        ? uiText(
+                              "Discard index and working changes to 1 file? Added files will be deleted. This cannot be undone.",
+                              "永久放弃 1 个文件的暂存和工作区更改？新增文件会被删除，操作不可恢复。"
+                          )
+                        : uiText(
+                              "Discard changes to 1 file? Untracked files will be deleted. This cannot be undone.",
+                              "放弃 1 个文件的更改？未跟踪文件会被删除，操作不可恢复。"
+                          )) +
+                        "\n" +
+                        path
+                )
+            )
+                return;
+            const result = JSON.parse(
+                await this.env.rpc.GitWorkCommand(
+                    TabRpcClient,
+                    JSON.stringify({ cwd, op, paths: [path], flag: staged, confirmed: true }),
+                    makeGitRpcOpts(conn)
+                )
+            );
+            if (result.error) throw new Error(result.error);
+            for (const { viewModel } of getAllBlockComponentModels()) {
+                if (viewModel?.viewType === "git") (viewModel as GitViewModel).requestRefresh?.();
+            }
+            if (epoch !== this.refreshEpoch) return;
+            if (op === "discard") await this.refresh();
+            else await update({ "git:staged": op === "stage", "git:conflict": false });
+        } catch {
+            if (epoch === this.refreshEpoch)
+                globalStore.set(
+                    this.errorAtom,
+                    uiText("The operation failed. Refresh and check this file.", "操作失败，请刷新并检查文件状态。")
+                );
+        } finally {
+            globalStore.set(this.working, false);
+        }
     }
 
     get viewComponent(): ViewComponent {
@@ -93,21 +189,38 @@ export class GitDiffViewModel implements ViewModel {
         const origPath = globalStore.get(this.origPathAtom);
         const staged = globalStore.get(this.stagedAtom) ?? false;
         if (isBlank(path)) {
-            globalStore.set(this.errorAtom, "Missing git file path");
+            globalStore.set(this.errorAtom, uiText("Choose a file to compare.", "请选择要对比的文件。"));
             globalStore.set(this.loadingAtom, false);
             return;
         }
         globalStore.set(this.loadingAtom, true);
         globalStore.set(this.errorAtom, null);
         try {
-            const response = await this.env.rpc.GitFileDiffCommand(
-                TabRpcClient,
-                { cwd, path, origpath: origPath, staged },
-                makeGitRpcOpts(conn)
-            );
+            const revision = globalStore.get(this.revisionAtom);
+            const response = revision
+                ? JSON.parse(
+                      await this.env.rpc.GitWorkCommand(
+                          TabRpcClient,
+                          JSON.stringify({
+                              op: "show",
+                              cwd,
+                              paths: [path],
+                              name: revision,
+                              flag: true,
+                          }),
+                          makeGitRpcOpts(conn)
+                      )
+                  ).data
+                : await this.env.rpc.GitFileDiffCommand(
+                      TabRpcClient,
+                      { cwd, path, origpath: origPath, staged },
+                      makeGitRpcOpts(conn)
+                  );
             if (epoch !== this.refreshEpoch) {
                 return;
             }
+            if (typeof response?.original !== "string" || typeof response?.modified !== "string")
+                throw new Error("missing comparison");
             globalStore.set(this.diffDataAtom, {
                 original: response.original,
                 modified: response.modified,

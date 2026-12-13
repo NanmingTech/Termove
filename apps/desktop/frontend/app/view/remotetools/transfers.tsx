@@ -6,7 +6,7 @@ import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { savedSessionConnections } from "@/app/view/sessions/sessionconfig";
 import type { TermoveEnv } from "@/app/waveenv/waveenv";
 import { base64ToArray, cn } from "@/util/util";
-import { useAtomValue } from "jotai";
+import { atom, useAtomValue } from "jotai";
 import { useEffect, useRef, useState } from "react";
 import { fileAccess, type FileLocation as Location } from "./file-access";
 import {
@@ -46,8 +46,16 @@ export function resolveRetryLocation(
     }
     return previous;
 }
-const describe = (loc: Location) =>
-    (loc.sftp ? "SFTP · " + loc.sftp.host : loc.host ? "SSH · " + loc.host : "This computer") + " · " + loc.dir;
+const EmptyFullConfigAtom = atom<FullConfigType>(null);
+
+const describe = (loc: Location, hostChoices?: { value: string; label: string }[]) => {
+    const labelFor = (name: string) => hostChoices?.find((h) => h.value === name)?.label ?? name;
+    return (
+        (loc.sftp ? "SFTP · " + labelFor(loc.sftp.host) : loc.host ? "SSH · " + labelFor(loc.host) : "This computer") +
+        " · " +
+        loc.dir
+    );
+};
 
 const child = (dir: string, name: string) => dir.replace(/[\\/]+$/, "") + "/" + name;
 
@@ -73,11 +81,14 @@ export async function transferTree(env: TermoveEnv, job: Job, signal: AbortSigna
     const stagingName = ".termove-transfer-" + crypto.randomUUID();
     const temp = child(to.dir, stagingName);
     const srcPath = child(from.dir, entry.name);
-    if (
-        from.host === to.host &&
-        from.sftp?.id === to.sftp?.id &&
-        (target === srcPath || to.dir.startsWith(srcPath + "/"))
-    )
+    const sameRemote =
+        from.sftp != null && to.sftp != null
+            ? from.sftp.id === to.sftp.id ||
+              (from.sftp.host === to.sftp.host &&
+                  (from.sftp.port ?? 22) === (to.sftp.port ?? 22) &&
+                  from.sftp.config === to.sftp.config)
+            : from.sftp == null && to.sftp == null && from.host === to.host;
+    if (sameRemote && (target === srcPath || to.dir.startsWith(srcPath + "/")))
         throw new Error("Choose a different destination or a new file name.");
     const targetStat = await destination.stat(target);
     if (!targetStat.notfound)
@@ -185,16 +196,18 @@ function TransferPane({
         [location.sftp?.id]
     );
 
-    async function connectSftp() {
+    async function connectSftp(overrideHost?: string, overridePort?: string) {
+        const targetHost = (overrideHost ?? server).trim();
+        const rawPort = (overridePort ?? port).trim();
         setError("");
         setConnecting(true);
         try {
-            const number = port.trim() ? Number(port) : undefined;
+            const number = rawPort ? Number(rawPort) : undefined;
             if (number != null && (!Number.isInteger(number) || number < 1 || number > 65535))
                 throw Error("Enter a valid SSH port.");
             const { sftp } = await env.electron.remoteTools({
                 op: "sftp-connect",
-                host: server.trim(),
+                host: targetHost,
                 port: number,
                 config,
             });
@@ -203,18 +216,18 @@ function TransferPane({
                 return;
             }
             const sameEndpoint =
-                location.sftp?.host === server.trim() &&
+                location.sftp?.host === targetHost &&
                 location.sftp?.port === number &&
                 location.sftp?.config === config;
             change({
-                host: server.trim(),
+                host: targetHost,
                 dir: sameEndpoint ? location.dir : sftp.home,
-                sftp: { id: sftp.id, host: server.trim(), port: number, config },
+                sftp: { id: sftp.id, host: targetHost, port: number, config },
             });
             setSetup(false);
         } catch (e) {
             setError(String(e));
-            record("SFTP · " + server.trim() + " · " + String(e));
+            record("SFTP · " + targetHost + " · " + String(e));
         } finally {
             setConnecting(false);
         }
@@ -242,7 +255,7 @@ function TransferPane({
                         .sort((a, b) => Number(!!b.isdir) - Number(!!a.isdir) || a.name.localeCompare(b.name))
                 );
                 setParent(info.dir !== info.path ? info.dir : "");
-                if (location.host) record(describe(location) + " · " + ui("Folder opened", "已打开目录"));
+                if (location.host) record(describe(location, hosts) + " · " + ui("Folder opened", "已打开目录"));
             }
         })()
             .catch((e) => {
@@ -256,7 +269,7 @@ function TransferPane({
                                   )
                                 : "")
                     );
-                    if (location.host) record(describe(location) + " · " + String(e));
+                    if (location.host) record(describe(location, hosts) + " · " + String(e));
                 }
             })
             .finally(() => {
@@ -306,7 +319,9 @@ function TransferPane({
                     <span
                         role="status"
                         title={
-                            (location.host ? describe(location) : ui("This computer", "这台电脑") + " · " + location.dir) +
+                            (location.host
+                                ? describe(location, hosts)
+                                : ui("This computer", "这台电脑") + " · " + location.dir) +
                             " · " +
                             statusBadge.text
                         }
@@ -339,7 +354,7 @@ function TransferPane({
                             onClick={() => {
                                 setPendingHost("");
                                 setSetup(false);
-                                record(describe(location) + " · " + ui("Disconnected folder", "已断开文件夹连接"));
+                                record(describe(location, hosts) + " · " + ui("Disconnected folder", "已断开文件夹连接"));
                                 change({ host: "", dir: "~" });
                             }}
                             className="rounded-md border border-white/12 px-2 py-0.5 text-[11px] text-secondary hover:bg-white/10 hover:text-primary transition-colors cursor-pointer disabled:opacity-40"
@@ -369,7 +384,11 @@ function TransferPane({
                     className={cn(RemoteSelectClass, "flex-1")}
                 >
                     <option value="">{ui("This computer", "这台电脑")}</option>
-                    {location.sftp && <option value="sftp:current">SFTP · {location.sftp.host}</option>}
+                    {location.sftp && (
+                        <option value="sftp:current">
+                            SFTP · {hosts.find((h) => h.value === location.sftp.host)?.label ?? location.sftp.host}
+                        </option>
+                    )}
                     <option value="sftp:new">{ui("Connect with SFTP…", "通过 SFTP 连接…")}</option>
                     {hosts.map(({ value, label }) => (
                         <option key={value} value={value}>
@@ -380,14 +399,19 @@ function TransferPane({
                 {pendingHost && (
                     <button
                         type="button"
-                        disabled={locked}
+                        disabled={locked || connecting}
                         onClick={() => {
-                            change({ host: pendingHost, dir: "~" });
+                            const nextHost = pendingHost;
                             setPendingHost("");
+                            if (config) {
+                                void connectSftp(nextHost, "");
+                            } else {
+                                change({ host: nextHost, dir: "~" });
+                            }
                         }}
                         className={RemotePrimaryBtnClass}
                     >
-                        {ui("Connect SSH", "连接 SSH")}
+                        {config ? ui("Connect SFTP", "连接 SFTP") : ui("Connect SSH", "连接 SSH")}
                     </button>
                 )}
             </div>
@@ -421,6 +445,29 @@ function TransferPane({
                             />
                         </label>
                     </div>
+                    {hosts.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1">
+                            <span className="text-[11px] text-muted mr-0.5">{ui("Known:", "已有主机：")}</span>
+                            {hosts.slice(0, 8).map((h) => (
+                                <button
+                                    key={h.value}
+                                    type="button"
+                                    onClick={() => {
+                                        setServer(h.value);
+                                        setPort("");
+                                    }}
+                                    className={cn(
+                                        "rounded-md border px-2 py-0.5 text-[11px] transition-colors cursor-pointer",
+                                        server === h.value
+                                            ? "border-accent/45 bg-accent/15 text-accent"
+                                            : "border-white/10 bg-white/[0.04] text-secondary hover:bg-white/[0.1] hover:text-primary"
+                                    )}
+                                >
+                                    {h.label}
+                                </button>
+                            ))}
+                        </div>
+                    )}
                     <p className="text-[11px] leading-4 text-muted">
                         {ui(
                             "Uses your OpenSSH key or agent. For a new host, verify its fingerprint in an SSH terminal first.",
@@ -582,15 +629,17 @@ export function Transfers({
     hosts,
     config,
     onEditorStatusChange,
+    onTransferBusyChange,
 }: {
     env: TermoveEnv;
     hosts: string[];
     config?: string;
     onEditorStatusChange?: (id: string, state: { dirty: boolean; saving: boolean } | null) => void;
+    onTransferBusyChange?: (busy: boolean) => void;
 }) {
     const ui = useUiText();
-    const fullConfig = useAtomValue(env.atoms.fullConfigAtom);
-    const choices = savedSessionConnections(hosts, fullConfig?.connections);
+    const fullConfig = useAtomValue(env.atoms?.fullConfigAtom ?? EmptyFullConfigAtom);
+    const choices = savedSessionConnections(hosts, config ? {} : fullConfig?.connections);
     const [left, setLeft] = useState<Location>({ host: "", dir: "~" });
     const [right, setRight] = useState<Location>({ host: "", dir: "~" });
     const [a, setA] = useState<FileInfo[]>([]);
@@ -604,6 +653,12 @@ export function Transfers({
     const controller = useRef<AbortController>(null);
 
     useEffect(() => () => controller.current?.abort(), []);
+    useEffect(() => {
+        onTransferBusyChange?.(busy);
+        return () => {
+            onTransferBusyChange?.(false);
+        };
+    }, [busy, onTransferBusyChange]);
 
     async function start(jobs: Job[]) {
         if (controller.current) return;
@@ -618,7 +673,13 @@ export function Transfers({
                 setStatus(ui("Copying ", "正在复制 ") + job.entry.name);
                 await transferTree(env, job, controller.current.signal, setStatus);
                 const result =
-                    describe(job.from) + "/" + job.entry.name + " → " + describe(job.to) + "/" + (job.name || job.entry.name);
+                    describe(job.from, choices) +
+                    "/" +
+                    job.entry.name +
+                    " → " +
+                    describe(job.to, choices) +
+                    "/" +
+                    (job.name || job.entry.name);
                 setLog((items) => [result, ...items].slice(0, 100));
                 setStatus(ui("Copied ", "已复制 ") + job.entry.name);
             }
@@ -738,8 +799,8 @@ export function Transfers({
             {retry.length > 0 && (
                 <div className="rounded-xl border border-amber-500/35 bg-amber-500/[0.08] p-3 space-y-2.5 text-xs">
                     <div className="font-medium text-amber-200 break-words">
-                        {describe(retry[0].from)}/{retry[0].entry.name} → {describe(retry[0].to)} · {retry.length}{" "}
-                        {ui("remaining", "项剩余")}
+                        {describe(retry[0].from, choices)}/{retry[0].entry.name} → {describe(retry[0].to, choices)} ·{" "}
+                        {retry.length} {ui("remaining", "项剩余")}
                     </div>
                     <div className="flex flex-wrap items-end gap-2">
                         <label className="flex-1 min-w-[200px] flex flex-col gap-1 text-[11px] text-secondary">

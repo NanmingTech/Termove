@@ -41,6 +41,7 @@ function clearSession() {
 }
 function render(data) {
     const {member, session, resources} = data;
+    delete el("status").dataset.source;
     el("join").hidden = true;
     if (!session) {
         clearSession();
@@ -91,7 +92,8 @@ async function update(action, payload) {
             clearSession();
             stopped = true;
             el("join").hidden = res.status === 410;
-            el("status").textContent = translate((await res.text()).trim());
+            el("status").dataset.source = (await res.text()).trim();
+            el("status").textContent = translate(el("status").dataset.source);
             return;
         }
         if (!res.ok) throw new Error(translate((await res.text()).trim()));

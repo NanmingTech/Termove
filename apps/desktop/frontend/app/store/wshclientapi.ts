@@ -552,6 +552,12 @@ export class RpcApiType {
         return client.wshRpcCall("gitunstage", data, opts);
     }
 
+    // command "gitwork" [call]
+    GitWorkCommand(client: WshClient, data: string, opts?: RpcOpts): Promise<string> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "gitwork", data, opts);
+        return client.wshRpcCall("gitwork", data, opts);
+    }
+
     // command "jobcmdexited" [call]
     JobCmdExitedCommand(client: WshClient, data: CommandJobCmdExitedData, opts?: RpcOpts): Promise<void> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "jobcmdexited", data, opts);

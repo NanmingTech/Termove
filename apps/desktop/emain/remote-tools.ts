@@ -1,11 +1,13 @@
 import { app, dialog, ipcMain, shell } from "electron";
 import { execFile, spawn, type ChildProcess } from "node:child_process";
-import { promisify } from "node:util";
 import { randomUUID } from "node:crypto";
 import { lookup } from "node:dns/promises";
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
-import { connect } from "node:net";
+import { existsSync } from "node:fs";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { connect, isIP } from "node:net";
+import { homedir } from "node:os";
 import { basename, join } from "node:path";
+import { promisify } from "node:util";
 import { getTermoveTabViewByWebContentsId } from "./emain-tabview";
 import { ownedSftp, SftpSession } from "./sftp-session";
 import { closeVnc, openVnc } from "./vnc-bridge";
@@ -19,8 +21,13 @@ function configOptions(sender: Electron.WebContents, id?: string) {
     if (!path) throw new Error("Choose the SSH config file again.");
     return ["-F", path];
 }
-const ssh =
-    process.platform === "win32" ? join(process.env.SystemRoot, "System32", "OpenSSH", "ssh.exe") : "/usr/bin/ssh";
+function resolveSshBinary() {
+    const candidate =
+        process.platform === "win32"
+            ? join(process.env.SystemRoot || "C:\\Windows", "System32", "OpenSSH", "ssh.exe")
+            : "/usr/bin/ssh";
+    return existsSync(candidate) ? candidate : "ssh";
+}
 const options = [
     "-o",
     "BatchMode=yes",
@@ -32,16 +39,133 @@ const options = [
     "ServerAliveCountMax=2",
 ];
 
-function hostValue(value: string, login = false) {
-    const parts = typeof value === "string" ? value.split("@") : [];
-    const hostname = parts.pop() ?? "";
-    if (
-        (parts.length && (!login || parts.length !== 1 || !/^[a-zA-Z0-9_][\w.-]{0,63}$/.test(parts[0]))) ||
-        !/^(?:[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}|\[[a-fA-F0-9:]+\])$/.test(hostname)
-    )
-        throw new Error("Enter a host name, SSH alias, or bracketed IPv6 address.");
-    return value;
+function isValidHostToken(hostname: string): boolean {
+    if (/^[a-zA-Z0-9_][a-zA-Z0-9._-]{0,252}$/.test(hostname)) {
+        return true;
+    }
+    if (hostname.startsWith("[") && hostname.endsWith("]")) {
+        return isIP(hostname.slice(1, -1)) === 6;
+    }
+    return isIP(hostname) === 6;
 }
+
+function hostValue(value: string, login = false) {
+    const trimmed = typeof value === "string" ? value.trim() : "";
+    const atIndex = login ? trimmed.lastIndexOf("@") : -1;
+    const userPart = atIndex >= 0 ? trimmed.slice(0, atIndex) : "";
+    const hostname = atIndex >= 0 ? trimmed.slice(atIndex + 1) : trimmed;
+    if (
+        (atIndex >= 0 && !/^[a-zA-Z0-9_][\w.@-]{0,63}$/.test(userPart)) ||
+        (!login && trimmed.includes("@")) ||
+        !isValidHostToken(hostname)
+    ) {
+        throw new Error("Enter a host name, SSH alias, or IPv6 address.");
+    }
+    return trimmed;
+}
+
+function sshTargetHost(validated: string): string {
+    const atIndex = validated.lastIndexOf("@");
+    const prefix = atIndex >= 0 ? validated.slice(0, atIndex + 1) : "";
+    const host = atIndex >= 0 ? validated.slice(atIndex + 1) : validated;
+    return prefix + host.replace(/^\[|\]$/g, "");
+}
+
+function bracketHostIfIpv6(host: string): string {
+    const raw = host.replace(/^\[|\]$/g, "");
+    return isIP(raw) === 6 ? `[${raw}]` : raw;
+}
+
+function expandHomePath(filePath: string): string {
+    if (filePath === "~") return homedir();
+    if (filePath.startsWith("~/") || filePath.startsWith("~\\")) {
+        return join(homedir(), filePath.slice(2));
+    }
+    return filePath;
+}
+
+export function parseSshConfigHosts(content: string): string[] {
+    const seen = new Set<string>();
+    const result: string[] = [];
+    for (const rawLine of content.split(/\r?\n/)) {
+        const line = rawLine.replace(/#.*$/, "").trim();
+        const match = /^Host(?:\s+|=)(.+)$/i.exec(line);
+        if (!match) continue;
+        for (const token of match[1].trim().split(/\s+/)) {
+            const clean = token.replace(/^["']|["']$/g, "");
+            if (!clean || clean.startsWith("-") || /[*?!]/.test(clean) || seen.has(clean)) continue;
+            seen.add(clean);
+            result.push(clean);
+        }
+    }
+    return result;
+}
+
+type ResolvedSavedSsh = {
+    target: string;
+    port?: number;
+    identities: string[];
+    jump?: string;
+};
+
+async function resolveSavedConnection(name: string): Promise<ResolvedSavedSsh | null> {
+    try {
+        const { getTermoveConfigDir } = await import("./emain-platform");
+        const file = join(getTermoveConfigDir(), "connections.json");
+        if (!existsSync(file)) return null;
+        const all = JSON.parse(await readFile(file, "utf8")) as Record<string, ConnKeywords>;
+        const entry = all?.[name];
+        const rawHost = entry?.["ssh:hostname"]?.trim();
+        if (!entry || !rawHost) return null;
+        const validHost = hostValue(rawHost, false).replace(/^\[|\]$/g, "");
+        const user = entry["ssh:user"]?.trim();
+        if (user && !/^[a-zA-Z0-9_][\w.@-]{0,63}$/.test(user)) return null;
+        const target = (user ? `${user}@` : "") + validHost;
+        const rawPort = entry["ssh:port"] ? Number(entry["ssh:port"]) : undefined;
+        const port = rawPort && Number.isInteger(rawPort) && rawPort >= 1 && rawPort <= 65535 ? rawPort : undefined;
+        const identities: string[] = [];
+        for (const idFile of entry["ssh:identityfile"] ?? []) {
+            if (typeof idFile === "string" && idFile.trim() && !/[\x00-\x1f\x7f]/.test(idFile)) {
+                identities.push(expandHomePath(idFile.trim()));
+            }
+        }
+        const jumps: string[] = [];
+        for (const jumpRef of entry["ssh:proxyjump"] ?? []) {
+            if (!jumpRef || typeof jumpRef !== "string") continue;
+            const jumpCfg = all[jumpRef];
+            if (jumpCfg?.["ssh:hostname"]) {
+                const jHost = bracketHostIfIpv6(hostValue(jumpCfg["ssh:hostname"], false));
+                const jUser = jumpCfg["ssh:user"]?.trim();
+                const jPort = jumpCfg["ssh:port"] ? portValue(Number(jumpCfg["ssh:port"])) : undefined;
+                jumps.push(`${jUser ? jUser + "@" : ""}${jHost}${jPort ? ":" + jPort : ""}`);
+                for (const jKey of jumpCfg["ssh:identityfile"] ?? []) {
+                    if (typeof jKey === "string" && jKey.trim() && !/[\x00-\x1f\x7f]/.test(jKey)) {
+                        const expanded = expandHomePath(jKey.trim());
+                        if (!identities.includes(expanded)) identities.push(expanded);
+                    }
+                }
+            } else {
+                jumps.push(sshTargetHost(hostValue(jumpRef, true)));
+            }
+        }
+        return { target, port, identities, jump: jumps.length > 0 ? jumps.join(",") : undefined };
+    } catch {
+        return null;
+    }
+}
+
+function savedToSshArgs(saved: ResolvedSavedSsh | null, overridePort?: number): string[] {
+    if (!saved) {
+        return overridePort ? ["-p", String(overridePort)] : [];
+    }
+    const args: string[] = [];
+    const effectivePort = overridePort || saved.port;
+    if (effectivePort) args.push("-p", String(effectivePort));
+    if (saved.jump) args.push("-J", saved.jump);
+    for (const key of saved.identities) args.push("-i", key);
+    return args;
+}
+
 function portValue(value: number) {
     if (!Number.isInteger(value) || value < 1 || value > 65535) throw new Error("Enter a port between 1 and 65535.");
     return value;
@@ -60,13 +184,23 @@ function tcp(host: string, port: number) {
     });
 }
 const commandStops = new Map<string, () => void>();
-function remoteCommand(host: string, command: string, sender: Electron.WebContents, id?: string, config?: string) {
+async function remoteCommand(
+    host: string,
+    command: string,
+    sender: Electron.WebContents,
+    id?: string,
+    config?: string
+) {
     if (typeof command !== "string" || !command.trim() || command.length > 8192 || command.includes("\0"))
         throw new Error("Enter a command of up to 8192 characters.");
+    const cfgArgs = configOptions(sender, config);
+    const saved = cfgArgs.length === 0 ? await resolveSavedConnection(host) : null;
+    const target = saved ? saved.target : sshTargetHost(hostValue(host, true));
+    const extraArgs = savedToSshArgs(saved);
     return new Promise<RemoteToolResult>((resolve, reject) => {
         const key = sender.id + "/" + (id || randomUUID());
         if (commandStops.has(key)) throw new Error("Command already running.");
-        const child = spawn(ssh, [...configOptions(sender, config), ...options, "--", host, command], {
+        const child = spawn(resolveSshBinary(), [...cfgArgs, ...options, ...extraArgs, "--", target, command], {
             windowsHide: true,
             stdio: ["ignore", "pipe", "pipe"],
         });
@@ -81,37 +215,63 @@ function remoteCommand(host: string, command: string, sender: Electron.WebConten
         const stop = () => {
             child.kill();
         };
-        sender.once("destroyed", stop);
-        sender.once("render-process-gone", stop);
-        commandStops.set(key, stop);
+        let cleaned = false;
         const timeout = setTimeout(() => {
             append("\nCommand timed out after 60 seconds.");
             stop();
         }, 60000);
-        child.once("error", reject);
-        child.once("close", (code) => {
+        const cleanup = () => {
+            if (cleaned) return;
+            cleaned = true;
             clearTimeout(timeout);
             sender.removeListener("destroyed", stop);
             sender.removeListener("render-process-gone", stop);
             commandStops.delete(key);
+        };
+        sender.once("destroyed", stop);
+        sender.once("render-process-gone", stop);
+        commandStops.set(key, stop);
+        child.once("error", (err) => {
+            cleanup();
+            reject(err);
+        });
+        child.once("close", (code) => {
+            cleanup();
             resolve({ exit: code ?? -1, message: output, truncated });
+        });
+    });
+}
+
+function spawnDetachedViewer(program: string, args: string[]): Promise<void> {
+    const cwd = app.getPath ? app.getPath("userData") : homedir();
+    return new Promise<void>((resolve, reject) => {
+        const child = spawn(program, args, { cwd, stdio: "ignore", detached: true });
+        child.once("error", reject);
+        child.once("spawn", () => {
+            child.unref();
+            resolve();
         });
     });
 }
 
 async function nativeViewer(protocol: "vnc" | "rdp", host: string, port: number) {
     if (protocol !== "vnc" && protocol !== "rdp") throw new Error("Choose RDP or VNC.");
+    const formattedHost = bracketHostIfIpv6(host);
     if (protocol === "vnc" && process.platform === "darwin") {
-        await shell.openExternal("vnc://" + host + ":" + port);
+        await shell.openExternal("vnc://" + formattedHost + ":" + port);
         return;
     }
     if (protocol === "rdp" && process.platform === "darwin") {
         const dir = await mkdtemp(join(app.getPath("temp"), "termove-rdp-"));
         const file = join(dir, "session.rdp");
         try {
-            await writeFile(file, "full address:s:" + host + ":" + port + "\r\nprompt for credentials:i:1\r\n", {
-                mode: 0o600,
-            });
+            await writeFile(
+                file,
+                "full address:s:" + formattedHost + ":" + port + "\r\nprompt for credentials:i:1\r\n",
+                {
+                    mode: 0o600,
+                }
+            );
             const error = await shell.openPath(file);
             if (error) throw new Error(error);
         } finally {
@@ -121,23 +281,32 @@ async function nativeViewer(protocol: "vnc" | "rdp", host: string, port: number)
         }
         return;
     }
-    const program =
+    const candidates: Array<[string, string[]]> =
         protocol === "vnc"
-            ? "vncviewer"
+            ? [["vncviewer", [formattedHost + "::" + port]]]
             : process.platform === "win32"
-              ? join(process.env.SystemRoot, "System32", "mstsc.exe")
-              : "xfreerdp";
-    const args = protocol === "vnc" ? [host + "::" + port] : ["/v:" + host + ":" + port];
-    await new Promise<void>((resolve, reject) => {
-        const child = spawn(program, args, { cwd: app.getPath("userData"), stdio: "ignore", detached: true });
-        child.once("error", () =>
-            reject(new Error("Install a compatible viewer (" + program + ") or use your web gateway."))
-        );
-        child.once("spawn", () => {
-            child.unref();
-            resolve();
-        });
-    });
+              ? [
+                    [
+                        join(process.env.SystemRoot || "C:\\Windows", "System32", "mstsc.exe"),
+                        ["/v:" + formattedHost + ":" + port],
+                    ],
+                ]
+              : [
+                    ["xfreerdp3", ["/v:" + formattedHost + ":" + port]],
+                    ["xfreerdp", ["/v:" + formattedHost + ":" + port]],
+                    ["remmina", ["-c", "rdp://" + formattedHost + ":" + port]],
+                ];
+    for (const [program, args] of candidates) {
+        try {
+            await spawnDetachedViewer(program, args);
+            return;
+        } catch {
+            continue;
+        }
+    }
+    throw new Error(
+        "Install a compatible viewer (" + candidates.map(([p]) => p).join(" / ") + ") or use your web gateway."
+    );
 }
 
 export function registerRemoteTools() {
@@ -149,11 +318,16 @@ export function registerRemoteTools() {
             throw new Error("Open Remote tools in your workspace.");
         switch (action.op) {
             case "sftp-connect": {
-                const host = hostValue(action.host, true);
+                const rawHost = typeof action.host === "string" ? action.host.trim() : "";
                 const config = configOptions(event.sender, action.config);
+                const saved = config.length === 0 ? await resolveSavedConnection(rawHost) : null;
+                const target = saved ? saved.target : sshTargetHost(hostValue(rawHost, true));
                 const argv = config.length ? ["--config", config[1]] : [];
-                if (action.port) argv.push("--port", String(portValue(action.port)));
-                argv.push("--", host);
+                const effectivePort = action.port ? portValue(action.port) : saved?.port;
+                if (effectivePort) argv.push("--port", String(effectivePort));
+                if (saved?.jump) argv.push("--jump", saved.jump);
+                for (const key of saved?.identities ?? []) argv.push("--identity", key);
+                argv.push("--", target);
                 const { getTermoveDataDir } = await import("./emain-platform");
                 const helper = join(getTermoveDataDir(), "bin", process.platform === "win32" ? "wsh.exe" : "wsh");
                 const session = new SftpSession(helper, argv, event.sender);
@@ -165,8 +339,14 @@ export function registerRemoteTools() {
             case "sftp-close":
                 ownedSftp(action.id, event.sender).close();
                 return {};
-            case "vnc-open":
-                return openVnc(hostValue(action.host), portValue(action.port), event.sender);
+            case "vnc-open": {
+                const rawHost = typeof action.host === "string" ? action.host.trim() : "";
+                const saved = await resolveSavedConnection(rawHost);
+                const vncHost = saved
+                    ? saved.target.slice(saved.target.lastIndexOf("@") + 1)
+                    : hostValue(rawHost).replace(/^\[|\]$/g, "");
+                return openVnc(vncHost, portValue(action.port), event.sender);
+            }
             case "vnc-close":
                 closeVnc(action.id, event.sender);
                 return {};
@@ -177,35 +357,59 @@ export function registerRemoteTools() {
                 });
                 if (selection.canceled || !selection.filePaths[0]) return {};
                 const path = selection.filePaths[0];
+                let hosts: string[] = [];
+                try {
+                    hosts = parseSshConfigHosts(await readFile(path, "utf8"));
+                } catch {}
                 const stored = configurations.get(event.sender) ?? new Map<string, string>();
                 const id = [...stored].find(([, existing]) => existing === path)?.[0] ?? randomUUID();
                 stored.set(id, path);
                 configurations.set(event.sender, stored);
-                return { sshConfig: { id, name: basename(path), path } };
+                return { sshConfig: { id, name: basename(path), path, hosts } };
             }
             case "serial-ports": {
                 if (process.platform === "win32") {
-                    const exe = join(process.env.SystemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-                    const { stdout } = await promisify(execFile)(exe, ["-NoProfile","-NonInteractive","-Command","[IO.Ports.SerialPort]::GetPortNames()"], {windowsHide:true, timeout:6000});
-                    return {serialPorts: stdout.split(/\s+/).filter(x => /^COM\d+$/i.test(x)).sort()};
+                    const exe = join(
+                        process.env.SystemRoot || "C:\\Windows",
+                        "System32",
+                        "WindowsPowerShell",
+                        "v1.0",
+                        "powershell.exe"
+                    );
+                    const { stdout } = await promisify(execFile)(
+                        exe,
+                        ["-NoProfile", "-NonInteractive", "-Command", "[IO.Ports.SerialPort]::GetPortNames()"],
+                        { windowsHide: true, timeout: 6000 }
+                    );
+                    return { serialPorts: stdout.split(/\s+/).filter((x) => /^COM\d+$/i.test(x)).sort() };
                 }
-                const devices = (await readdir("/dev")).filter(x => /^(cu\.|tty(?:USB|ACM|S|AMA)\d)/.test(x));
-                return {serialPorts: devices.sort().map(x => "/dev/" + x)};
+                const devices = (await readdir("/dev")).filter((x) => /^(cu\.|tty(?:USB|ACM|S|AMA)\d)/.test(x));
+                return { serialPorts: devices.sort().map((x) => "/dev/" + x) };
             }
             case "save-host-archive": {
-                if (typeof action.archive !== "string" || action.archive.length > 512 * 1024) throw Error("Invalid encrypted archive.");
+                if (typeof action.archive !== "string" || action.archive.length > 512 * 1024)
+                    throw Error("Invalid encrypted archive.");
                 const parsed = JSON.parse(action.archive);
-                if (parsed?.format !== "termove-hosts-v1" || typeof parsed.data !== "string") throw Error("Choose an encrypted Termove archive.");
-                const destination = await dialog.showSaveDialog({title:"Export encrypted host archive",defaultPath:"termove-hosts.json", filters:[{name:"Termove encrypted archive",extensions:["json"]}]});
-                if (destination.canceled || !destination.filePath) return {saved:false};
-                await writeFile(destination.filePath,action.archive,{encoding:"utf8",mode:0o600});
-                return {saved:true};
+                if (parsed?.format !== "termove-hosts-v1" || typeof parsed.data !== "string")
+                    throw Error("Choose an encrypted Termove archive.");
+                const destination = await dialog.showSaveDialog({
+                    title: "Export encrypted host archive",
+                    defaultPath: "termove-hosts.json",
+                    filters: [{ name: "Termove encrypted archive", extensions: ["json"] }],
+                });
+                if (destination.canceled || !destination.filePath) return { saved: false };
+                await writeFile(destination.filePath, action.archive, { encoding: "utf8", mode: 0o600 });
+                return { saved: true };
             }
             case "diagnose": {
-                const host = hostValue(action.host).replace(/^\[|\]$/g, "");
+                const rawHost = typeof action.host === "string" ? action.host.trim() : "";
+                const saved = await resolveSavedConnection(rawHost);
+                const hostToCheck = saved
+                    ? saved.target.slice(saved.target.lastIndexOf("@") + 1)
+                    : hostValue(rawHost).replace(/^\[|\]$/g, "");
                 const port = portValue(action.port);
-                const addresses = await lookup(host, { all: true });
-                await tcp(host, port);
+                const addresses = await lookup(hostToCheck, { all: true });
+                await tcp(hostToCheck, port);
                 return {
                     message:
                         "Resolved " +
@@ -215,12 +419,18 @@ export function registerRemoteTools() {
                         " succeeded.",
                 };
             }
-            case "viewer":
-                await nativeViewer(action.protocol, hostValue(action.host), portValue(action.port));
+            case "viewer": {
+                const rawHost = typeof action.host === "string" ? action.host.trim() : "";
+                const saved = await resolveSavedConnection(rawHost);
+                const viewerHost = saved
+                    ? saved.target.slice(saved.target.lastIndexOf("@") + 1)
+                    : hostValue(rawHost).replace(/^\[|\]$/g, "");
+                await nativeViewer(action.protocol, viewerHost, portValue(action.port));
                 return { message: "Viewer started. Sign-in and connection status are shown in the external viewer." };
+            }
             case "run":
                 return remoteCommand(
-                    hostValue(action.host, true),
+                    typeof action.host === "string" ? action.host.trim() : "",
                     action.command,
                     event.sender,
                     action.id,
@@ -230,25 +440,26 @@ export function registerRemoteTools() {
                 commandStops.get(event.sender.id + "/" + action.id)?.();
                 return {};
             case "forward": {
-                const host = hostValue(action.host, true);
+                const rawHost = typeof action.host === "string" ? action.host.trim() : "";
+                const cfgArgs = configOptions(event.sender, action.config);
+                const saved = cfgArgs.length === 0 ? await resolveSavedConnection(rawHost) : null;
+                const target = saved ? saved.target : sshTargetHost(hostValue(rawHost, true));
+                const displayHost = saved ? rawHost : target;
                 const local = portValue(action.localPort),
                     remote = portValue(action.remotePort);
-                const dest = hostValue(action.destination);
+                const dest = bracketHostIfIpv6(hostValue(action.destination));
                 if (
                     [...tunnels.values()].some(
-                        (t) =>
-                            t.localPort === local &&
-                            t.process.exitCode === null &&
-                            !t.process.killed &&
-                            t.status !== "Failed"
+                        (t) => t.localPort === local && t.process.exitCode === null && !t.process.killed
                     )
                 )
                     throw new Error("A tunnel already uses that port.");
                 const child = spawn(
-                    ssh,
+                    resolveSshBinary(),
                     [
-                        ...configOptions(event.sender, action.config),
+                        ...cfgArgs,
                         ...options,
+                        ...savedToSshArgs(saved),
                         "-v",
                         "-N",
                         "-o",
@@ -256,13 +467,13 @@ export function registerRemoteTools() {
                         "-L",
                         "127.0.0.1:" + local + ":" + dest + ":" + remote,
                         "--",
-                        host,
+                        target,
                     ],
                     { windowsHide: true, stdio: ["ignore", "ignore", "pipe"] }
                 );
                 const tunnel: Tunnel = {
                     id: randomUUID(),
-                    host,
+                    host: displayHost,
                     localPort: local,
                     destination: dest,
                     remotePort: remote,
@@ -272,36 +483,61 @@ export function registerRemoteTools() {
                 };
                 tunnels.set(tunnel.id, tunnel);
                 let detail = "";
+                let muxReadyTimer: NodeJS.Timeout;
+                const scheduleReadyCheck = () => {
+                    if (muxReadyTimer || tunnel.status === "Open") return;
+                    muxReadyTimer = setTimeout(() => {
+                        if (child.exitCode === null && !child.killed && tunnel.status === "Connecting") {
+                            tunnel.status = "Open";
+                        }
+                    }, 250);
+                    muxReadyTimer.unref();
+                };
                 child.stderr.setEncoding("utf8").on("data", (line: string) => {
                     detail = (detail + line).slice(-4096);
-                    if (detail.includes("Entering interactive session.") || detail.includes("pledge: network"))
+                    if (detail.includes("Entering interactive session.") || detail.includes("pledge: network")) {
+                        clearTimeout(muxReadyTimer);
                         tunnel.status = "Open";
+                    } else if (
+                        detail.includes("mux_client_forwards:") ||
+                        detail.includes("Local connections to ")
+                    ) {
+                        scheduleReadyCheck();
+                    }
                 });
                 child.once("error", (err) => {
+                    clearTimeout(muxReadyTimer);
                     tunnel.status = err.message;
                 });
+                const dispose = () => {
+                    clearTimeout(muxReadyTimer);
+                    child.kill();
+                    tunnels.delete(tunnel.id);
+                };
+                event.sender.once("destroyed", dispose);
+                event.sender.once("render-process-gone", dispose);
                 child.once("close", (code) => {
+                    clearTimeout(muxReadyTimer);
+                    event.sender.removeListener("destroyed", dispose);
+                    event.sender.removeListener("render-process-gone", dispose);
                     tunnel.status =
                         code === 0
                             ? "Closed"
                             : detail
                                   .trim()
-                                  .split("\n")
+                                  .split(/\r?\n/)
                                   .filter((l) => !l.startsWith("debug"))
                                   .slice(-1)[0] || "SSH ended (" + code + ")";
                 });
-                const dispose = () => {
-                    child.kill();
-                    tunnels.delete(tunnel.id);
-                };
-                event.sender.once("destroyed", dispose);
-                child.once("close", () => event.sender.removeListener("destroyed", dispose));
                 return {};
             }
             case "tunnels":
                 return {
-                    tunnels: [...tunnels.values()]
-                        .map(({ process: _, owner, ...details }) => ({...details, own: owner === event.sender.id})),
+                    tunnels: [...tunnels.values()].map(({ process: proc, owner, ...details }) => ({
+                        ...details,
+                        own: owner === event.sender.id,
+                        active: proc.exitCode === null && !proc.killed,
+                    })),
                 };
             case "show-tunnel-owner": {
                 const tunnel = tunnels.get(action.id);
@@ -317,7 +553,8 @@ export function registerRemoteTools() {
             }
             case "stop": {
                 const tunnel = tunnels.get(action.id);
-                if (tunnel?.owner === event.sender.id) {
+                const exited = tunnel != null && (tunnel.process.exitCode !== null || tunnel.process.killed);
+                if (tunnel && (tunnel.owner === event.sender.id || exited)) {
                     tunnel.process.kill();
                     tunnels.delete(action.id);
                 }

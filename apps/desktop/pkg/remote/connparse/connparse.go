@@ -16,7 +16,7 @@ import (
 const (
 	ConnectionTypeWsh = "wsh"
 
-	ConnHostCurrent   = "current"
+	ConnHostCurrent    = "current"
 	ConnHostTermoveSrv = "wavesrv"
 )
 
@@ -50,6 +50,9 @@ func (c *Connection) GetPathWithHost() string {
 	}
 	if strings.HasPrefix(c.Path, "/") {
 		return c.Host + c.Path
+	}
+	if c.Scheme == ConnectionTypeWsh && !windowsDriveRegex.MatchString(c.Path) && !strings.HasPrefix(c.Path, "~") && c.Path != "." && c.Path != ".." && !strings.HasPrefix(c.Path, "./") && !strings.HasPrefix(c.Path, "../") && !strings.HasPrefix(c.Path, ".\\") && !strings.HasPrefix(c.Path, "..\\") {
+		return c.Host + "/./" + c.Path
 	}
 	return c.Host + "/" + c.Path
 }
@@ -124,6 +127,9 @@ func ParseURI(uri string) (*Connection, error) {
 		if strings.HasPrefix(rest, "wsl://") {
 			host = wslConnRegex.FindString(rest)
 			remotePath = strings.TrimPrefix(rest, host)
+			if strings.HasPrefix(remotePath, "/./") || strings.HasPrefix(remotePath, "/../") {
+				remotePath = remotePath[1:]
+			}
 		} else {
 			parseGenericPath()
 		}
@@ -155,7 +161,7 @@ func ParseURI(uri string) (*Connection, error) {
 		}
 		if strings.HasPrefix(remotePath, "/~") {
 			remotePath = strings.TrimPrefix(remotePath, "/")
-		} else if addPrecedingSlash && (len(remotePath) > 1 && !windowsDriveRegex.MatchString(remotePath) && !strings.HasPrefix(remotePath, "/") && !strings.HasPrefix(remotePath, "~") && !strings.HasPrefix(remotePath, "./") && !strings.HasPrefix(remotePath, "../") && !strings.HasPrefix(remotePath, ".\\") && !strings.HasPrefix(remotePath, "..\\") && remotePath != "..") {
+		} else if addPrecedingSlash && (len(remotePath) >= 1 && remotePath != "." && !windowsDriveRegex.MatchString(remotePath) && !strings.HasPrefix(remotePath, "/") && !strings.HasPrefix(remotePath, "~") && !strings.HasPrefix(remotePath, "./") && !strings.HasPrefix(remotePath, "../") && !strings.HasPrefix(remotePath, ".\\") && !strings.HasPrefix(remotePath, "..\\") && remotePath != "..") {
 			remotePath = "/" + remotePath
 		}
 	}

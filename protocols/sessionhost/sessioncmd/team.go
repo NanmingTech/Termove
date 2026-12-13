@@ -37,7 +37,7 @@ func teamMenu(ctx context.Context, id string) error {
 			return err
 		}
 		for _, inv := range roster.Invitations {
-			fmt.Printf("Invite %s · expires %s\n", inv.ID, time.UnixMilli(inv.Expires).Format(time.Kitchen))
+			fmt.Printf("Invite %s · closed=%t · expires %s\n", inv.ID, inv.Closed, time.UnixMilli(inv.Expires).Format(time.Kitchen))
 		}
 		for _, m := range roster.Members {
 			role := m.Role
@@ -49,7 +49,7 @@ func teamMenu(ctx context.Context, id string) error {
 		for _, r := range roster.Resources {
 			fmt.Printf("%s %s · %s\n", r.Kind, r.ID, r.Title)
 		}
-		fmt.Println("invite · admit CODE · grant CODE · reclaim · revoke ID · host · command · unshare ID · audit · refresh · quit")
+		fmt.Println("invite · admit CODE · grant CODE · deny-control CODE · close-applications ID · reclaim · revoke ID · host · command · unshare ID · audit · refresh · quit")
 		fields := strings.Fields(prompt(">"))
 		if len(fields) == 0 {
 			return nil
@@ -93,7 +93,7 @@ func teamMenu(ctx context.Context, id string) error {
 			if prompt("This grants shell input with this session account's privileges and disconnects its previous controller. Grant control? [y/N]") != "y" {
 				continue
 			}
-		case "revoke", "unshare", "reclaim":
+		case "deny-control", "close-applications", "revoke", "unshare", "reclaim":
 		default:
 			fmt.Println("Choose an action from the menu.")
 			continue

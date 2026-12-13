@@ -89,7 +89,7 @@ func TestParseURI_WSHRemoteShorthand(t *testing.T) {
 	if c.Scheme != expected {
 		t.Fatalf("expected scheme to be \"%q\", got \"%q\"", expected, c.Scheme)
 	}
-	expected = "wsh://conn/path/to/file"
+	expected = "wsh://conn/./path/to/file"
 	if c.GetFullURI() != expected {
 		t.Fatalf("expected full URI to be \"%q\", got \"%q\"", expected, c.GetFullURI())
 	}
@@ -112,7 +112,7 @@ func TestParseURI_WSHRemoteShorthand(t *testing.T) {
 	if c.Scheme != expected {
 		t.Fatalf("expected scheme to be \"%q\", got \"%q\"", expected, c.Scheme)
 	}
-	expected = "wsh://user@localhost:8080/path/to/file"
+	expected = "wsh://user@localhost:8080/./path/to/file"
 	if c.GetFullURI() != expected {
 		t.Fatalf("expected full URI to be \"%q\", got \"%q\"", expected, c.GetFullURI())
 	}
@@ -135,7 +135,7 @@ func TestParseURI_WSHRemoteShorthand(t *testing.T) {
 	if c.Scheme != expected {
 		t.Fatalf("expected scheme to be \"%q\", got \"%q\"", expected, c.Scheme)
 	}
-	expected = "wsh://user@192.168.0.1:8080/path/to/file"
+	expected = "wsh://user@192.168.0.1:8080/./path/to/file"
 	if c.GetFullURI() != expected {
 		t.Fatalf("expected full URI to be \"%q\", got \"%q\"", expected, c.GetFullURI())
 	}
@@ -231,7 +231,7 @@ func TestParseURI_WSHCurrentPath(t *testing.T) {
 	if c.Scheme != expected {
 		t.Fatalf("expected scheme to be %q, got %q", expected, c.Scheme)
 	}
-	expected = "wsh://current/path/to/file"
+	expected = "wsh://current/./path/to/file"
 	if c.GetFullURI() != expected {
 		t.Fatalf("expected full URI to be %q, got %q", expected, c.GetFullURI())
 	}
@@ -481,4 +481,16 @@ func TestParseURI_S3BucketOnly(t *testing.T) {
 	testUri("profile:s3://bucket", "", "bucket")
 	t.Log("Testing with trailing slash")
 	testUri("profile:s3://bucket/", "/", "bucket/")
+}
+func TestOneCharacterAndRelative(t *testing.T) {
+	for input, want := range map[string]string{"wsh://host/a": "/a", "a": "./a", "dir/file": "./dir/file"} {
+		conn, err := connparse.ParseURI(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := connparse.ParseURI(conn.GetFullURI())
+		if err != nil || got.Path != want {
+			t.Fatal(got, err)
+		}
+	}
 }

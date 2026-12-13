@@ -6,12 +6,12 @@ package cmd
 import (
 	"fmt"
 
-	"github.com/spf13/cobra"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/remote"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/waveobj"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wconfig"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc/wshclient"
+	"github.com/spf13/cobra"
 )
 
 var (
@@ -61,7 +61,9 @@ func sshRun(cmd *cobra.Command, args []string) (rtnErr error) {
 			SshIdentityFile: identityFiles,
 		},
 	}
-	wshclient.ConnConnectCommand(RpcClient, connOpts, &wshrpc.RpcOpts{Timeout: 60000})
+	if err := wshclient.ConnConnectCommand(RpcClient, connOpts, &wshrpc.RpcOpts{Timeout: 60000}); err != nil {
+		return fmt.Errorf("connect to %s: %w", sshArg, err)
+	}
 
 	if newBlock {
 		tabId := getTabIdFromEnv()
@@ -75,9 +77,7 @@ func sshRun(cmd *cobra.Command, args []string) (rtnErr error) {
 			waveobj.MetaKey_Controller: "shell",
 			waveobj.MetaKey_Connection: sshArg,
 		}
-		if RpcContext.Conn != "" {
-			createMeta[waveobj.MetaKey_Connection] = RpcContext.Conn
-		}
+
 		createBlockData := wshrpc.CommandCreateBlockData{
 			TabId: tabId,
 			BlockDef: &waveobj.BlockDef{

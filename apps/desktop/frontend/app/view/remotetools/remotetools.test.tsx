@@ -102,8 +102,33 @@ describe("Remote Operations UI", () => {
             model.setEditorState("editor-1", null);
             expect(model.hasUnsavedEdits()).toBe(false);
             expect(model.confirmDiscardChanges()).toBe(true);
+
+            model.setTransferBusy(true);
+            expect(model.hasUnsavedEdits()).toBe(true);
+            expect(model.confirmDiscardChanges()).toBe(false);
+            expect(confirmSpy).toHaveBeenCalledTimes(3);
+
+            confirmSpy.mockReturnValueOnce(true);
+            expect(model.confirmDiscardChanges()).toBe(true);
+
+            model.setTransferBusy(false);
+            expect(model.hasUnsavedEdits()).toBe(false);
+            expect(model.confirmDiscardChanges()).toBe(true);
         } finally {
             (globalThis as any).window = originalWindow;
         }
+    });
+
+    it("renders readable display names for saved Termove hosts instead of raw internal IDs", () => {
+        const env = makeMockEnv();
+        const html = renderToStaticMarkup(
+            createElement(CommandTool, {
+                env,
+                hosts: ["termove-session-12345678"],
+                hostChoices: [{ value: "termove-session-12345678", label: "Lab Mac — alice@mac.example:22" }],
+            })
+        );
+        expect(html).toContain("Lab Mac — alice@mac.example:22");
+        expect(html).not.toContain(">termove-session-12345678<");
     });
 });

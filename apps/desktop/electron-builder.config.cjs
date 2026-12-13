@@ -1,4 +1,3 @@
-const { Arch } = require("electron-builder");
 const pkg = require("./package.json");
 const fs = require("fs");
 const path = require("path");
@@ -156,7 +155,7 @@ const config = {
     },
     afterPack: (context) => {
         // This is a workaround to restore file permissions to the wavesrv binaries on macOS after packaging the universal binary.
-        if (context.electronPlatformName === "darwin" && context.arch === Arch.universal) {
+        if (context.electronPlatformName === "darwin" && context.arch === require("electron-builder").Arch.universal) {
             const packageBinDir = path.resolve(
                 context.appOutDir,
                 `${pkg.productName}.app/Contents/Resources/app.asar.unpacked/dist/bin`

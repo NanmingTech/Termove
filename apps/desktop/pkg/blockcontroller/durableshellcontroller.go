@@ -12,7 +12,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/filestore"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/jobcontroller"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/remote"
@@ -27,6 +26,7 @@ import (
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc/wshclient"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshutil"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wstore"
+	"github.com/google/uuid"
 )
 
 type DurableShellController struct {
@@ -250,7 +250,7 @@ func (dsc *DurableShellController) startNewJob(ctx context.Context, blockMeta wa
 	}
 	shellType := shellutil.GetShellTypeFromShellPath(remoteInfo.Shell)
 	swapToken := makeSwapToken(ctx, ctx, dsc.BlockId, blockMeta, connName, shellType)
-	sockName := wavebase.GetPersistentRemoteSockName(wstore.GetClientId())
+	sockName := wavebase.GetPersistentRemoteSockName(wavebase.RemoteSocketClientID(wstore.GetClientId(), conn.GetName()))
 	rpcContext := wshrpc.RpcContext{
 		ProcRoute: true,
 		SockName:  sockName,

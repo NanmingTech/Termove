@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-struct RemoteSession: Decodable, Identifiable {
+struct RemoteSession: Decodable, Identifiable, Equatable {
   let id: String
   let name: String
   let device: String?
@@ -16,7 +16,8 @@ struct RemoteSession: Decodable, Identifiable {
 
 struct RelayError: LocalizedError {
   let message: String
-  init(_ message: String) { self.message = message }
+  let status: OSStatus?
+  init(_ message: String, status: OSStatus? = nil) { self.message = message; self.status = status }
   var errorDescription: String? { NSLocalizedString(message, comment: "") }
 }
 
@@ -92,15 +93,40 @@ struct Relay {
     default: throw RelayError("This address did not return a Termove relay response.")
     }
   }
+  private static func validatedSessionPathID(_ id: String) throws -> String {
+    guard UUID(uuidString: id) != nil else {
+      throw RelayError("Invalid session identifier.")
+    }
+    return id.lowercased()
+  }
+
   func sessions() async throws -> [RemoteSession] {
     try await fetch("v1/sessions", [RemoteSession]?.self) ?? []
   }
   func preview(_ id: String) async throws -> String {
+    let cleanID = try Self.validatedSessionPathID(id)
     struct Preview: Decodable { let data: String }
-    return try await fetch("v1/sessions/\(id)/preview", Preview.self).data
+    return try await fetch("v1/sessions/\(cleanID)/preview", Preview.self).data
   }
+  func git(_ id: String, request payload: [String: Any]) async throws -> [String: Any] {
+    guard UUID(uuidString: id) != nil else { throw RelayError("invalid") }
+    var req = request("v1/sessions/\(id)/git")
+    req.httpMethod = "POST"
+    req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    req.httpBody = try JSONSerialization.data(withJSONObject: payload)
+    req.timeoutInterval = 120
+    let (data, response) = try await Self.transport.data(for: req)
+    guard let code = (response as? HTTPURLResponse)?.statusCode else { throw RelayError("network") }
+    guard code == 200 else { return ["error": code == 401 ? "auth" : "unavailable"] }
+    guard data.count <= 4 * 1024 * 1024,
+      let result = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+    else { throw RelayError("invalid") }
+    return result
+  }
+
   func socket(_ id: String, cols: Int, rows: Int) throws -> URLSessionWebSocketTask {
-    var req = request("v1/sessions/\(id)/attach")
+    let cleanID = try Self.validatedSessionPathID(id)
+    var req = request("v1/sessions/\(cleanID)/attach")
     guard var parts = URLComponents(url: req.url!, resolvingAgainstBaseURL: false) else {
       throw RelayError("Invalid relay address.")
     }
@@ -114,6 +140,36 @@ struct Relay {
     let result = Self.transport.webSocketTask(with: req)
     result.maximumMessageSize = 4 * 1024 * 1024
     return result
+  }
+}
+
+/// The device owns its GitHub credential. Only operations that contact GitHub receive it.
+struct GitAccount {
+  let key: String
+  let send: ([String: Any]) async throws -> [String: Any]
+
+  func request(_ input: [String: Any]) async throws -> [String: Any] {
+    var q = input
+    guard let op = q["op"] as? String else { throw RelayError("invalid") }
+    let candidate = q.removeValue(forKey: "token") as? String
+    switch op {
+    case "forget":
+      try DeviceKey.forget(key)
+      return [:]
+    case "connect":
+      guard let token = candidate, !token.isEmpty else { throw RelayError("invalid") }
+      q["op"] = "account"
+      q["token"] = token
+      let response = try await send(q)
+      if response["error"] == nil { try DeviceKey.save(key, token) }
+      return response
+    case "account", "repos", "owners", "clone", "publish", "publishbranch", "fetch", "push", "pull", "sync":
+      let saved = DeviceKey.read(key)
+      if !saved.isEmpty { q["token"] = saved }
+      return try await send(q)
+    default:
+      return try await send(q)
+    }
   }
 }
 
@@ -142,17 +198,18 @@ enum DeviceKey {
     let updated = SecItemUpdate(item as CFDictionary, fields as CFDictionary)
     if updated == errSecSuccess { return }
     guard updated == errSecItemNotFound else {
-      throw RelayError("Could not update the credential in Keychain.")
+      throw RelayError("Could not update the credential in Keychain.", status: updated)
     }
     item.merge(fields) { _, new in new }
-    guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else {
-      throw RelayError("Could not store the credential in Keychain.")
+    let added = SecItemAdd(item as CFDictionary, nil)
+    guard added == errSecSuccess else {
+      throw RelayError("Could not store the credential in Keychain.", status: added)
     }
   }
   static func forget(_ server: String) throws {
     let result = SecItemDelete(query(server) as CFDictionary)
     guard result == errSecSuccess || result == errSecItemNotFound else {
-      throw RelayError("Keychain could not remove this device credential.")
+      throw RelayError("Keychain could not remove this device credential.", status: result)
     }
   }
 }

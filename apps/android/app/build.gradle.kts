@@ -30,6 +30,7 @@ android {
     }
     sourceSets["main"].jniLibs.srcDir("$runtimeDir/jniLibs")
     sourceSets["main"].assets.srcDir("$runtimeDir/assets")
+    sourceSets["main"].assets.srcDir("../../../protocols/git-ui")
     packaging {
         resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
         jniLibs.useLegacyPackaging = true

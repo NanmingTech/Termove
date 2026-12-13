@@ -15,7 +15,6 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/baseds"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/panichandler"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/streamclient"
@@ -23,6 +22,7 @@ import (
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/utilfn"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wps"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
+	"github.com/google/uuid"
 )
 
 const DefaultTimeoutMs = 5000
@@ -396,7 +396,8 @@ outer:
 				break outer
 			}
 			if w.Debug {
-				log.Printf("[%s] received message: %s\n", w.DebugName, string(inputVal.MsgBytes))
+				// RPC bodies can carry GitHub credentials or private diffs.
+				log.Printf("[%s] received RPC message (%d bytes)\n", w.DebugName, len(inputVal.MsgBytes))
 			}
 		case resIdTimeout = <-w.CtxDoneCh:
 			if w.Debug {

@@ -11,6 +11,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"time"
 
@@ -129,7 +130,11 @@ func (impl *ServerImpl) ConnServerInitCommand(ctx context.Context, data wshrpc.C
 
 func (impl *ServerImpl) getWshPath() (string, error) {
 	if impl.IsLocal {
-		return filepath.Join(wavebase.GetTermoveDataDir(), "bin", "wsh"), nil
+		binary := "wsh"
+		if runtime.GOOS == "windows" {
+			binary += ".exe"
+		}
+		return filepath.Join(wavebase.GetTermoveDataDir(), "bin", binary), nil
 	}
 	wshPath, err := os.Executable()
 	if err != nil {

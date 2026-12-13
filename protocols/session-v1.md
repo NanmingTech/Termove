@@ -45,3 +45,9 @@ The authenticated owner can issue a `team` request on a specific session socket.
 - Version mismatches fail with an upgrade message. Jobs already running in an older helper remain on their existing protocol and original client; they are not killed or converted. Create new persistent sessions after upgrading to use cross-device takeover.
 
 Accounts on different hosts are independent. Capacity and availability depend on each user’s host. Same-account SSH access carries owner privileges. Use a scoped guest invitation and a separate SSH identity for session-level access.
+
+## Owner source control
+
+Desktop local and SSH routes, the Android runtime and the enrolled device relay use the same Git operations. An owner can send a JSON request to `session git [session-id]` on stdin. With a session ID, the authenticated session socket handles the request in the host process. Omitting `cwd` follows the shell directory. An explicit directory selects a different project on that host.
+
+Enrolled devices POST the request to `/v1/sessions/{id}/git` with their device bearer credential. A write requires an explicit confirmation from the client. A response contains `data` on success or a short localizable `error` code. Preview requests leave the terminal controller and its lease in place. GitHub personal access tokens travel only during authorized operations, over the existing personal connection. Each mobile device stores its token separately for the selected host and can erase it offline.

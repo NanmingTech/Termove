@@ -47,11 +47,13 @@ function formatElapsedTime(elapsedMs: number): string {
 const StalledOverlay = React.memo(
     ({
         connName,
+        displayName,
         connStatus,
         onReconnect,
         overlayRefCallback,
     }: {
         connName: string;
+        displayName?: string;
         connStatus: ConnStatus;
         onReconnect: () => void;
         overlayRefCallback: (el: HTMLDivElement | null) => void;
@@ -96,7 +98,7 @@ const StalledOverlay = React.memo(
                         title="Connection Stalled"
                     ></i>
                     <div className="text-[11px] font-semibold leading-4 tracking-[0.11px] text-white min-w-0 flex-1 break-words @max-xxs:hidden">
-                        Connection to "{connName}" is stalled
+                        Connection to "{displayName || connName}" is stalled
                         {elapsedTime && ` (no activity for ${elapsedTime})`}
                     </div>
                     <div className="flex-1 hidden @max-xxs:block"></div>
@@ -143,6 +145,9 @@ export const ConnStatusOverlay = React.memo(
         const [showError, setShowError] = React.useState(false);
         const wshConfigEnabled =
             jotai.useAtomValue(waveEnv.getConnConfigKeyAtom(connName, "conn:wshenabled")) ?? true;
+        const configuredDisplayName = jotai.useAtomValue(waveEnv.getConnConfigKeyAtom(connName, "display:name"));
+        const configuredHost = jotai.useAtomValue(waveEnv.getConnConfigKeyAtom(connName, "ssh:hostname"));
+        const connDisplayName = configuredDisplayName?.trim() || configuredHost?.trim() || connName;
         const [showWshError, setShowWshError] = React.useState(false);
         const [isReconnecting, setIsReconnecting] = React.useState(false);
 
@@ -155,13 +160,22 @@ export const ConnStatusOverlay = React.memo(
         }, [width, connStatus, setShowError]);
 
         const handleTryReconnect = React.useCallback(() => {
-            const prtn = waveEnv.rpc.ConnConnectCommand(
-                TabRpcClient,
-                { host: connName, logblockid: nodeModel.blockId },
-                { timeout: 60000 }
-            );
+            const prtn = (async () => {
+                if (connStatus.status == "connected") {
+                    try {
+                        await waveEnv.rpc.ConnDisconnectCommand(TabRpcClient, connName, { timeout: 15000 });
+                    } catch (e) {
+                        console.log("error disconnecting stalled connection", connName, e);
+                    }
+                }
+                await waveEnv.rpc.ConnConnectCommand(
+                    TabRpcClient,
+                    { host: connName, logblockid: nodeModel.blockId },
+                    { timeout: 60000 }
+                );
+            })();
             prtn.catch((e) => console.log("error reconnecting", connName, e));
-        }, [connName, nodeModel.blockId, waveEnv]);
+        }, [connName, connStatus.status, nodeModel.blockId, waveEnv]);
 
         const reconnectWsh = React.useMemo(
             () =>
@@ -203,17 +217,17 @@ export const ConnStatusOverlay = React.memo(
             }
         }, [connName, waveEnv]);
 
-        let statusText = `Disconnected from "${connName}"`;
+        let statusText = `Disconnected from "${connDisplayName}"`;
         let showReconnect = true;
         if (connStatus.status == "connecting") {
-            statusText = `Connecting to "${connName}"...`;
+            statusText = `Connecting to "${connDisplayName}"...`;
             showReconnect = false;
         }
         if (connStatus.status == "connected") {
             showReconnect = false;
         }
         if (showWshError) {
-            statusText = `Remote helper error on "${connName}"`;
+            statusText = `Remote helper error on "${connDisplayName}"`;
         }
         let reconDisplay = null;
         let reconClassName = "outlined grey";
@@ -260,6 +274,7 @@ export const ConnStatusOverlay = React.memo(
             return (
                 <StalledOverlay
                     connName={connName}
+                    displayName={connDisplayName}
                     connStatus={connStatus}
                     onReconnect={handleTryReconnect}
                     overlayRefCallback={overlayRefCallback}

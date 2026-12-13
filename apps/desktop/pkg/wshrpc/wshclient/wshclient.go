@@ -550,6 +550,12 @@ func GitUnstageCommand(w *wshutil.WshRpc, data wshrpc.CommandGitStageData, opts 
 	return err
 }
 
+// command "gitwork", wshserver.GitWorkCommand
+func GitWorkCommand(w *wshutil.WshRpc, data string, opts *wshrpc.RpcOpts) (string, error) {
+	resp, err := sendRpcRequestCallHelper[string](w, "gitwork", data, opts)
+	return resp, err
+}
+
 // command "jobcmdexited", wshserver.JobCmdExitedCommand
 func JobCmdExitedCommand(w *wshutil.WshRpc, data wshrpc.CommandJobCmdExitedData, opts *wshrpc.RpcOpts) error {
 	_, err := sendRpcRequestCallHelper[any](w, "jobcmdexited", data, opts)

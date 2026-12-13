@@ -14,11 +14,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/baseds"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/panichandler"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wps"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
+	"github.com/google/uuid"
 )
 
 const (
@@ -109,6 +109,13 @@ type WshRouter struct {
 }
 
 func MakeConnectionRouteId(connId string) string {
+	if !strings.Contains(connId, "://") && (strings.Count(connId, ":") == 1 || strings.HasSuffix(connId, "]:22")) {
+		connId = strings.TrimSuffix(connId, ":22")
+	}
+	if strings.Count(connId, ":") > 1 && !strings.ContainsAny(connId, "[/") {
+		j := strings.LastIndexByte(connId, '@') + 1
+		connId = connId[:j] + "[" + connId[j:] + "]"
+	}
 	return "conn:" + connId
 }
 

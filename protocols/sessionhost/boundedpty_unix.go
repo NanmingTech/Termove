@@ -7,6 +7,7 @@ package sessionhost
 
 import (
 	"os"
+	"os/exec"
 	"time"
 
 	"github.com/creack/pty"
@@ -42,4 +43,8 @@ func MakeBoundedPty(original pty.Pty) (pty.Pty, error) {
 	f := os.NewFile(uintptr(fd), original.Name())
 	original.Close()
 	return &boundedPty{File: f, fd: uintptr(fd)}, nil
+}
+
+func ProcessWaiter(cmd *exec.Cmd) func() (*os.ProcessState, error) {
+	return func() (*os.ProcessState, error) { err := cmd.Wait(); return cmd.ProcessState, err }
 }

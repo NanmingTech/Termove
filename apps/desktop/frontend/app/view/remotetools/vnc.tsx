@@ -17,6 +17,8 @@ type Viewer = {
     disconnect(): void;
 };
 
+type VncPhase = "connecting" | "connected" | "disconnected" | "error";
+
 export function VncScreen({
     env,
     host,
@@ -31,18 +33,35 @@ export function VncScreen({
     const ui = useUiText();
     const surface = useRef<HTMLDivElement>(null);
     const viewer = useRef<Viewer>(null);
-    const [state, setState] = useState("Connecting…");
+    const [phase, setPhase] = useState<VncPhase>("connecting");
+    const [detail, setDetail] = useState("");
     const [fields, setFields] = useState<string[]>([]);
     const [credentials, setCredentials] = useState<Record<string, string>>({});
     const [fingerprint, setFingerprint] = useState("");
-    const [connected, setConnected] = useState(false);
     const [attempt, setAttempt] = useState(0);
+
+    const connected = phase === "connected";
+    const statusText =
+        phase === "connecting"
+            ? ui("Connecting…", "正在连接…")
+            : phase === "connected"
+              ? ui("Connected", "已连接")
+              : phase === "disconnected"
+                ? ui("Disconnected", "已断开")
+                : detail ||
+                  ui(
+                      "Connection lost. Check the address, viewer credentials, and server.",
+                      "连接中断，请检查主机地址、访问凭据与服务端状态。"
+                  );
+    const formattedEndpoint = `${host.includes(":") && !host.startsWith("[") ? `[${host}]` : host}:${port}`;
 
     useEffect(() => {
         let disposed = false;
         let reason = "";
         let capability: string;
         const api = env.electron.remoteTools;
+        setPhase("connecting");
+        setDetail("");
         (async () => {
             const { default: RFB } = await import("@novnc/novnc");
             if (disposed) return;
@@ -57,30 +76,36 @@ export function VncScreen({
             rfb.scaleViewport = true;
             rfb.addEventListener("connect", () => {
                 if (!disposed) {
-                    setConnected(true);
-                    setState("Connected");
+                    setPhase("connected");
+                    setDetail("");
                 }
             });
             rfb.addEventListener("disconnect", (e) => {
                 if (!disposed) {
-                    setConnected(false);
                     setFields([]);
                     setCredentials({});
                     setFingerprint("");
-                    setState(
-                        reason ||
-                            (e.detail.clean
-                                ? "Disconnected"
-                                : "Connection lost. Check the address, viewer credentials, and server.")
-                    );
+                    if (reason) {
+                        setPhase("error");
+                        setDetail(reason);
+                    } else if (e.detail.clean) {
+                        setPhase("disconnected");
+                        setDetail("");
+                    } else {
+                        setPhase("error");
+                        setDetail("");
+                    }
                 }
             });
             rfb.addEventListener("credentialsrequired", (e) => {
                 if (!disposed) setFields(e.detail.types);
             });
             rfb.addEventListener("securityfailure", (e) => {
-                reason = e.detail.reason || "Server rejected authentication.";
-                if (!disposed) setState(reason);
+                reason = e.detail.reason || ui("Server rejected authentication.", "服务端拒绝了身份验证。");
+                if (!disposed) {
+                    setPhase("error");
+                    setDetail(reason);
+                }
             });
             rfb.addEventListener("serververification", async (e) => {
                 const digest = await crypto.subtle.digest("SHA-256", e.detail.publickey);
@@ -90,7 +115,10 @@ export function VncScreen({
                     );
             });
         })().catch((e) => {
-            if (!disposed) setState(String(e));
+            if (!disposed) {
+                setPhase("error");
+                setDetail(e instanceof Error ? e.message : String(e));
+            }
             if (capability) void api({ op: "vnc-close", id: capability }).catch(() => {});
         });
         return () => {
@@ -108,14 +136,16 @@ export function VncScreen({
                     <span
                         className={cn(
                             "h-2 w-2 shrink-0 rounded-full",
-                            connected ? "bg-accent" : state === "Connecting…" ? "bg-amber-400 animate-pulse" : "bg-red-400"
+                            connected
+                                ? "bg-accent"
+                                : phase === "connecting"
+                                  ? "bg-amber-400 animate-pulse"
+                                  : "bg-red-400"
                         )}
                     />
-                    <strong className="font-mono text-xs text-primary">
-                        {host}:{port}
-                    </strong>
+                    <strong className="font-mono text-xs text-primary">{formattedEndpoint}</strong>
                     <span role="status" className="truncate text-xs text-secondary">
-                        {state}
+                        {statusText}
                     </span>
                 </div>
                 <div className="flex items-center gap-1.5">
@@ -128,11 +158,12 @@ export function VncScreen({
                             Ctrl+Alt+Delete
                         </button>
                     )}
-                    {!connected && state !== "Connecting…" && !fields.length && (
+                    {!connected && phase !== "connecting" && !fields.length && (
                         <button
                             type="button"
                             onClick={() => {
-                                setState("Connecting…");
+                                setPhase("connecting");
+                                setDetail("");
                                 setAttempt((n) => n + 1);
                             }}
                             className={RemotePrimaryBtnClass}

@@ -13,7 +13,7 @@ import {
     LayoutTreeSplitVerticalAction,
 } from "@/layout/lib/types";
 
-export type CreateBlockPlacement = "default" | "files" | "git" | "web" | "terminal" | "preview";
+export type CreateBlockPlacement = "default" | "files" | "git" | "gitdiff" | "web" | "terminal" | "preview";
 
 const FilesSidebarSize = 20;
 const MainContentSize = 80;
@@ -171,6 +171,7 @@ export function getPlacementForBlockDef(blockDef: BlockDef): CreateBlockPlacemen
     if (isGitMeta(meta)) {
         return "git";
     }
+    if (meta?.view === "gitdiff") return "gitdiff";
     if (meta?.view === "web") {
         return "web";
     }
@@ -421,6 +422,29 @@ export function makeCreateBlockPlacementAction(
     getBlockMeta: BlockMetaResolver,
     layoutWidth = 1200
 ): LayoutTreeAction {
+    if (placement === "gitdiff") {
+        const pinned = findLeafByMeta(rootNode, getBlockMeta, (meta) => meta.view === "gitdiff");
+        if (pinned) return makeSplitVerticalAction(pinned, newNode);
+        const git = findLeafByMeta(rootNode, getBlockMeta, isGitMeta);
+        if (!git) return makeMainPanePlacementAction(rootNode, newNode, getBlockMeta, true);
+        // Splitting only the right sidebar would halve an already narrow source control pane.
+        const column = findRootRowChildContaining(rootNode, git);
+        const gitSize = Math.min(45, Math.max(25, 30000 / (layoutWidth || 1200)));
+        if (!column || column === rootNode) {
+            newNode.size = RootRowSize - gitSize;
+            return makeSplitHorizontalAction(rootNode, newNode, gitSize);
+        }
+        const others = rootNode.children.filter((child) => child !== column);
+        const total = others.reduce((sum, child) => sum + positiveSize(child), 0);
+        const available = RootRowSize - gitSize;
+        newNode.size = available * (others.length === 1 ? 0.68 : 0.54);
+        const fixedNodes = others.map((child) => ({
+            nodeId: child.id,
+            size: (available - newNode.size) * positiveSize(child) / total,
+        }));
+        fixedNodes.push({ nodeId: column.id, size: gitSize }, { nodeId: newNode.id, size: newNode.size });
+        return makeSplitHorizontalAction(column, newNode, gitSize, { fixedNodes, remainingSize: 0 });
+    }
     if (placement === "files") {
         const existingFiles = findLeafByMeta(rootNode, getBlockMeta, isFilesMeta);
         if (existingFiles != null) {

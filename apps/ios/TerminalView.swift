@@ -2,19 +2,58 @@ import OSLog
 import SwiftUI
 import WebKit
 
+func sanitizeTerminalDraft(_ text: String) -> String {
+  let pattern =
+    "\u{001B}\\][^\u{0007}\u{001B}]*(?:\u{0007}|\u{001B}\\\\)|"
+    + "(?:\u{001B}\\[|\u{009B})[0-?]*[ -/]*[@-~]|"
+    + "\u{001B}[@-Z\\\\-_]|"
+    + "\u{001B}|"
+    + "[\\u{0080}-\\u{009F}]"
+  guard let regex = try? NSRegularExpression(pattern: pattern) else {
+    return text.replacingOccurrences(of: "\u{001B}", with: "")
+  }
+  let range = NSRange(text.startIndex..<text.endIndex, in: text)
+  return regex.stringByReplacingMatches(in: text, options: [], range: range, withTemplate: "")
+}
+
+func formatDraftPayload(_ text: String, bracketedPaste: Bool) -> String {
+  let sanitized = sanitizeTerminalDraft(text)
+    .replacingOccurrences(of: "\r\n", with: "\r")
+    .replacingOccurrences(of: "\n", with: "\r")
+  guard !sanitized.isEmpty else { return "" }
+  guard bracketedPaste else { return sanitized }
+  let hasTrailingEnter = sanitized.hasSuffix("\r")
+  let body = hasTrailingEnter ? String(sanitized.dropLast()) : sanitized
+  if body.isEmpty { return "\r" }
+  if hasTrailingEnter && !body.contains("\r") {
+    return body + "\r"
+  }
+  return "\u{001B}[200~" + body + "\u{001B}[201~" + (hasTrailingEnter ? "\r" : "")
+}
+
 @MainActor final class TerminalConnection: ObservableObject {
   @Published var status = "Connecting…"
   @Published var connected = false
   @Published var pendingPaste: String?
+  @Published private(set) var applicationCursorKeys = false
+  private(set) var bracketedPaste = false
   weak var web: WKWebView?
   weak var terminalContainer: UIView?
   private(set) var composing = false
+  fileprivate var webReady = false
+  fileprivate var fontSize = 14
+  private var latestFrame: String?
   private var socket: URLSessionWebSocketTask?
   private var reader: Task<Void, Never>?
   private var writer: Task<Void, Never>?
+  private var pinger: Task<Void, Never>?
   private var queue = [URLSessionWebSocketTask.Message]()
   private var attempted = false
   private var dimensions = (cols: 80, rows: 24)
+
+  func arrowSequence(_ direction: Character) -> String {
+    applicationCursorKeys ? "\u{001B}O\(direction)" : "\u{001B}[\(direction)"
+  }
 
   func setComposing(_ active: Bool) {
     guard composing != active else { return }
@@ -26,14 +65,60 @@ import WebKit
       web.frame = terminalContainer.bounds
       terminalContainer.addSubview(web)
     }
-    web?.evaluateJavaScript(active ? "window.setDraftMode(true)" : "window.setDraftMode(false)")
+    if webReady {
+      web?.evaluateJavaScript(active ? "window.setDraftMode(true)" : "window.setDraftMode(false)")
+    }
+  }
+
+  fileprivate func updateModes(applicationCursorKeys: Bool, bracketedPaste: Bool) {
+    self.applicationCursorKeys = applicationCursorKeys
+    self.bracketedPaste = bracketedPaste
+  }
+
+  fileprivate func applyFrameToWeb(_ text: String) async {
+    guard webReady, let web else { return }
+    do {
+      _ = try await web.callAsyncJavaScript(
+        "window.writeFrame(value)",
+        arguments: ["value": text],
+        in: nil,
+        contentWorld: .page
+      )
+    } catch {
+      Logger(subsystem: "dev.termove.ios", category: "TerminalWeb")
+        .warning("Deferred frame render while WebView recovers: \(error.localizedDescription)")
+    }
+  }
+
+  fileprivate func handleWebReady(_ relay: Relay, session: String, cols: Int, rows: Int) {
+    webReady = true
+    dimensions = (cols, rows)
+    web?.evaluateJavaScript("window.setTerminalFont(\(min(26, max(10, fontSize))))")
+    web?.evaluateJavaScript(composing ? "window.setDraftMode(true)" : "window.setDraftMode(false)")
+    if !attempted {
+      open(relay, session: session, cols: cols, rows: rows)
+    } else {
+      if let latestFrame {
+        Task { await applyFrameToWeb(latestFrame) }
+      }
+      if connected {
+        resize(cols: cols, rows: rows)
+      }
+    }
   }
 
   func resize(cols: Int, rows: Int) {
     dimensions = (cols, rows)
     send(["op": "resize", "cols": cols, "rows": rows])
   }
+
   func reconnect(_ relay: Relay, session: String) {
+    if !webReady, let web,
+      let index = Bundle.main.url(
+        forResource: "index", withExtension: "html", subdirectory: "TerminalResources")
+    {
+      web.loadFileURL(index, allowingReadAccessTo: index.deletingLastPathComponent())
+    }
     attempted = false
     open(relay, session: session, cols: dimensions.cols, rows: dimensions.rows)
   }
@@ -47,6 +132,20 @@ import WebKit
       let ws = try relay.socket(session, cols: cols, rows: rows)
       socket = ws
       ws.resume()
+      pinger?.cancel()
+      pinger = Task { [weak self] in
+        while !Task.isCancelled {
+          do { try await Task.sleep(nanoseconds: 15_000_000_000) } catch { return }
+          guard let self, self.socket === ws, self.connected else { continue }
+          ws.sendPing { [weak self] error in
+            guard let error else { return }
+            Task { @MainActor [weak self] in
+              guard let self, self.socket === ws else { return }
+              self.close(error.localizedDescription)
+            }
+          }
+        }
+      }
       reader = Task { [weak self] in
         do {
           while !Task.isCancelled {
@@ -65,12 +164,11 @@ import WebKit
             let event = try JSONDecoder().decode(Event.self, from: bytes)
             guard let self, self.socket === ws else { return }
             if let error = event.error { throw RelayError(error) }
-            if let text = event.data, let web = self.web {
-              _ = try await web.callAsyncJavaScript(
-                "window.writeFrame(value)", arguments: ["value": text], in: nil, contentWorld: .page
-              )
-            }
             if event.type == "ended" {
+              if let text = event.data {
+                self.latestFrame = text
+                await self.applyFrameToWeb(text)
+              }
               self.close("Task ended")
               return
             }
@@ -79,18 +177,29 @@ import WebKit
               self.connected = true
               self.resize(cols: self.dimensions.cols, rows: self.dimensions.rows)
             }
+            if let text = event.data {
+              self.latestFrame = text
+              await self.applyFrameToWeb(text)
+              guard self.socket === ws else { return }
+            }
           }
         } catch {
           if let self, self.socket === ws {
             let reason = ws.closeReason.flatMap { String(data: $0, encoding: .utf8) }
-            if let reason, !reason.isEmpty { self.close(reason) }
-            else if let failure = error as? RelayError { self.close(failure.localizedDescription) }
-            else {
+            if let reason, !reason.isEmpty {
+              self.close(reason)
+            } else if let failure = error as? RelayError {
+              self.close(failure.localizedDescription)
+            } else {
               do {
                 let sessions = try await relay.sessions()
                 guard self.socket === ws else { return }
-                self.close(sessions.contains(where: { $0.id == session && $0.running })
-                  ? "Connection lost. Review the controller before reconnecting." : "Session is no longer running.")
+                self.close(
+                  sessions.contains(where: {
+                    $0.id.caseInsensitiveCompare(session) == .orderedSame && $0.running
+                  })
+                    ? "Connection lost. Review the controller before reconnecting."
+                    : "Session is no longer running.")
               } catch {
                 if self.socket === ws { self.close(error.localizedDescription) }
               }
@@ -100,6 +209,7 @@ import WebKit
       }
     } catch { close(error.localizedDescription) }
   }
+
   @discardableResult func send(_ values: [String: Any]) -> Bool {
     guard connected, let ws = socket else { return false }
     guard let bytes = try? JSONSerialization.data(withJSONObject: values),
@@ -123,24 +233,32 @@ import WebKit
     }
     return true
   }
+
   func sendDraft(_ text: String) async -> Bool {
     guard connected, composing, let ws = socket else { return false }
+    let payload = formatDraftPayload(text, bracketedPaste: bracketedPaste)
+    guard !payload.isEmpty, payload.utf8.count <= 32 * 1024 else { return false }
     await writer?.value
     guard connected, socket === ws else { return false }
     do {
-      let message = try JSONEncoder().encode(["op": "input", "data": text])
+      let message = try JSONEncoder().encode(["op": "input", "data": payload])
       try await ws.send(.data(message))
       return socket === ws
     } catch {
-      if socket === ws { close("Input could not reach the host. Return to the session to reconnect.") }
+      if socket === ws {
+        close("Input could not reach the host. Return to the session to reconnect.")
+      }
       return false
     }
   }
+
   func close(_ message: String) {
     reader?.cancel()
     writer?.cancel()
+    pinger?.cancel()
     reader = nil
     writer = nil
+    pinger = nil
     queue.removeAll()
     socket?.cancel(with: .goingAway, reason: nil)
     socket = nil
@@ -167,14 +285,19 @@ struct TerminalWeb: UIViewRepresentable {
         let cols = min(320, max(1, fields["cols"] as? Int ?? 80))
         let rows = min(160, max(1, fields["rows"] as? Int ?? 24))
         if op == "ready" {
-          parent.connection.open(parent.relay, session: parent.session, cols: cols, rows: rows)
+          parent.connection.handleWebReady(parent.relay, session: parent.session, cols: cols, rows: rows)
         } else {
           parent.connection.resize(cols: cols, rows: rows)
         }
       } else if op == "input", !parent.connection.composing, let data = fields["data"] as? String {
         parent.connection.send(["op": "input", "data": data])
       } else if op == "paste", let data = fields["data"] as? String {
-        parent.connection.pendingPaste = data
+        parent.connection.pendingPaste = sanitizeTerminalDraft(data)
+      } else if op == "modes" {
+        parent.connection.updateModes(
+          applicationCursorKeys: fields["applicationCursorKeys"] as? Bool ?? false,
+          bracketedPaste: fields["bracketedPaste"] as? Bool ?? false
+        )
       }
     }
     func webView(
@@ -185,6 +308,14 @@ struct TerminalWeb: UIViewRepresentable {
         forResource: "index", withExtension: "html", subdirectory: "TerminalResources")
       decisionHandler(
         action.request.url == index && action.targetFrame?.isMainFrame == true ? .allow : .cancel)
+    }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+      parent.connection.webReady = false
+      guard
+        let index = Bundle.main.url(
+          forResource: "index", withExtension: "html", subdirectory: "TerminalResources")
+      else { return }
+      webView.loadFileURL(index, allowingReadAccessTo: index.deletingLastPathComponent())
     }
   }
   func makeCoordinator() -> Bridge { Bridge(self) }
@@ -200,6 +331,7 @@ struct TerminalWeb: UIViewRepresentable {
     container.addSubview(web)
     connection.terminalContainer = container
     connection.web = web
+    connection.webReady = false
     guard
       let index = Bundle.main.url(
         forResource: "index", withExtension: "html", subdirectory: "TerminalResources")
@@ -211,6 +343,7 @@ struct TerminalWeb: UIViewRepresentable {
   static func dismantleUIView(_ uiView: UIView, coordinator: Bridge) {
     coordinator.web?.configuration.userContentController.removeScriptMessageHandler(forName: "terminal")
     coordinator.web = nil
+    coordinator.parent.connection.webReady = false
     coordinator.parent.connection.close("Disconnected")
   }
 }
@@ -261,7 +394,13 @@ private struct DraftEditor: UIViewControllerRepresentable {
     func textViewDidBeginEditing(_ textView: UITextView) {
       Logger(subsystem: "dev.termove.ios", category: "DraftEditor").debug("Began editing. Keyboard focus: \(textView.isFirstResponder)")
     }
-    func textViewDidChange(_ textView: UITextView) { changed?(textView.text) }
+    func textViewDidChange(_ textView: UITextView) {
+      let clean = sanitizeTerminalDraft(textView.text)
+      if clean != textView.text {
+        textView.text = clean
+      }
+      changed?(clean)
+    }
   }
 
   func makeUIViewController(context: Context) -> Controller { Controller() }
@@ -272,8 +411,11 @@ private struct DraftEditor: UIViewControllerRepresentable {
 }
 
 struct TerminalScreen: View {
+  @State private var gitOpen = false
   let relay: Relay
   let session: RemoteSession
+  @Binding var incomingLink: URL?
+  var onConfirmLink: ((URL) -> Void)? = nil
   @StateObject private var connection = TerminalConnection()
   @Environment(\.scenePhase) private var phase
   @Environment(\.dismiss) private var dismiss
@@ -282,6 +424,19 @@ struct TerminalScreen: View {
   @State private var draft = ""
   @State private var compose = false
   @State private var sendingDraft = false
+
+  init(
+    relay: Relay,
+    session: RemoteSession,
+    incomingLink: Binding<URL?> = .constant(nil),
+    onConfirmLink: ((URL) -> Void)? = nil
+  ) {
+    self.relay = relay
+    self.session = session
+    self._incomingLink = incomingLink
+    self.onConfirmLink = onConfirmLink
+  }
+
   private func openComposer() {
     connection.setComposing(true)
     compose = true
@@ -291,7 +446,28 @@ struct TerminalScreen: View {
     connection.setComposing(false)
   }
   func setFont() {
-    connection.web?.evaluateJavaScript("window.setTerminalFont(\(min(26, max(10, fontSize))))")
+    let clamped = min(26, max(10, fontSize))
+    connection.fontSize = clamped
+    if connection.webReady {
+      connection.web?.evaluateJavaScript("window.setTerminalFont(\(clamped))")
+    }
+  }
+  private var toolbarKeys: [(String, () -> String)] {
+    [
+      ("Esc", { "\u{001B}" }),
+      ("Tab", { "\t" }),
+      ("Ctrl-C", { "\u{0003}" }),
+      ("↑", { connection.arrowSequence("A") }),
+      ("↓", { connection.arrowSequence("B") }),
+      ("←", { connection.arrowSequence("D") }),
+      ("→", { connection.arrowSequence("C") }),
+      ("Ctrl-D", { "\u{0004}" }),
+      ("Ctrl-Z", { "\u{001A}" }),
+      ("Ctrl-R", { "\u{0012}" }),
+      ("Ctrl-A", { "\u{0001}" }),
+      ("Ctrl-E", { "\u{0005}" }),
+      ("Ctrl-L", { "\u{000C}" }),
+    ]
   }
   var body: some View {
     VStack(spacing: 0) {
@@ -305,30 +481,34 @@ struct TerminalScreen: View {
           .font(.footnote).foregroundStyle(.secondary).padding(6)
         if !connection.connected { Text(LocalizedStringKey(connection.status)).foregroundStyle(.red) }
       } else {
-      ScrollView(.horizontal) { HStack {
-        ForEach(
-          [
-            ("Esc", "\u{1b}"), ("Tab", "\t"), ("Ctrl-C", "\u{3}"), ("↑", "\u{1b}[A"),
-            ("↓", "\u{1b}[B"), ("←", "\u{1b}[D"), ("→", "\u{1b}[C"), ("Ctrl-D", "\u{4}"),
-            ("Ctrl-Z", "\u{1a}"), ("Ctrl-R", "\u{12}"), ("Ctrl-A", "\u{1}"), ("Ctrl-E", "\u{5}"), ("Ctrl-L", "\u{c}"),
-          ], id: \.0
-        ) { key in
-          Button(key.0) { connection.send(["op": "input", "data": key.1]) }
-            .buttonStyle(.bordered).disabled(!connection.connected)
-            .accessibilityIdentifier("terminal-key-" + key.0)
+        ScrollView(.horizontal) {
+          HStack {
+            ForEach(toolbarKeys, id: \.0) { key in
+              Button(key.0) { connection.send(["op": "input", "data": key.1()]) }
+                .buttonStyle(.bordered).disabled(!connection.connected)
+                .accessibilityIdentifier("terminal-key-" + key.0)
+            }
+          }.padding(4)
         }
-      }.padding(4) }
-      if !connection.connected && connection.status != "Connecting…" {
-        Button("Review and reconnect") { Task {
-          do {
-            guard let item = try await relay.sessions().first(where: { $0.id == session.id && $0.running })
-            else { connection.status = "Task ended"; return }
-            reconnectPrompt = String(localized: "Current controller: \(item.controller)")
-          } catch { connection.status = error.localizedDescription }
-        } }
-      }
-      Text(LocalizedStringKey(connection.status)).font(.footnote).foregroundStyle(.secondary)
-        .accessibilityIdentifier(connection.connected ? "terminal-connected" : "terminal-status")
+        if !connection.connected && connection.status != "Connecting…" {
+          Button("Review and reconnect") {
+            Task {
+              do {
+                guard
+                  let item = try await relay.sessions().first(where: {
+                    $0.id.caseInsensitiveCompare(session.id) == .orderedSame && $0.running
+                  })
+                else {
+                  connection.status = "Task ended"
+                  return
+                }
+                reconnectPrompt = String(localized: "Current controller: \(item.controller)")
+              } catch { connection.status = error.localizedDescription }
+            }
+          }
+        }
+        Text(LocalizedStringKey(connection.status)).font(.footnote).foregroundStyle(.secondary)
+          .accessibilityIdentifier(connection.connected ? "terminal-connected" : "terminal-status")
       }
     }
     .navigationTitle(compose ? String(localized: "Compose input") : session.name).navigationBarTitleDisplayMode(.inline)
@@ -346,34 +526,52 @@ struct TerminalScreen: View {
               sendingDraft = false
             }
           }.accessibilityIdentifier("send-draft")
-            .disabled(sendingDraft || !connection.connected || draft.isEmpty || draft.utf8.count > 32 * 1024)
+            .disabled(sendingDraft || !connection.connected || sanitizeTerminalDraft(draft).isEmpty || draft.utf8.count > 32 * 1024)
         }
       } else {
         ToolbarItemGroup(placement: .navigationBarLeading) {
           Button { openComposer() } label: { Label("Compose or paste text…", systemImage: "square.and.pencil") }
             .accessibilityIdentifier("open-composer")
           Menu {
+          Button("Git") { gitOpen = true }
           Button("Larger text") { fontSize = min(26, fontSize + 1) }
           Button("Smaller text") { fontSize = max(10, fontSize - 1) }
           } label: { Label("Terminal options", systemImage: "textformat.size") }
             .accessibilityIdentifier("terminal-options")
         }
-      ToolbarItem(placement: .primaryAction) {
-        Button("Disconnect") {
-          connection.close("Disconnected")
-          dismiss()
-        }.accessibilityIdentifier("disconnect-terminal")
-      }
+        ToolbarItem(placement: .primaryAction) {
+          Button("Disconnect") {
+            connection.close("Disconnected")
+            dismiss()
+          }.accessibilityIdentifier("disconnect-terminal")
+        }
       }
     }
+    .fullScreenCover(isPresented: $gitOpen) { GitScreen(relay: relay, session: session) }
     .confirmationDialog("Take control again?", isPresented: Binding(get: { reconnectPrompt != nil }, set: { if !$0 { reconnectPrompt = nil } })) {
       Button("Take control") { connection.reconnect(relay, session: session.id) }
       Button("Cancel", role: .cancel) {}
     } message: { Text(reconnectPrompt ?? "") }
+    .alert(
+      "Open this pairing link?",
+      isPresented: Binding(get: { incomingLink != nil }, set: { if !$0 { incomingLink = nil } }),
+      presenting: incomingLink
+    ) { link in
+      Button("Open link") {
+        incomingLink = nil
+        connection.close("Disconnected")
+        dismiss()
+        onConfirmLink?(link)
+      }.accessibilityIdentifier("confirm-open-link")
+      Button("Cancel", role: .cancel) { incomingLink = nil }.accessibilityIdentifier("cancel-host-prompt")
+    } message: { _ in
+      Text("Review the host and authenticate independently before taking control.")
+    }
+    .onAppear { connection.fontSize = min(26, max(10, fontSize)) }
     .onChange(of: connection.connected) { if $0 { setFont() } }
     .onChange(of: connection.pendingPaste) {
       guard let text = $0 else { return }
-      draft += text
+      draft += sanitizeTerminalDraft(text)
       openComposer()
       connection.pendingPaste = nil
     }

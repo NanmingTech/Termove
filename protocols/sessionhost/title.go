@@ -13,6 +13,7 @@ import (
 // titles before emulation so the rest of the title cannot paint screen cells.
 type titleFilter struct {
 	inTitle bool
+	inOSC   bool
 	pending []byte // at most a partial OSC introducer or UTF-8 rune
 }
 
@@ -23,14 +24,17 @@ func (f *titleFilter) filter(p []byte) []byte {
 	}
 	var output []byte
 	for len(p) != 0 {
-		if f.inTitle {
+		if f.inTitle || f.inOSC {
 			b := p[0]
 			switch b {
 			case '\a', 0x18, 0x1a, 0x9c:
-				f.inTitle = false
+				if f.inOSC {
+					output = append(output, b)
+				}
+				f.inTitle, f.inOSC = false, false
 			case 0x1b:
 				// ESC can terminate OSC and start another sequence.
-				f.inTitle = false
+				f.inTitle, f.inOSC = false, false
 				continue
 			default:
 				if b >= utf8.RuneSelf {
@@ -39,9 +43,23 @@ func (f *titleFilter) filter(p []byte) []byte {
 						return output
 					}
 					_, n := utf8.DecodeRune(p)
+					if f.inOSC {
+						// Encode the complete rune in OSC URLs, never an isolated continuation byte.
+						if bytes.IndexByte(p[:n], 0x9c) >= 0 {
+							const hex = "0123456789ABCDEF"
+							for _, v := range p[:n] {
+								output = append(output, '%', hex[v>>4], hex[v&15])
+							}
+						} else {
+							output = append(output, p[:n]...)
+						}
+					}
 					p = p[n:]
 					continue
 				}
+			}
+			if f.inOSC {
+				output = append(output, b)
 			}
 			p = p[1:]
 			continue
@@ -70,6 +88,7 @@ func (f *titleFilter) filter(p []byte) []byte {
 			f.inTitle, p = true, p[4:]
 		} else {
 			// Preserve other OSCs, including colors, links and terminal queries.
+			f.inOSC = true
 			output = append(output, p[:2]...)
 			p = p[2:]
 		}

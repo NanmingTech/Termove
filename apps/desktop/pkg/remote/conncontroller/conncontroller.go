@@ -13,13 +13,13 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"runtime"
+	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"github.com/kevinburke/ssh_config"
-	"github.com/skeema/knownhosts"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/blocklogger"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/genconn"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/panichandler"
@@ -38,6 +38,8 @@ import (
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc/wshclient"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshutil"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wstore"
+	"github.com/kevinburke/ssh_config"
+	"github.com/skeema/knownhosts"
 	"golang.org/x/crypto/ssh"
 	"golang.org/x/mod/semver"
 )
@@ -504,6 +506,20 @@ func (conn *SSHConn) StartConnServer(ctx context.Context, afterUpdate bool, useR
 		return false, "", "", fmt.Errorf("unable to create ssh session for conn controller: %w", err)
 	}
 	pipeRead, pipeWrite := io.Pipe()
+	var linesChan chan utilfn.LineOutput
+	started, registered := false, false
+	defer func() {
+		if !registered {
+			pipeRead.Close()
+			pipeWrite.Close()
+			sshSession.Close()
+			if !started && linesChan != nil {
+				for range linesChan {
+				}
+				sshSession.Wait()
+			}
+		}
+	}()
 	sshSession.Stdout = pipeWrite
 	sshSession.Stderr = pipeWrite
 	stdinPipe, err := sshSession.StdinPipe()
@@ -526,7 +542,7 @@ func (conn *SSHConn) StartConnServer(ctx context.Context, afterUpdate bool, useR
 	if err != nil {
 		return false, "", "", fmt.Errorf("unable to start conn controller command: %w", err)
 	}
-	linesChan := utilfn.StreamToLinesChan(pipeRead)
+	linesChan = utilfn.StreamToLinesChan(pipeRead)
 	versionLine, err := utilfn.ReadLineWithTimeout(linesChan, utilfn.TimeoutFromContext(ctx, 30*time.Second))
 	if err != nil {
 		sshSession.Close()
@@ -567,13 +583,19 @@ func (conn *SSHConn) StartConnServer(ctx context.Context, afterUpdate bool, useR
 		conn.ConnController = sshSession
 	})
 	// service the I/O
+	started = true
 	go func() {
+		defer pipeWrite.Close()
+		defer sshSession.Close()
 		defer func() {
 			panichandler.PanicHandler("conncontroller:sshSession.Wait", recover())
 		}()
 		// wait for termination, clear the controller
 		var waitErr error
 		defer conn.WithLock(func() {
+			if conn.ConnController != sshSession {
+				return
+			}
 			if conn.ConnController != nil {
 				conn.WshEnabled.Store(false)
 				conn.NoWshReason = "connserver terminated"
@@ -617,12 +639,13 @@ func (conn *SSHConn) StartConnServer(ctx context.Context, afterUpdate bool, useR
 	time.Sleep(300 * time.Millisecond) // TODO remove this sleep (but we need to wait until connserver is "ready")
 	err = wshclient.ConnServerInitCommand(
 		wshclient.GetBareRpcClient(),
-		wshrpc.CommandConnServerInitData{ClientId: wstore.GetClientId()},
+		wshrpc.CommandConnServerInitData{ClientId: wavebase.RemoteSocketClientID(wstore.GetClientId(), conn.GetName())},
 		&wshrpc.RpcOpts{Route: connRoute},
 	)
 	if err != nil {
 		return false, clientVersion, "", fmt.Errorf("connserver init failed: %w", err)
 	}
+	registered = true
 	conn.Infof(ctx, "connserver is registered and ready\n")
 	return false, clientVersion, "", nil
 }
@@ -647,7 +670,7 @@ func (conn *SSHConn) UpdateWsh(ctx context.Context, clientDisplayName string, re
 	if client == nil {
 		return fmt.Errorf("cannot update wsh: ssh client is not connected")
 	}
-	err := remote.CpWshToRemote(wshInstallContext(ctx), client, conn.GetName(), remoteInfo.ClientOs, remoteInfo.ClientArch)
+	err := remote.CpWshToRemote(wshInstallContext(ctx), client, conn.GetName(), remoteInfo.ClientOs, remoteInfo.ClientArch, conn.getWshPath())
 	if err != nil {
 		return fmt.Errorf("error installing wsh to remote: %w", err)
 	}
@@ -738,7 +761,7 @@ func (conn *SSHConn) InstallWsh(ctx context.Context, osArchStr string) error {
 		return fmt.Errorf("error detecting client platform: %w", err)
 	}
 	conn.Infof(ctx, "detected remote platform os:%s arch:%s\n", clientOs, clientArch)
-	err = remote.CpWshToRemote(wshInstallContext(ctx), client, conn.GetName(), clientOs, clientArch)
+	err = remote.CpWshToRemote(wshInstallContext(ctx), client, conn.GetName(), clientOs, clientArch, conn.getWshPath())
 	if err != nil {
 		conn.Infof(ctx, "ERROR copying wsh binary to remote: %v\n", err)
 		return fmt.Errorf("error copying wsh binary to remote: %w", err)
@@ -864,12 +887,12 @@ func (conn *SSHConn) Connect(ctx context.Context, connFlags *wconfig.ConnKeyword
 	}
 
 	meta := make(map[string]any)
-	if connFlags.SshIdentityFile != nil {
+	if connFlags != nil && connFlags.SshIdentityFile != nil {
 		for _, identityFile := range connFlags.SshIdentityFile {
 			if utilfn.ContainsStr(identityFiles, identityFile) {
 				continue
 			}
-			identityFiles = append(identityFiles, connFlags.SshIdentityFile...)
+			identityFiles = append(identityFiles, identityFile)
 		}
 		meta["ssh:identityfile"] = identityFiles
 	}
@@ -1047,13 +1070,14 @@ func (conn *SSHConn) connectInternal(ctx context.Context, connFlags *wconfig.Con
 		defer func() {
 			panichandler.PanicHandler("conncontroller:waitForDisconnect", recover())
 		}()
-		conn.waitForDisconnect()
+		conn.waitForDisconnect(client)
 	}()
 	fmtAddr := knownhosts.Normalize(fmt.Sprintf("%s@%s", client.User(), client.RemoteAddr().String()))
 	conn.Infof(ctx, "normalized knownhosts address: %s\n", fmtAddr)
 	clientDisplayName := fmt.Sprintf("%s (%s)", conn.GetName(), fmtAddr)
 	wshResult := conn.tryEnableWsh(ctx, clientDisplayName)
 	if !wshResult.WshEnabled {
+		conn.closeWshTransport()
 		if wshResult.WshError != nil {
 			conn.Infof(ctx, "ERROR enabling wsh: %v\n", wshResult.WshError)
 			conn.Infof(ctx, "will connect with wsh disabled\n")
@@ -1072,9 +1096,8 @@ func (conn *SSHConn) connectInternal(ctx context.Context, connFlags *wconfig.Con
 	return nil
 }
 
-func (conn *SSHConn) waitForDisconnect() {
+func (conn *SSHConn) waitForDisconnect(client *ssh.Client) {
 	defer conn.FireConnChangeEvent()
-	client := conn.GetClient()
 	if client == nil {
 		return
 	}
@@ -1086,6 +1109,9 @@ func (conn *SSHConn) waitForDisconnect() {
 	}
 	conn.lifecycleLock.Lock()
 	defer conn.lifecycleLock.Unlock()
+	if conn.GetClient() != client {
+		return
+	}
 	conn.WithLock(func() {
 		// disconnects happen for a variety of reasons (like network, etc. and are typically transient)
 		// so we just set the status to "disconnected" here (not error)
@@ -1204,10 +1230,8 @@ func EnsureConnection(ctx context.Context, connName string) error {
 		return nil
 	case Status_Connecting:
 		return conn.WaitForConnect(ctx)
-	case Status_Init, Status_Disconnected:
+	case Status_Init, Status_Disconnected, Status_Error:
 		return conn.Connect(ctx, &wconfig.ConnKeywords{})
-	case Status_Error:
-		return fmt.Errorf("connection error: %s", connStatus.Error)
 	default:
 		return fmt.Errorf("unknown connection status %q", connStatus.Status)
 	}
@@ -1239,13 +1263,18 @@ func resolveSshConfigPatterns(configFiles []string) ([]string, error) {
 	var errs []error
 	for _, configFile := range configFiles {
 		fd, openErr := os.Open(configFile)
-		openedFiles = append(openedFiles, fd)
+
 		if fd == nil {
 			errs = append(errs, openErr)
 			continue
 		}
 
-		cfg, _ := ssh_config.Decode(fd, true)
+		openedFiles = append(openedFiles, fd)
+		cfg, e := ssh_config.Decode(fd, true)
+		if e != nil || cfg == nil {
+			errs = append(errs, fmt.Errorf("invalid ssh config %s: %v", configFile, e))
+			continue
+		}
 		for _, host := range cfg.Hosts {
 			// for each host, find the first good alias
 			for _, hostPattern := range host.Patterns {
@@ -1280,7 +1309,7 @@ func GetConnectionsList() ([]string, error) {
 		log.Printf("warning: no connections from ssh config found: %v", err)
 	}
 
-	return makeConnectionsList(fromConfig), nil
+	return makeConnectionsList(append(GetConnectionsFromInternalConfig(), fromConfig...)), nil
 }
 
 func makeConnectionsList(fromConfig []string) []string {
@@ -1300,20 +1329,27 @@ func makeConnectionsList(fromConfig []string) []string {
 func GetConnectionsFromInternalConfig() []string {
 	var internalNames []string
 	config := wconfig.GetWatcher().GetFullConfig()
-	for internalName := range config.Connections {
+	for internalName, entry := range config.Connections {
+		if utilfn.SafeDeref(entry.DisplayHidden) || IsLocalConnName(internalName) {
+			continue
+		}
 		if strings.HasPrefix(internalName, "wsl://") {
 			// don't add wsl conns to this list
 			continue
 		}
 		internalNames = append(internalNames, internalName)
 	}
+	sort.Strings(internalNames)
 	return internalNames
 }
 
 func GetConnectionsFromConfig() ([]string, error) {
 	home := wavebase.GetHomeDir()
 	localConfig := filepath.Join(home, ".ssh", "config")
-	systemConfig := filepath.Join("/etc", "ssh", "config")
+	systemConfig := "/etc/ssh/ssh_config"
+	if runtime.GOOS == "windows" {
+		systemConfig = filepath.Join(os.Getenv("ProgramData"), "ssh", "ssh_config")
+	}
 	sshConfigFiles := []string{localConfig, systemConfig}
 	remote.TermoveSshConfigUserSettings().ReloadConfigs()
 

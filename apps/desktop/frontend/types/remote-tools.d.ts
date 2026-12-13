@@ -19,7 +19,7 @@ type RemoteToolAction =
 type RemoteToolResult = {
     sftp?: { id: string; home: string };
     sftpValue?: unknown;
-    sshConfig?: { id: string; name: string; path: string };
+    sshConfig?: { id: string; name: string; path: string; hosts?: string[] };
     serialPorts?: string[];
     saved?: boolean;
     truncated?: boolean;
@@ -35,6 +35,7 @@ type RemoteToolResult = {
         remotePort: number;
         status: string;
         own?: boolean;
+        active?: boolean;
     }[];
 };
 

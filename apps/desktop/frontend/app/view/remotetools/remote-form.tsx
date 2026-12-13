@@ -42,20 +42,31 @@ export function useRemoteAction() {
     return { busy, message, setMessage, action };
 }
 
+export type HostChoice = {
+    value: string;
+    label: string;
+};
+
 export function HostField({
     host,
     hosts,
+    hostChoices,
     change,
     placeholder,
 }: {
     host: string;
     hosts: string[];
+    hostChoices?: HostChoice[];
     change: (host: string) => void;
     placeholder?: string;
 }) {
     const ui = useUiText();
     const id = useId();
     const cleanHosts = hosts.filter((h) => h && !h.includes("://") && h !== "*");
+    const choices: HostChoice[] =
+        hostChoices && hostChoices.length > 0
+            ? hostChoices.filter((item) => item.value && !item.value.includes("://") && item.value !== "*")
+            : cleanHosts.map((h) => ({ value: h, label: h }));
     return (
         <div className="flex flex-col gap-1.5 min-w-0">
             <label htmlFor={id + "-input"} className="text-xs font-medium text-secondary">
@@ -70,25 +81,29 @@ export function HostField({
                 className={RemoteInputClass}
             />
             <datalist id={id}>
-                {cleanHosts.map((h) => (
-                    <option key={h} value={h} />
+                {choices.map((item) => (
+                    <option
+                        key={item.value}
+                        value={item.value}
+                        label={item.label !== item.value ? item.label : undefined}
+                    />
                 ))}
             </datalist>
-            {cleanHosts.length > 0 && (
+            {choices.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1">
                     <span className="text-[11px] text-muted mr-0.5">{ui("Known:", "已有主机：")}</span>
-                    {cleanHosts.slice(0, 8).map((h) => (
+                    {choices.slice(0, 8).map((item) => (
                         <button
-                            key={h}
+                            key={item.value}
                             type="button"
-                            onClick={() => change(h)}
+                            onClick={() => change(item.value)}
                             className={`rounded-md border px-2 py-0.5 text-[11px] transition-colors cursor-pointer ${
-                                host === h
+                                host === item.value
                                     ? "border-accent/45 bg-accent/15 text-accent"
                                     : "border-white/10 bg-white/[0.04] text-secondary hover:bg-white/[0.1] hover:text-primary"
                             }`}
                         >
-                            {h}
+                            {item.label}
                         </button>
                     ))}
                 </div>

@@ -41,7 +41,7 @@ var conditionalWriteMu sync.Mutex
 // srcBaseName is the basename of the source file (used when dest is a directory or ends with slash).
 // destHasSlash indicates if the original URI ended with a slash (forcing directory interpretation).
 // Returns the resolved path ready for writing.
-func prepareDestForCopy(destPath string, srcBaseName string, destHasSlash bool, overwrite bool) (string, error) {
+func prepareDestForCopy(destPath string, srcBaseName string, destHasSlash bool, overwrite bool, source ...os.FileInfo) (string, error) {
 	destInfo, err := os.Stat(destPath)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return "", fmt.Errorf("cannot stat destination %q: %w", destPath, err)
@@ -63,6 +63,12 @@ func prepareDestForCopy(destPath string, srcBaseName string, destHasSlash bool, 
 	}
 
 	if finalInfo != nil {
+		if len(source) > 0 && os.SameFile(source[0], finalInfo) {
+			return "", fmt.Errorf("source and destination are the same file")
+		}
+		if finalInfo.IsDir() {
+			return "", fmt.Errorf("destination is a directory")
+		}
 		if !overwrite {
 			return "", fmt.Errorf(wshfs.OverwriteRequiredError, finalPath)
 		}
@@ -88,18 +94,18 @@ func remoteCopyFileInternal(srcUri, destUri string, srcPathCleaned, destPathClea
 		return fmt.Errorf("file %q size %d exceeds transfer limit of %d bytes", srcPathCleaned, srcFileStat.Size(), RemoteFileTransferSizeLimit)
 	}
 
-	destFilePath, err := prepareDestForCopy(destPathCleaned, filepath.Base(srcPathCleaned), destHasSlash, overwrite)
-	if err != nil {
-		return err
-	}
-
 	srcFile, err := os.Open(srcPathCleaned)
 	if err != nil {
 		return fmt.Errorf("cannot open file %q: %w", srcPathCleaned, err)
 	}
 	defer srcFile.Close()
 
-	destFile, err := os.OpenFile(destFilePath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, srcFileStat.Mode())
+	destFilePath, err := prepareDestForCopy(destPathCleaned, filepath.Base(srcPathCleaned), destHasSlash, overwrite, srcFileStat)
+	if err != nil {
+		return err
+	}
+
+	destFile, err := os.OpenFile(destFilePath, os.O_CREATE|os.O_WRONLY|os.O_EXCL, srcFileStat.Mode())
 	if err != nil {
 		return fmt.Errorf("cannot create file %q: %w", destFilePath, err)
 	}
@@ -132,12 +138,18 @@ func (impl *ServerImpl) RemoteFileCopyCommand(ctx context.Context, data wshrpc.C
 	if err != nil {
 		return false, fmt.Errorf("cannot parse destination URI %q: %w", data.DestUri, err)
 	}
-	destPathCleaned := filepath.Clean(wavebase.ExpandHomeDirSafe(destConn.Path))
+	destPathCleaned, err := wavebase.ExpandHomeDir(destConn.Path)
+	if err != nil {
+		return false, err
+	}
 	destHasSlash := strings.HasSuffix(data.DestUri, "/")
 
 	if srcConn.Host == destConn.Host {
-		srcPathCleaned := filepath.Clean(wavebase.ExpandHomeDirSafe(srcConn.Path))
-		err := remoteCopyFileInternal(data.SrcUri, data.DestUri, srcPathCleaned, destPathCleaned, destHasSlash, opts.Overwrite)
+		srcPathCleaned, err := wavebase.ExpandHomeDir(srcConn.Path)
+		if err != nil {
+			return false, err
+		}
+		err = remoteCopyFileInternal(data.SrcUri, data.DestUri, srcPathCleaned, destPathCleaned, destHasSlash, opts.Overwrite)
 		return false, err
 	}
 
@@ -166,7 +178,7 @@ func (impl *ServerImpl) RemoteFileCopyCommand(ctx context.Context, data wshrpc.C
 		return false, err
 	}
 
-	destFile, err := os.OpenFile(destFilePath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, srcFileInfo.Mode)
+	destFile, err := os.OpenFile(destFilePath, os.O_CREATE|os.O_WRONLY|os.O_EXCL, srcFileInfo.Mode)
 	if err != nil {
 		return false, fmt.Errorf("cannot create destination file %q: %w", destFilePath, err)
 	}
@@ -451,14 +463,10 @@ func (impl *ServerImpl) RemoteFileMoveCommand(ctx context.Context, data wshrpc.C
 	if err != nil {
 		return fmt.Errorf("cannot parse destination URI %q: %w", srcUri, err)
 	}
-	destPathCleaned := filepath.Clean(wavebase.ExpandHomeDirSafe(destConn.Path))
-	_, err = os.Stat(destPathCleaned)
-	if err == nil {
-		return fmt.Errorf("destination %q already exists", destUri)
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return fmt.Errorf("cannot stat destination %q: %w", destUri, err)
+	destPathCleaned, err := wavebase.ExpandHomeDir(destConn.Path)
+	if err != nil {
+		return err
 	}
-
 	srcConn, err := connparse.ParseURIAndReplaceCurrentHost(ctx, srcUri)
 	if err != nil {
 		return fmt.Errorf("cannot parse source URI %q: %w", srcUri, err)
@@ -468,7 +476,20 @@ func (impl *ServerImpl) RemoteFileMoveCommand(ctx context.Context, data wshrpc.C
 		return fmt.Errorf("cannot move file %q to %q: different hosts", srcUri, destUri)
 	}
 
-	srcPathCleaned := filepath.Clean(wavebase.ExpandHomeDirSafe(srcConn.Path))
+	srcPathCleaned, err := wavebase.ExpandHomeDir(srcConn.Path)
+	if err != nil {
+		return err
+	}
+	if fi, e := os.Stat(destPathCleaned); e == nil && fi.IsDir() || strings.HasSuffix(destUri, "/") {
+		destPathCleaned = filepath.Join(destPathCleaned, filepath.Base(srcPathCleaned))
+	}
+	if _, e := os.Lstat(destPathCleaned); e == nil {
+		if data.Opts == nil || !data.Opts.Overwrite {
+			return fmt.Errorf(wshfs.OverwriteRequiredError, destPathCleaned)
+		}
+	} else if !os.IsNotExist(e) {
+		return e
+	}
 	err = os.Rename(srcPathCleaned, destPathCleaned)
 	if err != nil {
 		return fmt.Errorf("cannot move file %q to %q: %w", srcPathCleaned, destPathCleaned, err)
@@ -492,6 +513,9 @@ func (impl *ServerImpl) RemoteMkdirCommand(ctx context.Context, path string) err
 }
 
 func (*ServerImpl) RemoteWriteFileCommand(ctx context.Context, data wshrpc.FileData) error {
+	if data.Info == nil {
+		return fmt.Errorf("file info is required")
+	}
 	var truncate, append bool
 	var atOffset int64
 	if data.Info != nil && data.Info.Opts != nil {

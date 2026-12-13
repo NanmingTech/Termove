@@ -135,8 +135,8 @@ export function MonacoDiffViewer({ original, modified, language, path, options }
         const el = divRef.current;
         if (!el) return;
 
-        const origUri = monaco.Uri.parse(`wave://diff/${encodeURIComponent(path)}.orig`);
-        const modUri = monaco.Uri.parse(`wave://diff/${encodeURIComponent(path)}.mod`);
+        const origUri = monaco.Uri.parse(`wave://diff/original/${encodeURIComponent(path)}`);
+        const modUri = monaco.Uri.parse(`wave://diff/modified/${encodeURIComponent(path)}`);
 
         const originalModel = monaco.editor.createModel(original, language, origUri);
         const modifiedModel = monaco.editor.createModel(modified, language, modUri);
@@ -153,7 +153,7 @@ export function MonacoDiffViewer({ original, modified, language, path, options }
             modifiedModel.dispose();
             diffRef.current = null;
         };
-    }, []);
+    }, [path]);
 
     useEffect(() => {
         const diff = diffRef.current;
@@ -170,7 +170,7 @@ export function MonacoDiffViewer({ original, modified, language, path, options }
             resizeObserver.disconnect();
             debouncedLayout.cancel();
         };
-    }, []);
+    }, [path]);
 
     // Update models on prop change
     useEffect(() => {

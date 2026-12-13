@@ -6,8 +6,9 @@ import {
     sessionTerminal,
     validateSessionConnection,
 } from "./sessionconfig";
-import { readSessionLink, sessionLink, relayPairingLink } from "./sessionlink";
+import { connectionToShare, readSessionLink, relayPairingLink, sessionLink } from "./sessionlink";
 import { connectionHint, taskUpdates } from "./sessionwatch";
+import { buildGuestTunnelCommand } from "./teamaccess";
 
 describe("session connection paths", () => {
     const direct = { ...DefaultSessionConnection, host: "mac.tailnet.ts.net", user: "alice" };
@@ -94,5 +95,39 @@ describe("session connection paths", () => {
         expect(() =>
             validateSessionConnection({ ...direct, mode: "jump", jumpConnection: "mac\nProxyCommand evil" })
         ).toThrow();
+    });
+    it("supports IPv6 and underscore aliases while rejecting accidental host:port in host field", () => {
+        expect(() => validateSessionConnection({ ...direct, host: "fd7a:115c:a1e0::1" })).not.toThrow();
+        expect(() => validateSessionConnection({ ...direct, host: "[fd7a:115c:a1e0::1]" })).not.toThrow();
+        expect(() => validateSessionConnection({ ...direct, host: "prod_db_01", user: "_deploy" })).not.toThrow();
+        expect(() => validateSessionConnection({ ...direct, host: "host.example.com:2222" })).toThrow();
+
+        const ipv6Choices = savedSessionConnections(["v6"], {
+            v6: { "ssh:hostname": "fd7a:115c:a1e0::1", "ssh:user": "alice" },
+        });
+        expect(ipv6Choices[0].label).toContain("alice@[fd7a:115c:a1e0::1]:22");
+    });
+    it("parses user@host[:port] connections for pairing links and splits guest SSH ports in team tunnels", () => {
+        const share = connectionToShare("alice@lab.example:2222", {});
+        expect(share.user).toBe("alice");
+        expect(share.host).toBe("lab.example");
+        expect(share.port).toBe("2222");
+        const link = sessionLink(share);
+        expect(readSessionLink(link).draft).toMatchObject({
+            user: "alice",
+            host: "lab.example",
+            port: "2222",
+        });
+
+        const v6Share = connectionToShare("bob@[fd7a:115c:a1e0::2]:2200", {});
+        expect(v6Share).toMatchObject({ user: "bob", host: "[fd7a:115c:a1e0::2]", port: "2200" });
+        expect(readSessionLink(sessionLink(v6Share)).draft.host).toBe("[fd7a:115c:a1e0::2]");
+
+        expect(buildGuestTunnelCommand("guest@host.example:2222", "49152")).toBe(
+            "ssh -N -p 2222 -L 127.0.0.1:49152:127.0.0.1:49152 -- guest@host.example"
+        );
+        expect(buildGuestTunnelCommand("guest@[fd7a:115c:a1e0::1]:2222", "49152")).toBe(
+            "ssh -N -p 2222 -L 127.0.0.1:49152:127.0.0.1:49152 -- guest@fd7a:115c:a1e0::1"
+        );
     });
 });

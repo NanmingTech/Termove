@@ -45,6 +45,13 @@ func (jm *JobManager) disconnectLegacy() {
 
 func (jm *JobManager) makeSessionHost(cmd *JobCmd, size waveobj.TermSize, name string) (*sessionhost.Server, error) {
 	host, err := sessionhost.Start(jm.JobId, name, size.Cols, size.Rows, sessionhost.Callbacks{
+		Directory: func() string {
+			process, _ := cmd.GetCmd()
+			if process == nil || process.Process == nil {
+				return ""
+			}
+			return sessionhost.ShellDirectory(process.Process.Pid, process.Dir)
+		},
 		Input: func(data []byte) error {
 			return cmd.HandleInput(wshrpc.CommandJobInputData{InputData64: base64.StdEncoding.EncodeToString(data)})
 		},

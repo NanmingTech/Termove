@@ -80,6 +80,9 @@ const (
 	MetaKey_GitPath                          = "git:path"
 	MetaKey_GitOrigPath                      = "git:origpath"
 	MetaKey_GitStaged                        = "git:staged"
+	MetaKey_GitRevision                      = "git:revision"
+	MetaKey_GitPinned                        = "git:pinned"
+	MetaKey_GitConflict                      = "git:conflict"
 
 	MetaKey_EditorClear                      = "editor:*"
 	MetaKey_EditorMinimapEnabled             = "editor:minimapenabled"

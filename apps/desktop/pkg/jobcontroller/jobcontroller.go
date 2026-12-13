@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"github.com/NanmingTech/Termove/protocols/sessionhost"
 	"io"
 	"io/fs"
 	"log"
@@ -14,7 +15,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/blocklogger"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/filestore"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/panichandler"
@@ -37,6 +37,7 @@ import (
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc/wshclient"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshutil"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wstore"
+	"github.com/google/uuid"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -658,7 +659,7 @@ func StartJob(ctx context.Context, params StartJobParams) (string, error) {
 		JobAuthToken:     jobAuthToken,
 		JobManagerStatus: JobManagerStatus_Init,
 		AttachedBlockId:  params.BlockId,
-		TermoveVersion:    wavebase.TermoveVersion,
+		TermoveVersion:   wavebase.TermoveVersion,
 		Meta:             make(waveobj.MetaMapType),
 	}
 
@@ -1015,7 +1016,8 @@ func remoteTerminateJobManager(ctx context.Context, job *waveobj.Job) error {
 	}
 
 	err := wshclient.RemoteTerminateJobManagerCommand(bareRpc, terminateData, rpcOpts)
-	if err != nil {
+	takenOver := err != nil && strings.Contains(err.Error(), sessionhost.ErrTakenOver.Error())
+	if err != nil && !takenOver {
 		log.Printf("[job:%s] error terminating job manager: %v", job.OID, err)
 		return fmt.Errorf("failed to terminate job manager: %w", err)
 	}
@@ -1028,6 +1030,9 @@ func remoteTerminateJobManager(ctx context.Context, job *waveobj.Job) error {
 		if !job.StreamDone {
 			job.StreamDone = true
 			job.StreamError = "job manager terminated"
+			if takenOver {
+				job.StreamError = sessionhost.ErrTakenOver.Error()
+			}
 		}
 		updatedJob = job
 	})

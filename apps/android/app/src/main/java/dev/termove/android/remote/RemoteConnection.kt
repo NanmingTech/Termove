@@ -9,12 +9,14 @@ data class RemoteConnection(
     val jumpHost: String = "", val jumpUser: String = "", val jumpPort: String = "22", val jumpIdentity: String = "",
     val group: String = "", val sessionId: String = "", val platform: String = "posix",
 ) : java.io.Serializable {
-    val label get() = name.ifBlank { "$user@$host" }
-    val endpoint get() = "$user@$host:$port"
+    private fun bracketHost(value: String) = if (':' in value && !value.startsWith("[")) "[$value]" else value
+
+    val label get() = name.ifBlank { "$user@${bracketHost(host)}" }
+    val endpoint get() = "$user@${bracketHost(host)}:$port"
     val choiceLabel get() = (if (name.isBlank()) endpoint else "$name · $endpoint") +
-        (if (mode == "jump") " · 经 $jumpHost" else "")
+        (if (mode == "jump") " · 经 ${bracketHost(jumpHost)}" else "")
     val pathLabel get() = when (mode) {
-        "jump" -> "经 $jumpUser@$jumpHost:$jumpPort"
+        "jump" -> "经 $jumpUser@${bracketHost(jumpHost)}:$jumpPort"
         "mac" -> "Mac 本机任务"
         else -> "直接连接"
     }
@@ -32,7 +34,7 @@ data class RemoteConnection(
         require(sessionId.isEmpty() || sessionIdPattern.matches(sessionId)) { "无效的会话标识" }
         require(group.length <= 64 && group.none { it < ' ' }) { "分组名称无效" }
         fun endpoint(host: String, user: String, port: String) {
-            require(host.matches(Regex("[a-zA-Z0-9][a-zA-Z0-9._:-]*")) || host.matches(Regex("\\[[a-fA-F0-9:]+]"))) { "请输入主机名或 IP，不包含空格或命令" }
+            require(isValidHost(host)) { "请输入主机名或 IP，不包含空格、端口或命令" }
             require(user.matches(Regex("[a-zA-Z0-9_][a-zA-Z0-9_.@-]*"))) { "请输入有效的 SSH 用户名" }
             require(port.matches(Regex("[0-9]+")) && port.toIntOrNull() in 1..65535) { "端口应为 1–65535" }
         }
@@ -45,9 +47,23 @@ data class RemoteConnection(
     fun config(home: File): String {
         validate()
         fun quote(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+        fun resolveKeyPath(raw: String): String {
+            val trimmed = raw.trim()
+            return when {
+                trimmed == "~" -> home.path
+                trimmed.startsWith("~/") -> File(home, trimmed.removePrefix("~/")).path
+                else -> trimmed
+            }
+        }
         fun entry(alias: String, host: String, user: String, port: String, key: String) = buildString {
             append("Host $alias\n  HostName ${quote(host.removeSurrounding("[", "]"))}\n  User ${quote(user)}\n  Port $port\n")
-            if (key.isNotBlank()) append("  IdentityFile ${quote(key)}\n  IdentitiesOnly yes\n")
+            if (key.isNotBlank()) {
+                append("  IdentityFile ${quote(resolveKeyPath(key))}\n  IdentitiesOnly yes\n")
+            } else {
+                for (defaultKey in listOf("id_ed25519", "id_ecdsa", "id_rsa")) {
+                    append("  IdentityFile ${quote(File(home, ".ssh/$defaultKey").path)}\n")
+                }
+            }
         }
         return buildString {
             append(entry("termove-target", host, user, port, identity))
@@ -57,6 +73,8 @@ data class RemoteConnection(
             append("  ConnectTimeout 15\n  ServerAliveInterval 15\n  ServerAliveCountMax 3\n  ForwardAgent no\n  ExitOnForwardFailure yes\n")
         }
     }
+
+    private fun posixRemoteCommand(script: String): String = "/bin/sh -c " + shellQuote(script)
 
     private fun windowsSsh(config: File, command: String): String {
         // Preserve one trusted PowerShell program across either Windows SSH default shell.
@@ -76,7 +94,7 @@ data class RemoteConnection(
             if command -v codex >/dev/null 2>&1; then exec codex resume --all; fi
             echo '请先为这台主机的 SSH 账号安装 Codex CLI，然后再打开对话。'; exit 127
         """.trimIndent().replace('§', '$')
-        return "exec ssh -F " + shellQuote(config.path) + " -tt termove-target " + shellQuote(command) + "\n"
+        return "exec ssh -F " + shellQuote(config.path) + " -tt termove-target " + shellQuote(posixRemoteCommand(command)) + "\n"
     }
 
     fun script(config: File, testOnly: Boolean = false): String {
@@ -93,14 +111,25 @@ data class RemoteConnection(
             return windowsSsh(config, command)
         }
         val remote = """
-            if [ -x "§HOME/.termove/bin/wsh" ]; then exec "§HOME/.termove/bin/wsh" session --protocol 1 $operation; fi
-            if [ -x "§HOME/.termove/bin/termove-session" ]; then exec "§HOME/.termove/bin/termove-session" session --protocol 1 $operation; fi
-            if [ -d "§HOME/.termbay" ] || [ -d "§HOME/.waddle" ]; then
-                case "§(uname -s)-§(uname -m)" in
-                    Linux-x86_64) exit 81 ;; Linux-aarch64) exit 82 ;;
-                    Darwin-x86_64) exit 83 ;; Darwin-arm64) exit 84 ;;
-                esac
-            elif command -v wsh >/dev/null 2>&1; then exec wsh session --protocol 1 $operation; fi
+            for candidate in \
+                "§HOME/.termove/bin/termove-session" \
+                "§HOME/.termove/bin/wsh" \
+                "§HOME/Library/Application Support/termove/bin/wsh" \
+                "§HOME/Library/Application Support/termove-dev/bin/wsh" \
+                "§{XDG_DATA_HOME:-§HOME/.local/share}/termove/bin/wsh" \
+                "§{XDG_DATA_HOME:-§HOME/.local/share}/termove-dev/bin/wsh" \
+                "§(command -v termove-session 2>/dev/null || true)" \
+                "§(command -v wsh 2>/dev/null || true)"; do
+                if [ -n "§candidate" ] && [ -x "§candidate" ] && "§candidate" session --help >/dev/null 2>&1; then
+                    exec "§candidate" session --protocol 1 $operation
+                fi
+            done
+            case "§(uname -s)-§(uname -m)" in
+                Linux-x86_64|Linux-amd64) exit 81 ;;
+                Linux-aarch64|Linux-arm64) exit 82 ;;
+                Darwin-x86_64) exit 83 ;;
+                Darwin-arm64) exit 84 ;;
+            esac
             echo '请先在目标主机安装新版 Termove helper：用桌面 Termove SSH 连接一次；Mac 本机请先启动桌面 Termove。'
             exit 127
         """.trimIndent().replace('§', '$')
@@ -116,23 +145,32 @@ data class RemoteConnection(
             mv -f "§tmp" "§dir/termove-session"
         """.trimIndent().replace('§', '$')
         val ssh = "ssh -F " + shellQuote(config.path)
+        val remoteCmd = shellQuote(posixRemoteCommand(remote))
+        val installCmd = shellQuote(posixRemoteCommand(install))
         return """
             if ! command -v ssh >/dev/null 2>&1; then echo '请返回远程连接页，先安装 SSH 工具。'; exit 127; fi
             echo '首次连接请核对主机指纹；目标主机和跳板机分别验证。关闭此终端只断开连接。'
-            $ssh -tt termove-target ${shellQuote(remote)}
+            $ssh -tt termove-target $remoteCmd
             case §? in
                 81) helper=linux-amd64 ;; 82) helper=linux-arm64 ;;
                 83) helper=darwin-amd64 ;; 84) helper=darwin-arm64 ;;
                 *) exit §? ;;
             esac
             echo '正在通过 SSH 更新目标主机的 Termove 会话组件。'
-            $ssh -T termove-target ${shellQuote(install)} < "§TERMOVE_RUNTIME_DATA/session-helpers/§helper" || exit 1
-            exec $ssh -tt termove-target ${shellQuote(remote)}
+            $ssh -T termove-target $installCmd < "§TERMOVE_RUNTIME_DATA/session-helpers/§helper" || exit 1
+            exec $ssh -tt termove-target $remoteCmd
         """.trimIndent().replace('§', '$') + "\n"
     }
 
     companion object {
         val sessionIdPattern = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+        fun isValidHost(value: String): Boolean {
+            if (value.isEmpty() || value != value.trim()) return false
+            if (value.matches(Regex("[a-zA-Z0-9_][a-zA-Z0-9._-]{0,252}"))) return true
+            val inner = if (value.startsWith("[") && value.endsWith("]")) value.substring(1, value.length - 1) else value
+            if (inner.isEmpty() || !inner.matches(Regex("[a-fA-F0-9:.]+")) || inner.contains(":::")) return false
+            return inner.count { it == ':' } in 2..7
+        }
         fun shellQuote(value: String) = "'" + value.replace("'", "'\\''") + "'"
     }
 }

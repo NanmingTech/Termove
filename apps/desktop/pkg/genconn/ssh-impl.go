@@ -65,6 +65,11 @@ func (s *SSHProcessController) Start() error {
 		return fmt.Errorf("command already started")
 	}
 
+	defer func() {
+		if !s.started {
+			s.session.Close()
+		}
+	}()
 	fullCmd, err := BuildShellCommand(s.cmdSpec)
 	if err != nil {
 		return fmt.Errorf("failed to build shell command: %w", err)
@@ -109,7 +114,11 @@ func (s *SSHProcessController) StdinPipe() (io.WriteCloser, error) {
 		return nil, fmt.Errorf("stdin already piped")
 	}
 	s.stdinPiped = true
-	return s.session.StdinPipe()
+	in, err := s.session.StdinPipe()
+	if err != nil {
+		s.session.Close()
+	}
+	return in, err
 }
 
 func (s *SSHProcessController) StdoutPipe() (io.Reader, error) {
@@ -124,6 +133,7 @@ func (s *SSHProcessController) StdoutPipe() (io.Reader, error) {
 	s.stdoutPiped = true
 	stdout, err := s.session.StdoutPipe()
 	if err != nil {
+		s.session.Close()
 		return nil, err
 	}
 	return stdout, nil
@@ -141,6 +151,7 @@ func (s *SSHProcessController) StderrPipe() (io.Reader, error) {
 	s.stderrPiped = true
 	stderr, err := s.session.StderrPipe()
 	if err != nil {
+		s.session.Close()
 		return nil, err
 	}
 	return stderr, nil

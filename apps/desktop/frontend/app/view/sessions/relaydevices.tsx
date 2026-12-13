@@ -34,6 +34,12 @@ export function RelayDevices({
         [qr, setQr] = useState(""),
         [message, setMessage] = useState(""),
         [busy, setBusy] = useState(false);
+    useEffect(() => {
+        if (selectedTask) {
+            setId(selectedTask);
+            setLink("");
+        }
+    }, [selectedTask]);
     const call = (action: string, deviceId?: string) =>
         env.rpc.SessionDevicesCommand(TabRpcClient, { connection, action, name, id: deviceId }, { timeout: 12000 });
     useEffect(() => {

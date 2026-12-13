@@ -18,7 +18,6 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/creack/pty"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/blocklogger"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/jobcontroller"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/panichandler"
@@ -31,6 +30,7 @@ import (
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc/wshclient"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshutil"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wslconn"
+	"github.com/creack/pty"
 )
 
 const DefaultGracefulKillWait = 400 * time.Millisecond
@@ -230,12 +230,12 @@ func StartWslShellProc(ctx context.Context, termSize waveobj.TermSize, cmdStr st
 			}
 			// source the wave.fish file
 			waveFishPath := fmt.Sprintf("~/.termove/%s/wave.fish", shellutil.FishIntegrationDir)
-			carg := fmt.Sprintf(`"source %s"`, waveFishPath)
+			carg := "source " + shellutil.HardQuote(waveFishPath)
 			shellOpts = append(shellOpts, "-C", carg)
 		} else if shellType == shellutil.ShellType_pwsh {
 			pwshPath := fmt.Sprintf("~/.termove/%s/wavepwsh.ps1", shellutil.PwshIntegrationDir)
 			// powershell is weird about quoted path executables and requires an ampersand first
-			shellPath = "& " + shellPath
+			shellPath = shellutil.HardQuote(shellPath)
 			shellOpts = append(shellOpts, "-ExecutionPolicy", "Bypass", "-NoExit", "-File", pwshPath)
 		} else {
 			if cmdOpts.Login {
@@ -246,7 +246,14 @@ func StartWslShellProc(ctx context.Context, termSize waveobj.TermSize, cmdStr st
 			}
 			// zdotdir setting moved to after session is created
 		}
-		cmdCombined = fmt.Sprintf("%s %s", shellPath, strings.Join(shellOpts, " "))
+		if shellType == shellutil.ShellType_pwsh {
+			cmdCombined = "& " + shellPath
+			for _, opt := range shellOpts {
+				cmdCombined += " " + shellutil.HardQuote(opt)
+			}
+		} else {
+			cmdCombined = shellutil.QuoteCommand(shellPath, shellOpts)
+		}
 	} else {
 		// The outer shell must pass the complete command as one -c argument.
 		shellOpts = append(shellOpts, "-c", cmdStr)
@@ -388,12 +395,12 @@ func StartRemoteShellProc(ctx context.Context, logCtx context.Context, termSize 
 			}
 			// source the wave.fish file
 			waveFishPath := fmt.Sprintf("%s/.termove/%s/wave.fish", remoteInfo.HomeDir, shellutil.FishIntegrationDir)
-			carg := fmt.Sprintf(`"source %s"`, waveFishPath)
+			carg := "source " + shellutil.HardQuote(waveFishPath)
 			shellOpts = append(shellOpts, "-C", carg)
 		} else if shellType == shellutil.ShellType_pwsh {
 			pwshPath := fmt.Sprintf("%s/.termove/%s/wavepwsh.ps1", remoteInfo.HomeDir, shellutil.PwshIntegrationDir)
 			// powershell is weird about quoted path executables and requires an ampersand first
-			shellPath = "& " + shellPath
+			shellPath = shellutil.HardQuote(shellPath)
 			shellOpts = append(shellOpts, "-ExecutionPolicy", "Bypass", "-NoExit", "-File", pwshPath)
 		} else {
 			if cmdOpts.Login {
@@ -404,7 +411,14 @@ func StartRemoteShellProc(ctx context.Context, logCtx context.Context, termSize 
 			}
 			// zdotdir setting moved to after session is created
 		}
-		cmdCombined = fmt.Sprintf("%s %s", shellPath, strings.Join(shellOpts, " "))
+		if shellType == shellutil.ShellType_pwsh {
+			cmdCombined = "& " + shellPath
+			for _, opt := range shellOpts {
+				cmdCombined += " " + shellutil.HardQuote(opt)
+			}
+		} else {
+			cmdCombined = shellutil.QuoteCommand(shellPath, shellOpts)
+		}
 	} else {
 		// The outer shell must pass the complete command as one -c argument.
 		shellOpts = append(shellOpts, "-c", cmdStr)

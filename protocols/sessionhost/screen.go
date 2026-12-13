@@ -5,6 +5,9 @@ package sessionhost
 
 import (
 	"fmt"
+	"net/url"
+	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/charmbracelet/x/ansi"
@@ -18,6 +21,7 @@ type screen struct {
 	emulator *vt.Emulator
 	modes    map[ansi.Mode]bool
 	titles   titleFilter
+	cwd      string
 }
 
 func makeScreen(cols, rows int) *screen {
@@ -36,6 +40,23 @@ func makeScreen(cols, rows int) *screen {
 	for _, cmd := range []int{'h', 'l', ansi.Command('?', 0, 'h'), ansi.Command('?', 0, 'l')} {
 		s.emulator.RegisterCsiHandler(cmd, guardModes)
 	}
+	s.emulator.RegisterOscHandler(7, func(data []byte) bool {
+		if len(data) > 4096 {
+			return true
+		}
+		raw := strings.TrimPrefix(string(data), "7;")
+		u, err := url.Parse(raw)
+		if err == nil && u.Scheme == "file" && u.User == nil && u.RawQuery == "" && u.Fragment == "" {
+			path := u.Path
+			if runtime.GOOS == "windows" && len(path) > 3 && path[0] == '/' && path[2] == ':' {
+				path = path[1:]
+			}
+			if path = filepath.FromSlash(path); filepath.IsAbs(path) {
+				s.cwd = path
+			}
+		}
+		return true
+	})
 	s.emulator.RegisterOscHandler(8, func(data []byte) bool { return len(data) > 2048 })
 	s.emulator.SetCallbacks(vt.Callbacks{
 		EnableMode:  func(mode ansi.Mode) { s.modes[mode] = true },
@@ -91,7 +112,7 @@ func (s *screen) scrollback() string {
 	var b strings.Builder
 	for y := 0; y < s.emulator.ScrollbackLen(); y++ {
 		var line strings.Builder
-		for x := 0; x < s.emulator.Width(); x++ {
+		for x := 0; x < len(s.emulator.Scrollback().Line(y)); x++ {
 			c := s.emulator.ScrollbackCellAt(x, y)
 			if c == nil {
 				line.WriteByte(' ')

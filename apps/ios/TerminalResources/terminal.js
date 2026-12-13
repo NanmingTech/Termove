@@ -3,6 +3,12 @@ const fit = new FitAddon.FitAddon();
 terminal.loadAddon(fit);
 terminal.open(document.getElementById("terminal"));
 const send = (event) => window.webkit.messageHandlers.terminal.postMessage(event);
+const reportModes = () =>
+    send({
+        op: "modes",
+        applicationCursorKeys: Boolean(terminal.modes?.applicationCursorKeysMode),
+        bracketedPaste: Boolean(terminal.modes?.bracketedPasteMode),
+    });
 document.addEventListener("paste", event => {
     const data = event.clipboardData?.getData("text/plain");
     if (data && /[\r\n]/.test(data)) {
@@ -14,7 +20,13 @@ document.addEventListener("paste", event => {
 terminal.onData(data => send({op:"input", data}));
 terminal.onResize(({cols,rows})=>send({op:"resize",cols,rows}));
 new ResizeObserver(() => fit.fit()).observe(document.body);
-window.writeFrame = value => terminal.write(value);
+window.writeFrame = value => {
+    if (!value) {
+        reportModes();
+        return;
+    }
+    terminal.write(value, reportModes);
+};
 window.setDraftMode = enabled => {
     terminal.options.disableStdin = enabled;
     if (enabled) terminal.blur();

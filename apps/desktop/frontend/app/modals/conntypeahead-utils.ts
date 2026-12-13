@@ -5,10 +5,38 @@ import { isLocalConnName } from "@/util/util";
 
 export const ConnectionChangeTimeoutMs = 60 * 60 * 1000;
 
-export function formatSshConnectionLabel(connName: string): string {
+export function formatConnEndpoint(connConfig?: ConnKeywords): string {
+    const rawHost = connConfig?.["ssh:hostname"]?.trim();
+    if (!rawHost) {
+        return "";
+    }
+    const cleanHost = rawHost.replace(/^\[|\]$/g, "");
+    const formattedHost = cleanHost.includes(":") ? `[${cleanHost}]` : cleanHost;
+    const user = connConfig?.["ssh:user"]?.trim();
+    const port = connConfig?.["ssh:port"] ? String(connConfig["ssh:port"]).trim() : "";
+    const portSuffix = port && port !== "22" ? `:${port}` : "";
+    return `${user ? user + "@" : ""}${formattedHost}${portSuffix}`;
+}
+
+export function formatSshConnectionLabel(connName: string, connConfig?: ConnKeywords): string {
+    if (connConfig != null) {
+        const displayName = connConfig["display:name"]?.trim();
+        const endpoint = formatConnEndpoint(connConfig);
+        if (displayName) {
+            return endpoint && endpoint !== displayName ? `${displayName} (${endpoint})` : displayName;
+        }
+        if (/^termove-session-/.test(connName) && endpoint) {
+            return endpoint;
+        }
+        if (endpoint && endpoint !== connName) {
+            return `${connName} (${endpoint})`;
+        }
+    }
     const atIndex = connName.lastIndexOf("@");
     const hostAndPort = atIndex >= 0 ? connName.slice(atIndex + 1) : connName;
-    const hostName = hostAndPort.split(":")[0];
+    const hostName = hostAndPort.startsWith("[")
+        ? hostAndPort.slice(0, hostAndPort.indexOf("]") + 1)
+        : hostAndPort.split(":")[0];
     if (hostName == "" || hostName == connName) {
         return connName;
     }

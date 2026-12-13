@@ -11,10 +11,20 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 class RelayProfiles(context: Context) {
-    private val prefs = context.getSharedPreferences("personal_relay_devices", Context.MODE_PRIVATE)
-    private val alias = "termove.personal-relay"
+    private val store = DeviceSecrets(context, "personal_relay_devices", "termove.personal-relay")
+    fun addresses() = store.keys().filter { it.startsWith("https://") }.sorted()
+    fun save(address: String, credential: String) {
+        require(RelayClient.credentialPattern.matches(credential))
+        store.save(RelayAddress.origin(address), credential)
+    }
+    fun read(address: String) = store.read(RelayAddress.origin(address))
+    fun forget(address: String) = store.forget(RelayAddress.origin(address))
+}
 
-    fun addresses() = prefs.all.keys.filter { it.startsWith("https://") }.sorted()
+internal class DeviceSecrets(context: Context, namespace: String, private val alias: String) {
+    private val prefs = context.getSharedPreferences(namespace, Context.MODE_PRIVATE)
+
+    fun keys() = prefs.all.keys
 
     private fun key(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -34,9 +44,7 @@ class RelayProfiles(context: Context) {
                 .generateKey()
     }
 
-    fun save(address: String, credential: String) {
-        val origin = RelayAddress.origin(address)
-        require(RelayClient.credentialPattern.matches(credential))
+    fun save(origin: String, credential: String) {
         val aes = Cipher.getInstance("AES/GCM/NoPadding")
         aes.init(Cipher.ENCRYPT_MODE, key())
         aes.updateAAD(origin.toByteArray(Charsets.UTF_8))
@@ -50,8 +58,7 @@ class RelayProfiles(context: Context) {
         check(prefs.edit().putString(origin, value).commit()) { "无法保存设备凭据" }
     }
 
-    fun read(address: String): String? {
-        val origin = RelayAddress.origin(address)
+    fun read(origin: String): String? {
         val value = prefs.getString(origin, null) ?: return null
         val parts = value.split(':')
         val aes = Cipher.getInstance("AES/GCM/NoPadding")
@@ -65,6 +72,6 @@ class RelayProfiles(context: Context) {
     }
 
     fun forget(address: String) {
-        check(prefs.edit().remove(RelayAddress.origin(address)).commit()) { "无法移除设备凭据" }
+        check(prefs.edit().remove(address).commit()) { "无法移除设备凭据" }
     }
 }

@@ -21,8 +21,9 @@ func TestRelayPreviewTakeoverInputAndRevocation(t *testing.T) {
 	id := uuid.NewString()
 	input := make(chan string, 1)
 	host, err := sh.Start(id, "test", 80, 24, sh.Callbacks{
-		Input:  func(p []byte) error { input <- string(p); return nil },
-		Resize: func(int, int) error { return nil }, Takeover: func() {}, Terminate: func() {},
+		Directory: func() string { return privateHome },
+		Input:     func(p []byte) error { input <- string(p); return nil },
+		Resize:    func(int, int) error { return nil }, Takeover: func() {}, Terminate: func() {},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -66,6 +67,27 @@ func TestRelayPreviewTakeoverInputAndRevocation(t *testing.T) {
 	response.Body.Close()
 	if err != nil || !strings.Contains(preview.Data, "previous screen") {
 		t.Fatal("missing preview", err)
+	}
+	for _, step := range []struct {
+		body string
+		code int
+	}{{`{"op":"status"}`, 200}, {`{"op":"init"}`, 409}, {`{"op":"init","confirmed":true}`, 200}} {
+		req, _ := http.NewRequest("POST", relay.URL+"/v1/sessions/"+id+"/git", strings.NewReader(step.body))
+		req.Header.Set("Authorization", "Bearer "+key)
+		res, e := relay.Client().Do(req)
+		if e != nil {
+			t.Fatal(e)
+		}
+		if res.StatusCode != step.code {
+			t.Errorf("git response %d, want %d", res.StatusCode, step.code)
+		}
+		if res.StatusCode == 200 {
+			var reply struct{ Error string }
+			if json.NewDecoder(res.Body).Decode(&reply) != nil || reply.Error != "" {
+				t.Error("git operation failed", reply.Error)
+			}
+		}
+		res.Body.Close()
 	}
 	info, err := sh.Inspect(context.Background(), id)
 	if err != nil || info.Claimed {

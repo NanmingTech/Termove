@@ -53,7 +53,13 @@ private fun RemoteChoice(label: String, value: String, choices: List<Pair<String
 }
 
 @Composable
-internal fun RemoteConnectionsPage(workspace: TerminalWorkspace, sessionLink: String? = null, consumeLink: () -> Unit = {}, onTerminal: () -> Unit) {
+internal fun RemoteConnectionsPage(
+    workspace: TerminalWorkspace,
+    sessionLink: String? = null,
+    consumeLink: () -> Unit = {},
+    onTerminal: () -> Unit,
+    onEnsureService: () -> Unit = {},
+) {
     val uiResources = androidx.compose.ui.platform.LocalContext.current.resources
     val context = LocalContext.current
     val store = remember(workspace) { RemoteConnections(context, workspace.runtime.home) }
@@ -67,8 +73,9 @@ internal fun RemoteConnectionsPage(workspace: TerminalWorkspace, sessionLink: St
     var help by rememberSaveable { mutableStateOf(false) }
     var remove by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
-    var relay by rememberSaveable {mutableStateOf(false)}
-    var relaySeed by rememberSaveable {mutableStateOf("")}
+    var relay by rememberSaveable { mutableStateOf(false) }
+    var relaySeed by rememberSaveable { mutableStateOf("") }
+    var relaySeedNonce by rememberSaveable { mutableIntStateOf(0) }
     var showImport by rememberSaveable { mutableStateOf(false) }
     var importText by rememberSaveable { mutableStateOf("") }
     val matches = saved.filter { (it.choiceLabel + " " + it.group).contains(query, ignoreCase = true) }
@@ -76,20 +83,32 @@ internal fun RemoteConnectionsPage(workspace: TerminalWorkspace, sessionLink: St
     fun startEditing(connection: RemoteConnection) {
         draft = connection; targetId = ""; jumpId = ""; advanced = false; editing = true
     }
-    var error by remember { mutableStateOf<String?>(null) }
-    var discard by remember { mutableStateOf(false) }
-    var replacement by remember { mutableStateOf<String?>(null) }
-    var pendingHosts by remember { mutableStateOf(emptyList<RemoteConnection>()) }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    var discard by rememberSaveable { mutableStateOf(false) }
+    var replacement by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingHosts by rememberSaveable { mutableStateOf(arrayListOf<RemoteConnection>()) }
     BackHandler(enabled = editing && !discard) { discard = true }
     BackHandler(enabled = !editing && !relay) { onTerminal() }
     if (discard) AlertDialog(onDismissRequest = { discard = false }, title = { Text(stringResource(R.string.mobile_discard_this_unsaved_connection)) },
         confirmButton = { QuietButton(onClick = { editing = false; discard = false }) { Text(stringResource(R.string.mobile_discard_changes)) } },
         dismissButton = { QuietButton(onClick = { discard = false }) { Text(stringResource(R.string.mobile_keep_editing)) } })
     fun reviewLink(source: String) {
-        if(source.trim().startsWith("termove://relay/")){
-            runCatching {RelayAddress.parse(source)}.onSuccess {relaySeed=source;relay=true;editing=false;showImport=false;importText="";error=null}.onFailure {error=it.message};return
+        if (source.trim().lowercase().startsWith("termove://relay/")) {
+            runCatching { RelayAddress.parse(source) }
+                .onSuccess {
+                    relaySeed = source
+                    relaySeedNonce++
+                    relay = true
+                    editing = false
+                    showImport = false
+                    importText = ""
+                    error = null
+                }
+                .onFailure { error = it.message }
+            return
         }
-        relay=false
+        if (relay) workspace.relay.close()
+        relay = false
         runCatching { SessionLink.parse(source) }.onSuccess {
             startEditing(it); error = null; showImport = false; importText = ""
         }.onFailure { error = it.message ?: "无法读取连接链接" }
@@ -132,11 +151,18 @@ internal fun RemoteConnectionsPage(workspace: TerminalWorkspace, sessionLink: St
             val command = "command -v ssh >/dev/null 2>&1 || { echo '请返回远程连接页，先安装 SSH 工具。'; exit 127; }\n" +
                 if (codexHistory) connection.codexHistory(config) else connection.script(config, test)
             val label = if (codexHistory) "Codex 对话" else if (test) "检查" else "SSH"
-            workspace.createCommand(command, "$label · ${connection.label}", remote = true)
+            onEnsureService()
+            workspace.createCommand(command, "$label · ${connection.label}", remote = true).gitHost = connection
             onTerminal()
         }.onFailure { error = it.message }
     }
-    if(relay){ PersonalRelayPanel(workspace,relaySeed) {relay=false;relaySeed=""}; return }
+    if (relay) {
+        PersonalRelayPanel(workspace, relaySeed, relaySeedNonce) {
+            relay = false
+            relaySeed = ""
+        }
+        return
+    }
     Column(Modifier.fillMaxSize().imePadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!editing) {
             Text(stringResource(R.string.mobile_connect_to_your_computer_or_server), style = MaterialTheme.typography.titleMedium)
@@ -180,10 +206,10 @@ internal fun RemoteConnectionsPage(workspace: TerminalWorkspace, sessionLink: St
             HorizontalDivider()
             QuietButton(onClick = { tailscale = true }) { Text(stringResource(R.string.mobile_use_my_tailscale)) }
             QuietButton(onClick = { help = !help }) { Text(if (help) uiResources.getString(R.string.mobile_hide_connection_help) else uiResources.getString(R.string.mobile_connection_help)) }
-            HostArchivePanel(saved, pendingHosts, { pendingHosts = it }) { connection -> startEditing(connection); error = null }
+            HostArchivePanel(saved, pendingHosts, { pendingHosts = ArrayList(it) }) { connection -> startEditing(connection); error = null }
             if (help) {
                 QuietButton(onClick = {
-                    runCatching { workspace.createCommand("pkg install ssh", "安装 SSH"); onTerminal() }.onFailure { error = it.message }
+                    runCatching { onEnsureService(); workspace.createCommand("pkg install ssh", "安装 SSH"); onTerminal() }.onFailure { error = it.message }
                 }, enabled = workspace.sessions.size < 8) { Text(stringResource(R.string.mobile_install_ssh_tools)) }
                 Text(stringResource(R.string.mobile_the_host_needs_a_recent_termove_helper_connect_to), style = MaterialTheme.typography.bodySmall)
                 Text(stringResource(R.string.mobile_verify_the_host_fingerprint_enter_credentials_in_the_terminal), style = MaterialTheme.typography.bodySmall)
@@ -245,7 +271,7 @@ internal fun RemoteConnectionsPage(workspace: TerminalWorkspace, sessionLink: St
             PrimaryButton(onClick = {
                 runCatching {
                     store.save(draft); saved = store.load(); selectedId = draft.id; editing = false; error = null
-                    pendingHosts = pendingHosts.filterNot { it.id == draft.id }
+                    pendingHosts = ArrayList(pendingHosts.filterNot { it.id == draft.id })
                 }.onFailure { error = it.message }
             }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.mobile_save_connection)) }
             QuietButton(onClick = { discard = true }) { Text(stringResource(R.string.mobile_cancel)) }

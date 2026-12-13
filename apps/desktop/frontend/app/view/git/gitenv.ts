@@ -10,13 +10,8 @@ export type GitEnv = TermoveEnvSubset<{
         ConnDisconnectCommand: TermoveEnv["rpc"]["ConnDisconnectCommand"];
         ConnReinstallWshCommand: TermoveEnv["rpc"]["ConnReinstallWshCommand"];
         WaitForRouteCommand: TermoveEnv["rpc"]["WaitForRouteCommand"];
-        TermoveAIAddContextCommand: TermoveEnv["rpc"]["TermoveAIAddContextCommand"];
-        GitStatusCommand: TermoveEnv["rpc"]["GitStatusCommand"];
-        GitDiffCommand: TermoveEnv["rpc"]["GitDiffCommand"];
+        GitWorkCommand: TermoveEnv["rpc"]["GitWorkCommand"];
         GitReviewDiffCommand: TermoveEnv["rpc"]["GitReviewDiffCommand"];
-        GitStageCommand: TermoveEnv["rpc"]["GitStageCommand"];
-        GitUnstageCommand: TermoveEnv["rpc"]["GitUnstageCommand"];
-        GitCommitCommand: TermoveEnv["rpc"]["GitCommitCommand"];
     };
     getConnStatusAtom: TermoveEnv["getConnStatusAtom"];
     getBlockMetaKeyAtom: MetaKeyAtomFnType<"connection" | "cmd:cwd">;

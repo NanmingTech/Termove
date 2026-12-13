@@ -7,16 +7,17 @@ import (
 	"encoding/base64"
 	"fmt"
 	"log"
+	"os"
 	"os/exec"
 	"sync"
 	"syscall"
 	"time"
 
-	"github.com/creack/pty"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/unixutil"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/waveobj"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
 	"github.com/NanmingTech/Termove/protocols/sessionhost"
+	"github.com/creack/pty"
 )
 
 type CmdDef struct {
@@ -66,12 +67,13 @@ func MakeJobCmd(jobId string, cmdDef CmdDef) (*JobCmd, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to start command: %w", err)
 	}
+	wait := sessionhost.ProcessWaiter(ecmd)
 	unixutil.SetCloseOnExec(int(cmdPty.Fd()))
 	bounded, err := sessionhost.MakeBoundedPty(cmdPty)
 	if err != nil {
 		cmdPty.Close()
 		ecmd.Process.Kill()
-		ecmd.Wait()
+		wait()
 		return nil, fmt.Errorf("failed to configure PTY: %w", err)
 	}
 	cmdPty = bounded
@@ -79,15 +81,15 @@ func MakeJobCmd(jobId string, cmdDef CmdDef) (*JobCmd, error) {
 	jm.cmdPty = cmdPty
 	jm.ptsName = jm.cmdPty.Name()
 	jm.termSize = cmdDef.TermSize
-	go jm.waitForProcess()
+	go jm.waitForProcess(wait)
 	return jm, nil
 }
 
-func (jm *JobCmd) waitForProcess() {
+func (jm *JobCmd) waitForProcess(wait func() (*os.ProcessState, error)) {
 	if jm.cmd == nil || jm.cmd.Process == nil {
 		return
 	}
-	err := jm.cmd.Wait()
+	_, err := wait()
 	jm.lock.Lock()
 	defer jm.lock.Unlock()
 

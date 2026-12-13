@@ -60,6 +60,10 @@ func Desktop(locations []Location, host bool) error {
 				if err != nil {
 					return fmt.Errorf("close the running desktop and retry migration: %w", err)
 				}
+				if runtime.GOOS == "windows" {
+					release()
+					continue
+				}
 				defer release()
 				locked = append(locked, info)
 			}
@@ -86,7 +90,7 @@ func Desktop(locations []Location, host bool) error {
 			if err := rejectSplitDatabase(p.From, p.To); err != nil {
 				return err
 			}
-			if err := moveDesktopLocation(p.From, p.To); err != nil {
+			if err := moveDesktopLocation(p.From, p.To, locked...); err != nil {
 				return err
 			}
 		}
@@ -97,7 +101,7 @@ func Desktop(locations []Location, host bool) error {
 				return err
 			}
 		}
-		if err := Normalize(p.To); err != nil {
+		if err := normalize(p.To, locked); err != nil {
 			return err
 		}
 	}
@@ -141,7 +145,7 @@ func rejectSplitDatabase(from, to string) error {
 // LaunchServices can create the destination bundle preferences before main runs.
 // Only the StoreKit poll timestamp may differ. A user preference conflict still
 // goes through the normal non-overwriting migration path.
-func moveDesktopLocation(from, to string) error {
+func moveDesktopLocation(from, to string, held ...os.FileInfo) error {
 	if runtime.GOOS == "darwin" && filepath.Base(to) == "dev.commandline.termove.plist" &&
 		filepath.Base(filepath.Dir(to)) == "Preferences" && filepath.Dir(from) == filepath.Dir(to) {
 		for _, previous := range previousNames {
@@ -150,7 +154,7 @@ func moveDesktopLocation(from, to string) error {
 			}
 		}
 	}
-	return Move(from, to)
+	return move(from, to, held)
 }
 
 func equivalentBundlePreferences(from, to string) bool {

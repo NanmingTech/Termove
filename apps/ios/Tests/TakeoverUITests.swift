@@ -12,6 +12,26 @@ final class TakeoverUITests: XCTestCase {
     return app
   }
 
+  /// UIKit can expose a covered sidebar before the outgoing presentation has finished dismissing.
+  private func confirm(in app: XCUIApplication, trigger: String, action: String, labels: [String],
+                       file: StaticString = #filePath, line: UInt = #line) {
+    let opener = app.buttons[trigger]
+    let matches = NSPredicate(format: "identifier == %@ OR label IN %@", action, labels)
+    let button = app.alerts.buttons.matching(matches).firstMatch
+    opener.tap()
+    if !button.waitForExistence(timeout: 5), !app.alerts.firstMatch.exists, opener.isHittable {
+      opener.tap()
+    }
+    let available = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND hittable == true"), object: button)
+    XCTAssertEqual(XCTWaiter.wait(for: [available], timeout: 15), .completed, "Missing confirmation for \(trigger)", file: file, line: line)
+    button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    let closed = NSPredicate(format: "exists == false")
+    if XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: closed, object: button)], timeout: 5) != .completed && button.isHittable {
+      button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+    }
+    XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: closed, object: button)], timeout: 10), .completed, "Confirmation remained open for \(trigger)", file: file, line: line)
+  }
+
   func testPublicRelayLinkFillsAddress() throws {
     guard #available(iOS 16.4, *) else { throw XCTSkip("Opening links in XCTest requires iOS 16.4.") }
     let app = launchApp()
@@ -49,8 +69,63 @@ final class TakeoverUITests: XCTestCase {
     item.tap()
     XCTAssertTrue(
       app.staticTexts["preview-heading"].waitForExistence(timeout: 10), "Preview did not open.")
-    app.buttons["request-takeover"].tap()
-    app.buttons["confirm-takeover"].tap()
+    app.buttons["session-git"].tap()
+    let chinese = environment["TERMOVE_TEST_LANGUAGE"] == "zh-Hans"
+    let initialize = app.webViews.buttons[chinese ? "初始化仓库" : "Initialize repository"]
+    XCTAssertTrue(initialize.waitForExistence(timeout: 25), "Git did not display the localized empty-state action")
+    initialize.tap()
+    app.webViews.buttons[chinese ? "确认" : "Confirm"].tap()
+    let changedFile = app.webViews.buttons["hello.txt"]
+    XCTAssertTrue(changedFile.waitForExistence(timeout: 25), "Git did not list the fixture after initialization")
+    func captureGit(_ state: String) {
+      // App-frame capture can keep portrait bounds after rotating the iPad.
+      let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+      shot.name = "git-" + state
+      shot.lifetime = .keepAlways
+      add(shot)
+    }
+    let split = app.webViews.descendants(matching: .any)[chinese ? "提交操作" : "Commit action"].firstMatch
+    XCTAssertTrue(split.waitForExistence(timeout: 15), "Missing commit options")
+    captureGit("list")
+    split.tap()
+    let amend = app.webViews.buttons[chinese ? "修改上次提交" : "Amend last commit"]
+    XCTAssertTrue(amend.waitForExistence(timeout: 15), "Amend was missing from the split menu")
+    amend.tap()
+    XCTAssertTrue(amend.waitForExistence(timeout: 15), "Primary action did not update")
+    if UIDevice.current.userInterfaceIdiom == .pad {
+      XCUIDevice.shared.orientation = .landscapeLeft
+      // WKWebView can expose portrait hit targets while UIKit is already in landscape.
+      let ready = NSPredicate { _, _ in
+        let frame = app.frame
+        return frame.width > frame.height && changedFile.isHittable &&
+          changedFile.frame.width > frame.width * 0.75
+      }
+      let layout = XCTNSPredicateExpectation(predicate: ready, object: nil)
+      XCTAssertEqual(XCTWaiter.wait(for: [layout], timeout: 15), .completed, "The file list did not fill the landscape view")
+    }
+    changedFile.tap()
+    XCTAssertTrue(app.webViews.buttons[chinese ? "固定对比" : "Pin comparison"].waitForExistence(timeout: 15), "Git did not open the file comparison")
+    let pin = app.webViews.buttons[chinese ? "固定对比" : "Pin comparison"]
+    if UIDevice.current.userInterfaceIdiom == .pad {
+      XCTAssertLessThan(changedFile.frame.maxX, pin.frame.minX)
+    } else {
+      XCTAssertFalse(changedFile.isHittable)
+    }
+    captureGit("diff")
+    app.webViews.buttons[chinese ? "关闭" : "Close"].tap()
+    XCUIDevice.shared.orientation = .portrait
+    let stage = app.webViews.buttons[chinese ? "全部暂存" : "Stage all"]
+    XCTAssertTrue(stage.waitForExistence(timeout: 15), "Missing batch staging action")
+    stage.tap()
+    let confirmWrite = app.webViews.buttons[chinese ? "确认" : "Confirm"]
+    confirmWrite.tap()
+    let unstage = app.webViews.buttons[chinese ? "全部取消暂存" : "Unstage all"]
+    XCTAssertTrue(unstage.waitForExistence(timeout: 15), "Remote index did not update after staging")
+    unstage.tap()
+    confirmWrite.tap()
+    XCTAssertTrue(stage.waitForExistence(timeout: 15), "Remote index did not update after unstaging")
+    app.buttons["close-git"].tap()
+    confirm(in: app, trigger: "request-takeover", action: "confirm-takeover", labels: ["Take control", "接管"])
     XCTAssertTrue(app.staticTexts["terminal-connected"].waitForExistence(timeout: 30), "The live terminal did not confirm a connection.")
     app.buttons["terminal-key-Ctrl-C"].tap()
     app.buttons["open-composer"].tap()
@@ -64,19 +139,19 @@ final class TakeoverUITests: XCTestCase {
     draft.typeText(command)
     app.buttons["keep-draft"].tap()
     XCUIDevice.shared.orientation = .landscapeLeft
-    XCTAssertTrue(app.buttons["disconnect-terminal"].waitForExistence(timeout: 10))
+    XCTAssertTrue(app.buttons["disconnect-terminal"].waitForExistence(timeout: 15), "Expected connected terminal after rotation")
     app.buttons["open-composer"].tap()
     XCTAssertEqual(draft.value as? String, command)
     app.buttons["send-draft"].tap()
     app.buttons["disconnect-terminal"].tap()
     let preview = app.staticTexts["preview-heading"]
-    XCTAssertTrue(preview.waitForExistence(timeout: 10))
+    XCTAssertTrue(preview.waitForExistence(timeout: 15), "Expected preview after disconnect")
     if UIDevice.current.userInterfaceIdiom == .pad {
       XCTAssertLessThan(item.frame.midX, preview.frame.minX)
     }
     app.buttons["refresh-preview"].tap()
     let output = app.staticTexts["preview-output"]
-    XCTAssertTrue(output.waitForExistence(timeout: 10))
+    XCTAssertTrue(output.waitForExistence(timeout: 15), "Expected preview output")
     let marker = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label CONTAINS %@", "SIMULATOR_TERMOVE_OK"), object: output)
     XCTAssertEqual(XCTWaiter.wait(for: [marker], timeout: 10), .completed)
     XCUIDevice.shared.orientation = .portrait
@@ -84,10 +159,12 @@ final class TakeoverUITests: XCTestCase {
       app.staticTexts["preview-heading"].waitForExistence(timeout: 10),
       "Back did not return to preview.")
     app.buttons["close-preview"].tap()
-    app.buttons["change-host"].tap()
-    app.alerts.buttons["confirm-change-host"].tap()
-    app.buttons["remove-credential"].tap()
-    app.alerts.buttons["confirm-remove-credential"].tap()
-    XCTAssertFalse(app.buttons["connect-host"].isEnabled)
+    confirm(in: app, trigger: "change-host", action: "confirm-change-host", labels: ["Change host", "切换主机"])
+    let remove = app.buttons["remove-credential"]
+    XCTAssertTrue(remove.waitForExistence(timeout: 15), "Host settings did not display the saved device credential")
+    confirm(in: app, trigger: "remove-credential", action: "confirm-remove-credential", labels: ["Delete credential", "删除凭据"])
+    let connect = app.buttons["connect-host"]
+    let cleared = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == true AND enabled == false"), object: connect)
+    XCTAssertEqual(XCTWaiter.wait(for: [cleared], timeout: 10), .completed)
   }
 }

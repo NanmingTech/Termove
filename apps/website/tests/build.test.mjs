@@ -17,6 +17,7 @@ test('each language has real local navigation, complete images, and platform-spe
     for (const file of ['index.html', 'zh.html']) {
       const html = await readFile(join(dir, file), 'utf8');
       assert.match(html, file === 'index.html' ? /<html lang="en">/ : /<html lang="zh-CN">/);
+      assert.match(html, file === 'index.html' ? /graphical Git[\s\S]*sync with GitHub/ : /图形化 Git[\s\S]*同步到 GitHub/);
       assert.equal([...html.matchAll(/<h1\b/g)].length, 1);
       assert.match(html, /href="#privacy"/);
       assert.match(html, file === 'index.html' ? /count first opens by day/ : /按日统计首次打开次数/);

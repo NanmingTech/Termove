@@ -1235,6 +1235,9 @@ declare global {
         "git:path"?: string;
         "git:origpath"?: string;
         "git:staged"?: boolean;
+        "git:revision"?: string;
+        "git:pinned"?: boolean;
+        "git:conflict"?: boolean;
         "editor:*"?: boolean;
         "editor:minimapenabled"?: boolean;
         "editor:stickyscrollenabled"?: boolean;

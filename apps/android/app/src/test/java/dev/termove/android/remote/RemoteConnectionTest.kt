@@ -78,6 +78,36 @@ class RemoteConnectionTest {
         val config = endpoint.copy(host = "[2001:db8::1]", identity = "/private/a \"quoted\" key").config(File("/home/alice"))
         assertTrue(config.contains("HostName \"2001:db8::1\""))
         assertTrue(config.contains("IdentityFile \"/private/a \\\"quoted\\\" key\""))
+
+        val unbracketed = endpoint.copy(host = "fd7a:115c:a1e0::1", identity = "").config(File("/data/user/0/dev.termove/files/home"))
+        assertTrue(unbracketed.contains("HostName \"fd7a:115c:a1e0::1\""))
+        assertTrue(unbracketed.contains("id_ed25519"))
+        assertFalse(unbracketed.contains("IdentitiesOnly yes"))
+        assertEquals("alice@[fd7a:115c:a1e0::1]:22", endpoint.copy(host = "fd7a:115c:a1e0::1").endpoint)
+
+        val tilde = endpoint.copy(identity = "~/.ssh/custom_ed25519").config(File("/private/home"))
+        assertTrue(tilde.contains("custom_ed25519"))
+        assertFalse(tilde.contains("\"~/.ssh/custom_ed25519\""))
+
+        assertThrows(IllegalArgumentException::class.java) {
+            endpoint.copy(host = "host.example.com:2222").validate()
+        }
+    }
+
+    @Test fun posixScriptsDiscoverDesktopHelpersAndRunThroughBinSh() {
+        val script = endpoint.script(File("/private/config"))
+        assertTrue(script.contains("/bin/sh -c"))
+        assertTrue(script.contains("Library/Application Support/termove/bin/wsh"))
+        assertTrue(script.contains(".local/share}/termove/bin/wsh"))
+        assertFalse(script.contains(".termbay"))
+        assertTrue(endpoint.codexHistory(File("/private/config")).contains("/bin/sh -c"))
+    }
+
+    @Test fun relayAddressSupportsCaseInsensitiveHttpsIdnAndTrimmedCredentials() {
+        assertEquals("https://relay.example:9443", RelayAddress.origin("  HTTPS://Relay.Example:9443/  "))
+        assertEquals("https://xn--fiqv10j.example:9443", RelayAddress.origin("https://中继.example:9443"))
+        val token = "e6f2cce8-cf10-4cb5-9cfb-8f29f12251e7." + "a".repeat(64)
+        assertEquals("https://relay.example:9443", RelayClient("https://relay.example:9443", "  $token \n").origin)
     }
 
     @Test fun relayImePasteRequiresPreviewForMultilineOrTrailingNewlineCommits() {

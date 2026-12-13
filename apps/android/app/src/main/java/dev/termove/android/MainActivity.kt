@@ -65,7 +65,10 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.rgb(16, 18, 22)),
         )
         confirmStop = savedInstanceState?.getBoolean("confirmStop") ?: (intent.action == TerminalService.CONFIRM_STOP)
-        if (savedInstanceState == null && intent.action == Intent.ACTION_VIEW) pendingSessionLink = intent.dataString
+        pendingSessionLink =
+            if (savedInstanceState != null) savedInstanceState.getString("pendingSessionLink")
+            else if (intent.action == Intent.ACTION_VIEW) intent.dataString
+            else null
         startTerminalService()
         bound = bindService(Intent(this, TerminalService::class.java), connection, Context.BIND_AUTO_CREATE)
         val permissionPrefs = getSharedPreferences("ui_permissions", MODE_PRIVATE)
@@ -74,8 +77,14 @@ class MainActivity : ComponentActivity() {
             askNotifications = true
         }
         setContent {
-            TermoveScreen(workspace, onNewSession = { startTerminalService(); workspace?.create() },
-                sessionLink = pendingSessionLink, consumeLink = { pendingSessionLink = null }, runtimeProgress = progress)
+            TermoveScreen(
+                workspace,
+                onNewSession = { startTerminalService(); workspace?.create() },
+                sessionLink = pendingSessionLink,
+                consumeLink = { pendingSessionLink = null },
+                runtimeProgress = progress,
+                onEnsureService = ::startTerminalService,
+            )
             if (runtimeError != null) AlertDialog(onDismissRequest = {}, title = { Text(stringResource(R.string.mobile_runtime_setup_failed)) },
                 text = { Text(runtimeError.orEmpty()) }, confirmButton = { TextButton(onClick = {
                     runtimeError = null
@@ -103,6 +112,7 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean("confirmStop", confirmStop)
+        outState.putString("pendingSessionLink", pendingSessionLink)
     }
 
     override fun onNewIntent(intent: Intent) {

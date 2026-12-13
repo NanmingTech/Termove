@@ -5,6 +5,7 @@ package wavebase
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -156,8 +157,8 @@ func ExpandHomeDir(pathStr string) (string, error) {
 		return homeDir, nil
 	}
 	expandedPath := filepath.Clean(filepath.Join(homeDir, pathStr[2:]))
-	absPath, err := filepath.Abs(filepath.Join(homeDir, expandedPath))
-	if err != nil || !strings.HasPrefix(absPath, homeDir) {
+	absPath, err := filepath.Abs(expandedPath)
+	if err != nil || !withinHome(homeDir, absPath) {
 		return "", fmt.Errorf("potential path traversal detected for path %s", pathStr)
 	}
 	return expandedPath, nil
@@ -168,8 +169,13 @@ func ExpandHomeDirSafe(pathStr string) string {
 	return path
 }
 
+func withinHome(home, path string) bool {
+	rel, e := filepath.Rel(home, path)
+	return e == nil && filepath.IsLocal(rel)
+}
 func ReplaceHomeDir(pathStr string) string {
-	homeDir := GetHomeDir()
+	pathStr = filepath.ToSlash(pathStr)
+	homeDir := filepath.ToSlash(GetHomeDir())
 	if pathStr == homeDir {
 		return "~"
 	}
@@ -185,6 +191,10 @@ func GetDomainSocketName() string {
 
 // returns a Unix-style path for the remote socket (using fmt.Sprintf instead of filepath.Join
 // because this path is for a remote Unix system, not the local OS which might be Windows)
+func RemoteSocketClientID(clientID, connection string) string {
+	sum := sha256.Sum256([]byte(connection))
+	return fmt.Sprintf("%s-%x", clientID, sum[:8])
+}
 func GetPersistentRemoteSockName(clientId string) string {
 	return fmt.Sprintf("~/.termove/client/%s/termove.sock", clientId)
 }

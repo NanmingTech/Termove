@@ -32,6 +32,7 @@ type TeamInvitation struct {
 	Expires int64  `json:"expires"`
 	Closed  bool   `json:"closed,omitempty"`
 }
+
 const maxTeamInputReceipts = 256
 
 type TeamMember struct {
@@ -73,6 +74,7 @@ func (m *TeamMember) recordInputReceipt(receipt string) {
 	}
 	m.inputReceiptSet[receipt] = struct{}{}
 }
+
 type TeamResource struct {
 	ID    string `json:"id"`
 	Kind  string `json:"kind"`
@@ -208,6 +210,8 @@ func (s *Server) expireTeam(now time.Time) {
 	}
 }
 func (s *Server) manageTeam(c *TeamCommand) (*TeamRoster, error) {
+	s.ioLock.Lock()
+	defer s.ioLock.Unlock()
 	s.lock.Lock()
 	defer s.lock.Unlock()
 	if c == nil {
@@ -280,6 +284,7 @@ func (s *Server) manageTeam(c *TeamCommand) (*TeamRoster, error) {
 		member.Notice = ""
 		member.Role = "controller"
 		r.controller = member.ID
+		s.generation++
 		s.info.Claimed = true
 		s.info.Device = member.Name + " · " + member.ID
 		s.auditTeam("owner", "granted control", member.ID)
@@ -360,7 +365,10 @@ func (s *Server) teamHTTP(w http.ResponseWriter, req *http.Request) {
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
 	host, _, err := net.SplitHostPort(req.Host)
-	if err != nil || !(host == "localhost" || net.ParseIP(host).IsLoopback()) {
+	if err != nil {
+		host = strings.TrimSuffix(strings.TrimPrefix(req.Host, "["), "]")
+	}
+	if !(host == "localhost" || net.ParseIP(host).IsLoopback()) {
 		http.Error(w, "Use a loopback address through your SSH tunnel.", 403)
 		return
 	}
@@ -389,6 +397,10 @@ func (s *Server) teamHTTP(w http.ResponseWriter, req *http.Request) {
 			http.Error(w, "invalid request", 400)
 			return
 		}
+	}
+	if action == "input" {
+		s.ioLock.Lock()
+		defer s.ioLock.Unlock()
 	}
 	s.lock.Lock()
 	locked := true
@@ -507,7 +519,7 @@ func (s *Server) teamHTTP(w http.ResponseWriter, req *http.Request) {
 			if member.hasInputReceipt(body.Receipt) {
 				break
 			}
-			if err := s.callbacks.Input([]byte(body.Text + "\r")); err != nil {
+			if err := s.inputLocked([]byte(body.Text + "\r")); err != nil {
 				http.Error(w, "Terminal input failed.", 409)
 				return
 			}

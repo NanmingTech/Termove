@@ -26,6 +26,19 @@ describe("makeCreateBlockPlacementAction", () => {
     };
     const getBlockMeta = (blockId: string) => metas[blockId];
 
+    it("reserves readable widths for both Git and Monaco when files take 70% of the window", () => {
+        const files = newLayoutNode(undefined, 70, undefined, { blockId: "files" });
+        const git = newLayoutNode(undefined, 30, undefined, { blockId: "git" });
+        const root = newLayoutNode(FlexDirection.Row, undefined, [files, git]);
+        const diff = newLayoutNode(undefined, undefined, undefined, { blockId: "diff" });
+        const placement = getPlacementForBlockDef({ meta: { view: "gitdiff" } });
+        const action = makeCreateBlockPlacementAction(root, diff, placement, getBlockMeta, 1200) as LayoutTreeSplitHorizontalAction;
+        expect(action.targetNodeId).toBe(git.id);
+        expect(action.targetNodeSize).toBe(25);
+        expect(diff.size).toBeGreaterThan(50);
+        expect(action.rebalanceRootRow.fixedNodes.reduce((sum, child) => sum + child.size, 0)).toBeCloseTo(100);
+    });
+
     it("places the first files block as a left sidebar", () => {
         const terminalNode = newLayoutNode(undefined, undefined, undefined, { blockId: "terminal" });
         const filesNode = newLayoutNode(undefined, undefined, undefined, { blockId: "new-files" });

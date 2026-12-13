@@ -5,6 +5,43 @@ import { useUiText } from "@/app/store/ui-language";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { TermoveEnv } from "@/app/waveenv/waveenv";
 import { useEffect, useRef, useState } from "react";
+import { isValidSessionHost } from "./sessionconfig";
+
+export function buildGuestTunnelCommand(rawGuest: string, forwardPort: string): string | null {
+    const trimmed = rawGuest.trim();
+    const at = trimmed.lastIndexOf("@");
+    if (at <= 0 || !forwardPort) return null;
+    const userPart = trimmed.slice(0, at);
+    if (!/^[a-zA-Z0-9_][\w.@-]{0,63}$/.test(userPart)) return null;
+    const rest = trimmed.slice(at + 1);
+    let sshHost = "";
+    let sshPort = "";
+    const bracketed = /^\[([0-9a-fA-F:.]+)\](?::(\d+))?$/.exec(rest);
+    if (bracketed) {
+        if (!isValidSessionHost(`[${bracketed[1]}]`)) return null;
+        sshHost = bracketed[1];
+        sshPort = bracketed[2] ?? "";
+    } else if ((rest.match(/:/g) ?? []).length >= 2) {
+        if (!isValidSessionHost(rest)) return null;
+        sshHost = rest;
+    } else {
+        const hostPort = /^([^:]+):(\d+)$/.exec(rest);
+        if (hostPort) {
+            if (!isValidSessionHost(hostPort[1])) return null;
+            sshHost = hostPort[1];
+            sshPort = hostPort[2];
+        } else {
+            if (!isValidSessionHost(rest)) return null;
+            sshHost = rest;
+        }
+    }
+    if (sshPort) {
+        const num = Number(sshPort);
+        if (!Number.isInteger(num) || num < 1 || num > 65535) return null;
+    }
+    const portFlag = sshPort && sshPort !== "22" ? ` -p ${sshPort}` : "";
+    return `ssh -N${portFlag} -L 127.0.0.1:${forwardPort}:127.0.0.1:${forwardPort} -- ${userPart}@${sshHost}`;
+}
 
 export function TeamAccess({
     env,
@@ -38,7 +75,10 @@ export function TeamAccess({
             const version = revision.current;
             try {
                 const data = await call({ action: "list" });
-                if (active && version === revision.current) setRoster(data);
+                if (active && version === revision.current) {
+                    setRoster(data);
+                    setError("");
+                }
             } catch (e) {
                 if (active && version === revision.current) setError(String(e));
             } finally {
@@ -116,12 +156,35 @@ export function TeamAccess({
                     <details>
                         <summary className={button}>{ui("How a remote guest connects", "远程访客如何连接")}</summary>
                         <p>{ui("The guest signs in to a separate SSH account on this host and keeps this tunnel open, then opens the invitation in a browser.", "访客通过本机上独立的 SSH 账号建立隧道，保持隧道开启，再用浏览器打开邀请。")}</p>
-                        <label>{ui("Guest SSH account and host", "访客的 SSH 账号和主机")}<input value={guestHost} placeholder="guest@host.example" onChange={e => setGuestHost(e.target.value)} /></label>
-                        {/^[\w][\w.-]*@[\w][\w.:-]*$/.test(guestHost) && <><code className="select-text break-all">ssh -N -L 127.0.0.1:{new URL(inv.url).port}:127.0.0.1:{new URL(inv.url).port} -- {guestHost}</code>
-                            <button className={button} onClick={() => {
-                                const port = new URL(inv.url).port;
-                                void navigator.clipboard.writeText(`ssh -N -L 127.0.0.1:${port}:127.0.0.1:${port} -- ${guestHost}`).then(() => setReceipt("Tunnel command copied")).catch(e => setError(String(e)));
-                            }}>{ui("Copy tunnel command", "复制隧道命令")}</button></>}
+                        <label>
+                            {ui("Guest SSH account and host", "访客的 SSH 账号和主机")}
+                            <input
+                                className={field + " ml-2"}
+                                value={guestHost}
+                                placeholder="guest@host.example[:2222]"
+                                onChange={(e) => setGuestHost(e.target.value)}
+                            />
+                        </label>
+                        {(() => {
+                            const tunnelCmd = buildGuestTunnelCommand(guestHost, new URL(inv.url).port);
+                            if (!tunnelCmd) return null;
+                            return (
+                                <>
+                                    <code className="select-text break-all">{tunnelCmd}</code>
+                                    <button
+                                        className={button}
+                                        onClick={() => {
+                                            void navigator.clipboard
+                                                .writeText(tunnelCmd)
+                                                .then(() => setReceipt("Tunnel command copied"))
+                                                .catch((e) => setError(String(e)));
+                                        }}
+                                    >
+                                        {ui("Copy tunnel command", "复制隧道命令")}
+                                    </button>
+                                </>
+                            );
+                        })()}
                     </details>
                     {inv.closed ? <p>{ui("Closed to new applications. Admitted members keep their current role.", "已停止接受新申请，已批准成员保留当前权限。")}</p> :
                         <button className={button} disabled={busy} onClick={() => setConfirm({ command: { action: "close-applications", id: inv.id }, prompt: "Close this invitation to new applications? Current members keep their access." })}>{ui("Close new applications", "停止接受新申请")}</button>}

@@ -4,14 +4,34 @@
 import { useUiText } from "@/app/store/ui-language";
 import { useState } from "react";
 import { ArchivedHost, decryptHosts, encryptHosts, MaxArchive } from "./hostarchive";
-import { connectionToShare, sessionLink } from "./sessionlink";
+import { connectionToShare, readSessionLink, sessionLink } from "./sessionlink";
+
+function cleanExportHostName(value: string, configs: Record<string, ConnKeywords>): string {
+    const custom = configs?.[value]?.["display:name"]?.trim();
+    if (custom) return custom.slice(0, 100);
+    if (!/^termove-session-/.test(value) && !value.includes("@")) return value.slice(0, 100);
+    return "";
+}
+
+function describeImportedHost(host: ArchivedHost): string {
+    if (host.name) return host.name;
+    try {
+        const { draft } = readSessionLink(host.link);
+        return draft.user ? `${draft.user}@${draft.host}` : draft.host;
+    } catch {
+        return "host";
+    }
+}
 
 export function HostArchiveView({
     choices,
     configs,
     groups,
     review,
-    imported, setImported, save, importAll,
+    imported,
+    setImported,
+    save,
+    importAll,
 }: {
     choices: { value: string; label: string }[];
     configs: Record<string, ConnKeywords>;
@@ -37,8 +57,16 @@ export function HostArchiveView({
             if ((configs?.[c.value]?.["ssh:proxyjump"]?.length || 0) <= 1)
                 link = sessionLink(connectionToShare(c.value, configs));
         } catch {}
-        return { id: c.value, name: c.label.slice(0, 100), link, group: groups[c.value] || "" };
+        return {
+            id: c.value,
+            displayLabel: c.label,
+            name: cleanExportHostName(c.value, configs),
+            link,
+            group: groups[c.value] || "",
+        };
     });
+    const selectedCandidates = candidates.filter((c) => Boolean(c.link) && picked.includes(c.id));
+
     async function submit() {
         setBusy(true);
         setMessage("");
@@ -47,10 +75,13 @@ export function HostArchiveView({
             if (mode === "export") {
                 if (password !== confirmPassword) throw Error("Passphrases do not match.");
                 const archive = await encryptHosts(
-                    candidates.filter((c) => picked.includes(c.id)),
+                    selectedCandidates.map(({ name, group, link }) => ({ name, group, link })),
                     password
                 );
-                if (!await save("termove-hosts.json", archive)) { setMessage("Export cancelled."); return; }
+                if (!(await save("termove-hosts.json", archive))) {
+                    setMessage("Export cancelled.");
+                    return;
+                }
                 setMessage("Encrypted archive saved.");
             } else {
                 if (!file || file.size > MaxArchive) throw new Error("Choose a Termove archive under 512 KiB.");
@@ -65,39 +96,61 @@ export function HostArchiveView({
             setBusy(false);
         }
     }
-    const link = "cursor-pointer text-accent disabled:opacity-50";
+
+    const linkClass = "cursor-pointer text-accent disabled:opacity-50";
+    const fieldClass = "w-full rounded border border-white/20 bg-transparent px-3 py-2 focus:outline-accent";
     return (
         <div>
             <button
-                className={link}
+                className={linkClass}
                 aria-expanded={open}
                 onClick={() => {
                     setOpen(!open);
                     setPassword("");
+                    setConfirmPassword("");
                     setMessage("");
                     setImported([]);
                 }}
-            >{ui("Encrypted host archive…", "加密主机归档…")}</button>
-            {open && mode === "export" && <label>{ui("Confirm archive passphrase", "确认归档口令")}<input type="password" autoComplete="new-password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} /></label>}
-            {imported.length > 0 && <button disabled={busy} onClick={async () => {
-                setBusy(true);
-                try { await importAll(); setMessage("Hosts saved."); } catch(e) { setMessage(String(e)); } finally { setBusy(false); }
-            }}>{ui("Save all", "保存全部")} {imported.length} {ui("reviewed hosts", "台已检查的主机")}</button>}
+            >
+                {ui("Encrypted host archive…", "加密主机归档…")}
+            </button>
+            {imported.length > 0 && (
+                <button
+                    className={linkClass + " ml-4"}
+                    disabled={busy}
+                    onClick={async () => {
+                        setBusy(true);
+                        try {
+                            await importAll();
+                            setMessage("Hosts saved.");
+                        } catch (e) {
+                            setMessage(String(e));
+                        } finally {
+                            setBusy(false);
+                        }
+                    }}
+                >
+                    {ui("Save all", "保存全部")} {imported.length} {ui("reviewed hosts", "台已检查的主机")}
+                </button>
+            )}
             {open && (
                 <form
-                    className="mt-2 flex flex-col gap-2 rounded border border-white/20 p-3"
+                    className="mt-2 flex flex-col gap-2.5 rounded border border-white/20 p-3"
                     onSubmit={(e) => {
                         e.preventDefault();
                         void submit();
                     }}
                 >
-                    <label>{ui("Action", "操作")}{" "}
+                    <label className="flex flex-col gap-1 text-sm">
+                        {ui("Action", "操作")}
                         <select
+                            className={fieldClass}
                             value={mode}
                             disabled={busy}
                             onChange={(e) => {
                                 setMode(e.target.value);
                                 setPassword("");
+                                setConfirmPassword("");
                                 setMessage("");
                                 setImported([]);
                             }}
@@ -107,11 +160,11 @@ export function HostArchiveView({
                         </select>
                     </label>
                     {mode === "export" ? (
-                        <fieldset>
-                            <legend>{ui("Hosts to include", "要导出的主机")}</legend>
+                        <fieldset className="flex flex-col gap-1.5">
+                            <legend className="text-sm font-medium">{ui("Hosts to include", "要导出的主机")}</legend>
                             {!candidates.length && <p>{ui("No saved hosts.", "尚未保存主机。")}</p>}
                             {candidates.map((h) => (
-                                <label key={h.id} className="flex items-center gap-2">
+                                <label key={h.id} className="flex items-center gap-2 text-sm">
                                     <input
                                         type="checkbox"
                                         disabled={busy || !h.link}
@@ -124,14 +177,22 @@ export function HostArchiveView({
                                             )
                                         }
                                     />
-                                    {h.name}
-                                    {!h.link && " · Requires explicit SSH endpoints"}
+                                    <span>
+                                        {h.displayLabel}
+                                        {!h.link && " · Requires explicit SSH endpoints"}
+                                    </span>
                                 </label>
                             ))}
-                            <p className="text-sm text-secondary">{ui("Includes selected addresses and groups. Each device supplies its own SSH credentials.", "包含所选地址和分组。每台设备自行提供 SSH 凭据。")}</p>
+                            <p className="text-sm text-secondary">
+                                {ui(
+                                    "Includes selected addresses and groups. Each device supplies its own SSH credentials.",
+                                    "包含所选地址和分组。每台设备自行提供 SSH 凭据。"
+                                )}
+                            </p>
                         </fieldset>
                     ) : (
-                        <label>{ui("Encrypted archive", "加密归档")}{" "}
+                        <label className="flex flex-col gap-1 text-sm">
+                            {ui("Encrypted archive", "加密归档")}
                             <input
                                 type="file"
                                 accept="application/json,.json"
@@ -139,8 +200,10 @@ export function HostArchiveView({
                             />
                         </label>
                     )}
-                    <label>{ui("Archive passphrase", "归档口令")}{" "}
+                    <label className="flex flex-col gap-1 text-sm">
+                        {ui("Archive passphrase", "归档口令")}
                         <input
+                            className={fieldClass}
                             type="password"
                             autoComplete={mode === "export" ? "new-password" : "off"}
                             minLength={mode === "export" ? 12 : 1}
@@ -150,17 +213,38 @@ export function HostArchiveView({
                         />
                     </label>
                     {mode === "export" && (
-                        <span className="text-sm text-secondary">{ui("Use at least 12 characters. Keep the passphrase to open this archive.", "至少使用 12 个字符。请保存口令，以便重新打开归档。")}</span>
+                        <>
+                            <label className="flex flex-col gap-1 text-sm">
+                                {ui("Confirm archive passphrase", "确认归档口令")}
+                                <input
+                                    className={fieldClass}
+                                    type="password"
+                                    autoComplete="new-password"
+                                    minLength={12}
+                                    required
+                                    value={confirmPassword}
+                                    onChange={(e) => setConfirmPassword(e.target.value)}
+                                />
+                            </label>
+                            <span className="text-sm text-secondary">
+                                {ui(
+                                    "Use at least 12 characters. Keep the passphrase to open this archive.",
+                                    "至少使用 12 个字符。请保存口令，以便重新打开归档。"
+                                )}
+                            </span>
+                        </>
                     )}
                     <button
-                        className={link + " self-start"}
-                        disabled={busy || (mode === "export" ? !picked.length : !file)}
+                        className={linkClass + " self-start"}
+                        disabled={busy || (mode === "export" ? !selectedCandidates.length : !file)}
                     >
                         {busy ? ui("Working…", "处理中…") : mode === "export" ? "Save encrypted archive" : "Unlock archive"}
                     </button>
                     {message && <p role="status">{message}</p>}
                     {imported.map((h, i) => (
-                        <button key={i} type="button" className={link + " self-start"} onClick={() => review(h)}>{ui("Review", "检查")}{h.name || "host"} {h.group && "· " + h.group}
+                        <button key={i} type="button" className={linkClass + " self-start"} onClick={() => review(h)}>
+                            {ui("Review ", "检查 ")}
+                            {describeImportedHost(h)} {h.group && "· " + h.group}
                         </button>
                     ))}
                 </form>

@@ -39,6 +39,9 @@ type consoleInputRecord struct {
 
 // Some console hosts deliver navigation keys as virtual keys even in VT mode.
 func navigationSequence(key uint16, flags uint32) string {
+	if flags&0x0c != 0 && (key == 0x20 || key == 0x32 || key == 0x40) {
+		return "\x00"
+	}
 	modifier := 1
 	if flags&0x10 != 0 {
 		modifier++

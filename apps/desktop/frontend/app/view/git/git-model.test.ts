@@ -1,72 +1,19 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
-    canCommitGitStatus,
     formatGitRpcError,
-    getGitFileBucket,
-    groupGitFiles,
     isMissingGitRpcCommand,
-    makeGitRpcRoute,
     makeGitReviewPrompt,
+    makeGitRpcRoute,
     normalizeGitProjectCwd,
 } from "./git-model";
 
-describe("getGitFileBucket", () => {
-    it("classifies staged, unstaged, conflicted, and untracked files", () => {
-        expect(getGitFileBucket({ path: "staged.txt", indexstatus: "M", worktreestatus: ".", status: "modified" })).toBe(
-            "staged"
-        );
-        expect(getGitFileBucket({ path: "changed.txt", indexstatus: ".", worktreestatus: "M", status: "modified" })).toBe(
-            "changes"
-        );
-        expect(getGitFileBucket({ path: "new.txt", indexstatus: "?", worktreestatus: "?", status: "untracked" })).toBe(
-            "untracked"
-        );
-        expect(getGitFileBucket({ path: "conflict.txt", indexstatus: "U", worktreestatus: "U", status: "conflicted" })).toBe(
-            "changes"
-        );
-    });
-});
-
-describe("groupGitFiles", () => {
-    it("keeps both diffs accessible for a partially staged file", () => {
-        const file = { path: "partial.txt", indexstatus: "M", worktreestatus: "M", status: "modified" };
-        const groups = groupGitFiles([file]);
-        expect(groups.staged).toEqual([file]);
-        expect(groups.changes).toEqual([file]);
-    });
-    it("keeps file order inside vscode-style groups", () => {
-        const grouped = groupGitFiles([
-            { path: "b.txt", indexstatus: "M", worktreestatus: ".", status: "modified" },
-            { path: "a.txt", indexstatus: ".", worktreestatus: "M", status: "modified" },
-            { path: "c.txt", indexstatus: "?", worktreestatus: "?", status: "untracked" },
-        ]);
-
-        expect(grouped.staged.map((file) => file.path)).toEqual(["b.txt"]);
-        expect(grouped.changes.map((file) => file.path)).toEqual(["a.txt"]);
-        expect(grouped.untracked.map((file) => file.path)).toEqual(["c.txt"]);
-    });
-});
-
-describe("canCommitGitStatus", () => {
-    it("requires a message and at least one staged file", () => {
-        const status: GitStatusData = {
-            cwd: "/repo",
-            root: "/repo",
-            files: [{ path: "a.txt", indexstatus: "M", worktreestatus: ".", status: "modified" }],
-            haschanges: true,
-        };
-
-        expect(canCommitGitStatus(status, "message")).toBe(true);
-        expect(canCommitGitStatus(status, " ")).toBe(false);
-        expect(canCommitGitStatus({ ...status, files: [{ path: "a.txt", indexstatus: ".", worktreestatus: "M", status: "modified" }] }, "message")).toBe(
-            false
-        );
-        expect(canCommitGitStatus(null, "message")).toBe(false);
-    });
-});
+const settings = vi.hoisted(() => ({ chinese: false }));
+vi.mock("@/app/store/ui-language", () => ({
+    uiText: (english: string, chinese: string) => (settings.chinese ? chinese : english),
+}));
 
 describe("makeGitRpcRoute", () => {
     it("uses an empty route for local and a connection route for remote hosts", () => {
@@ -100,5 +47,12 @@ describe("makeGitReviewPrompt", () => {
         expect(prompt).toContain("origin/main");
         expect(prompt).toContain("/repo/app");
         expect(prompt).toContain("correctness bugs");
+        settings.chinese = true;
+        try {
+            expect(makeGitReviewPrompt("main", "/repo")).toContain("请审阅");
+            expect(formatGitRpcError("error", "local")).toContain("请检查目录");
+        } finally {
+            settings.chinese = false;
+        }
     });
 });

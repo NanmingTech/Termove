@@ -5,6 +5,7 @@ package wshremote
 
 import (
 	"context"
+	"github.com/NanmingTech/Termove/protocols/sessionhost/gitwork"
 
 	gitops "github.com/NanmingTech/Termove/apps/desktop/pkg/git"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
@@ -88,4 +89,8 @@ func (impl *ServerImpl) GitCommitCommand(ctx context.Context, data wshrpc.Comman
 		Hash:   result.Hash,
 		Output: result.Output,
 	}, nil
+}
+
+func (impl *ServerImpl) GitWorkCommand(ctx context.Context, data string) (string, error) {
+	return gitwork.JSON(ctx, data), nil
 }

@@ -75,6 +75,7 @@ internal class RelayTerminal(context: Context, client: TerminalSessionClient) : 
     var pastePreview: (String) -> Unit = {}
     var resized: (Int, Int) -> Unit = { _, _ -> }
     private var lastFrame: String? = null
+    private var needsFrameRefresh = false
 
     init {
         isClickable = true
@@ -107,9 +108,13 @@ internal class RelayTerminal(context: Context, client: TerminalSessionClient) : 
         }
     }
 
+    fun arrowSequence(direction: Char): String =
+        if (emulator.isCursorKeysApplicationMode) "\u001bO$direction" else "\u001b[$direction"
+
     fun frame(value: String) {
-        if (value != lastFrame) {
+        if (value != lastFrame || (needsFrameRefresh && value.isNotEmpty())) {
             lastFrame = value
+            needsFrameRefresh = false
             val data = value.toByteArray(Charsets.UTF_8)
             emulator.append(data, data.size)
             invalidate()
@@ -126,6 +131,7 @@ internal class RelayTerminal(context: Context, client: TerminalSessionClient) : 
             renderer.fontWidth.toInt().coerceAtLeast(1),
             renderer.fontLineSpacing,
         )
+        needsFrameRefresh = true
         resized(cols, rows)
     }
 
@@ -145,16 +151,29 @@ internal class RelayTerminal(context: Context, client: TerminalSessionClient) : 
 
     override fun onCreateInputConnection(editor: EditorInfo): InputConnection {
         editor.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
-        editor.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_NONE
-        return object : BaseInputConnection(this, false) {
-            override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
-                val value = text?.toString().orEmpty()
-                if (value.isEmpty()) return true
+        editor.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_FLAG_NO_FULLSCREEN
+        return object : BaseInputConnection(this, true) {
+            private fun flushEditable() {
+                val content = editable ?: return
+                val value = content.toString()
+                content.clear()
+                if (value.isEmpty()) return
                 if (shouldPreviewRelayImeText(value)) {
                     pastePreview(value)
                 } else {
                     input(value.replace('\n', '\r'))
                 }
+            }
+
+            override fun finishComposingText(): Boolean {
+                super.finishComposingText()
+                flushEditable()
+                return true
+            }
+
+            override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                super.commitText(text, newCursorPosition)
+                flushEditable()
                 return true
             }
 
@@ -166,6 +185,10 @@ internal class RelayTerminal(context: Context, client: TerminalSessionClient) : 
             }
 
             override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
+                val content = editable
+                if (!content.isNullOrEmpty()) {
+                    return super.deleteSurroundingText(beforeLength, afterLength)
+                }
                 repeat(beforeLength.coerceIn(0, 256)) { input("\u007f") }
                 return true
             }
@@ -185,10 +208,10 @@ internal class RelayTerminal(context: Context, client: TerminalSessionClient) : 
                 KeyEvent.KEYCODE_DEL -> "\u007f"
                 KeyEvent.KEYCODE_TAB -> "\t"
                 KeyEvent.KEYCODE_ESCAPE -> "\u001b"
-                KeyEvent.KEYCODE_DPAD_UP -> "\u001b[A"
-                KeyEvent.KEYCODE_DPAD_DOWN -> "\u001b[B"
-                KeyEvent.KEYCODE_DPAD_RIGHT -> "\u001b[C"
-                KeyEvent.KEYCODE_DPAD_LEFT -> "\u001b[D"
+                KeyEvent.KEYCODE_DPAD_UP -> arrowSequence('A')
+                KeyEvent.KEYCODE_DPAD_DOWN -> arrowSequence('B')
+                KeyEvent.KEYCODE_DPAD_RIGHT -> arrowSequence('C')
+                KeyEvent.KEYCODE_DPAD_LEFT -> arrowSequence('D')
                 else -> null
             }
         if (special != null) {

@@ -1,0 +1,184 @@
+html,
+body,
+main {
+    height: 100%;
+    margin: 0;
+    background: #101216;
+    -webkit-text-size-adjust: 100%;
+}
+.scm-touch {
+    --hit: 48px;
+    --radius: 8px;
+    font-size: 14px;
+}
+.scm-touch svg {
+    width: 20px;
+    height: 20px;
+}
+.scm-touch .scm-location {
+    justify-content: flex-end;
+    padding: 0 4px;
+}
+.scm-touch .scm-location .scm-host {
+    max-width: 34%;
+    margin-left: 4px;
+}
+.scm-touch .scm-location > .scm-clip:nth-child(2) {
+    line-height: 32px;
+}
+/* Keep all six actions together when a phone or a split view has limited space. */
+@media (max-width: 599px) {
+    .scm-touch .scm-location {
+        flex-wrap: wrap;
+    }
+    .scm-touch .scm-location::after {
+        content: "";
+        flex-basis: 100%;
+        order: 1;
+    }
+    .scm-touch .scm-location button {
+        order: 2;
+    }
+}
+@media (min-width: 600px) and (max-width: 1280px) {
+    .scm-touch.scm-viewing .scm-location {
+        flex-wrap: wrap;
+    }
+    .scm-touch.scm-viewing .scm-location::after {
+        content: "";
+        flex-basis: 100%;
+        order: 1;
+    }
+    .scm-touch.scm-viewing .scm-location button {
+        order: 2;
+    }
+}
+.scm-touch .scm-location .scm-icon:first-of-type {
+    margin-right: auto;
+}
+.scm-touch .scm-branch {
+    padding: 0 8px 6px;
+}
+.scm-touch .scm-ref {
+    flex-wrap: wrap;
+    gap: 4px;
+}
+.scm-touch .scm-ref .scm-clip {
+    max-width: calc(100% - 26px);
+}
+.scm-touch .scm-ref small {
+    margin-left: 4px;
+}
+.scm-touch .scm-row {
+    padding-left: 8px;
+    padding-right: 4px;
+    gap: 0;
+    border-bottom: 1px solid var(--line);
+}
+.scm-touch .scm-heading {
+    font-size: 14px;
+}
+.scm-touch .scm-group {
+    padding: 0 4px;
+}
+.scm-touch .scm-group .scm-heading {
+    white-space: normal;
+    text-align: left;
+    line-height: 18px;
+}
+.scm-touch .scm-heading .scm-clip {
+    white-space: normal;
+}
+.scm-touch .scm-nest {
+    margin-left: 6px;
+}
+.scm-touch .scm-path {
+    padding: 0 4px;
+    gap: 4px;
+}
+.scm-touch .scm-path .scm-dir {
+    font-family: monospace;
+}
+.scm-touch :is(input, textarea),
+.scm-touch .scm-field :is(input, textarea) {
+    font-size: 16px;
+}
+.scm-touch .scm-overlay {
+    align-items: flex-end;
+}
+.scm-touch .scm-sheet {
+    margin: 0 auto;
+    border-radius: 12px;
+}
+.scm-touch .scm-detail {
+    background: #181b21;
+    border-left: 1px solid var(--line);
+}
+.scm-detailbar {
+    background: #101216;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    font-weight: 600;
+    flex-wrap: wrap;
+}
+.scm-detailbar > .scm-clip {
+    padding-left: 8px;
+}
+.scm-detail pre {
+    font:
+        13px/1.65 ui-monospace,
+        monospace;
+    white-space: pre;
+    margin: 0;
+    overflow: auto;
+    user-select: text;
+    tab-size: 4;
+}
+.scm-detail pre > span {
+    display: block;
+    width: max-content;
+    min-width: 100%;
+    min-height: 1.65em;
+}
+.scm-detail pre > span::before {
+    content: attr(data-before) " " attr(data-after);
+    display: inline-block;
+    min-width: 7ch;
+    padding: 0 1ch;
+    text-align: right;
+    font-size: 12px;
+    color: #9da3af;
+    white-space: pre;
+}
+.scm-added {
+    color: #a2e7bc;
+    background: #22884738;
+}
+.scm-deleted {
+    color: #f1a5a5;
+    background: #af393931;
+}
+@media (max-width: 839px) {
+    .scm-viewing .scm-sidebar {
+        display: none;
+    }
+}
+/* Android reserves 256dp for navigation on a wide screen. */
+@media (min-width: 560px) and (max-width: 839px) {
+    .android .scm-viewing .scm-sidebar {
+        display: block;
+        flex: 0 0 max(296px, 43%);
+    }
+    .android .scm-detailbar > .scm-clip {
+        flex-basis: calc(100% - var(--hit));
+    }
+}
+@media (min-width: 840px) {
+    .scm-viewing .scm-sidebar {
+        flex: 0 0 42%;
+    }
+    .scm-detail {
+        flex: 1;
+    }
+}

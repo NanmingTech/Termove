@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -25,21 +26,26 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun HostArchivePanel(hosts: List<RemoteConnection>, imported: List<RemoteConnection>, setImported: (List<RemoteConnection>) -> Unit, review: (RemoteConnection) -> Unit) {
     val uiResources = androidx.compose.ui.platform.LocalContext.current.resources
-    var open by remember { mutableStateOf(imported.isNotEmpty()) }
+    var open by rememberSaveable { mutableStateOf(imported.isNotEmpty()) }
+    LaunchedEffect(imported.isNotEmpty()) {
+        if (imported.isNotEmpty()) open = true
+    }
     QuietButton(onClick = { open = !open }) { Text(stringResource(R.string.mobile_encrypted_host_backup)) }
     if (!open) return
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var exporting by remember { mutableStateOf(imported.isEmpty()) }
-    var password by remember { mutableStateOf("") }
-    var picked by remember { mutableStateOf(emptySet<String>()) }
-    var confirmation by remember { mutableStateOf("") }
-    var message by remember { mutableStateOf("") }
+    var exporting by rememberSaveable { mutableStateOf(imported.isEmpty()) }
+    var password by rememberSaveable { mutableStateOf("") }
+    var pickedList by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var confirmation by rememberSaveable { mutableStateOf("") }
+    var message by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    val validIds = hosts.map { it.id }.toSet()
+    val activePicked = pickedList.filter { it in validIds }.toSet()
     fun transfer(uri: Uri?, save: Boolean) {
         if (uri == null) return
         val pass = password
-        val selected = hosts.filter { it.id in picked }
+        val selected = hosts.filter { it.id in activePicked }
         busy = true; message = ""; setImported(emptyList())
         scope.launch {
             try {
@@ -82,7 +88,14 @@ internal fun HostArchivePanel(hosts: List<RemoteConnection>, imported: List<Remo
             Text(stringResource(R.string.mobile_select_hosts_to_export_the_backup_includes_addresses_and))
             hosts.forEach { host ->
                 Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
-                    Checkbox(checked=host.id in picked, enabled=!busy, onCheckedChange={ checked -> picked = if(checked) picked + host.id else picked - host.id })
+                    Checkbox(
+                        checked = host.id in activePicked,
+                        enabled = !busy,
+                        onCheckedChange = { checked ->
+                            val next = if (checked) activePicked + host.id else activePicked - host.id
+                            pickedList = ArrayList(next)
+                        },
+                    )
                     Text(host.choiceLabel)
                 }
             }
@@ -92,7 +105,7 @@ internal fun HostArchivePanel(hosts: List<RemoteConnection>, imported: List<Remo
             enabled=!busy, modifier=Modifier.fillMaxWidth())
         if (exporting) OutlinedTextField(confirmation, { confirmation = it }, label = { Text(stringResource(R.string.mobile_confirm_backup_passphrase)) },
             singleLine = true, visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-        OutlinedButton(enabled=!busy && if(exporting) picked.isNotEmpty() && password.length>=12 && confirmation == password else password.isNotEmpty(),
+        OutlinedButton(enabled=!busy && if(exporting) activePicked.isNotEmpty() && password.length>=12 && confirmation == password else password.isNotEmpty(),
             onClick={if(exporting) create.launch("termove-hosts.json") else select.launch(arrayOf("application/json","text/plain","application/octet-stream"))}) {
             Text(if (busy) uiResources.getString(R.string.mobile_working) else if(exporting) uiResources.getString(R.string.mobile_save_encrypted_backup) else uiResources.getString(R.string.mobile_choose_and_unlock_file))
         }

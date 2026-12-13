@@ -707,6 +707,10 @@ function makeDefaultConnStatus(conn: string): ConnStatus {
 }
 
 function getConnStatusAtom(conn: string): PrimitiveAtom<ConnStatus> {
+ if(conn && !conn.includes("://")){
+ conn=conn.replace(/^([^:]+|.*\]):22$/, "$1");
+ if(!conn.includes("[") && conn.split(":").length>2){const i=conn.lastIndexOf("@")+1;conn=conn.slice(0,i)+"["+conn.slice(i)+"]";}
+ }
     const connStatusMap = globalStore.get(ConnStatusMapAtom);
     let rtn = connStatusMap.get(conn);
     if (rtn == null) {

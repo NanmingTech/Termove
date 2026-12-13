@@ -549,10 +549,19 @@ func (bc *ShellController) manageRunningShellProcess(shellProc *shellexec.ShellP
 			time.Sleep(100 * time.Millisecond)
 			close(shellInputCh) // don't use bc.ShellInputCh (it's nil)
 		}()
+		var monitor *conncontroller.ConnMonitor
+		if opts, err := remote.ParseOpts(bc.GetConnName()); err == nil {
+			if conn := conncontroller.MaybeGetConn(opts); conn != nil {
+				monitor = conn.GetMonitor()
+			}
+		}
 		buf := make([]byte, 4096)
 		for {
 			nr, err := shellProc.Cmd.Read(buf)
 			if nr > 0 {
+				if monitor != nil {
+					monitor.UpdateLastActivityTime()
+				}
 				err := HandleAppendBlockFile(bc.BlockId, wavebase.BlockFile_Term, buf[:nr])
 				if err != nil {
 					log.Printf("error appending to blockfile: %v\n", err)

@@ -45,8 +45,14 @@ type sftpEntry struct {
 	NotFound bool   `json:"notfound,omitempty"`
 }
 
-func sftpInfo(file string, f os.FileInfo) sftpEntry {
-	return sftpEntry{Name: path.Base(file), Path: file, Dir: path.Dir(file), Size: f.Size(), Mode: uint32(f.Mode()), ModTime: f.ModTime().UnixMilli(), IsDir: f.IsDir(), Symlink: f.Mode()&os.ModeSymlink != 0}
+func (s *sftpWorkspace) sftpInfo(file string, f os.FileInfo) sftpEntry {
+	dir := f.IsDir()
+	if f.Mode()&os.ModeSymlink != 0 {
+		if target, e := s.client.Stat(file); e == nil {
+			dir = target.IsDir()
+		}
+	}
+	return sftpEntry{Name: path.Base(file), Path: file, Dir: path.Dir(file), Size: f.Size(), Mode: uint32(f.Mode()), ModTime: f.ModTime().UnixMilli(), IsDir: dir, Symlink: f.Mode()&os.ModeSymlink != 0}
 }
 
 type sftpWorkspace struct {
@@ -64,7 +70,10 @@ func (s *sftpWorkspace) resolve(name string) (string, error) {
 		return s.home, nil
 	}
 	if strings.HasPrefix(name, "~/") {
-		name = name[2:]
+		name = path.Clean(strings.TrimLeft(name[2:], "/"))
+		if name == ".." || strings.HasPrefix(name, "../") {
+			return "", fmt.Errorf("path outside home")
+		}
 	}
 	if !path.IsAbs(name) {
 		name = path.Join(s.home, name)
@@ -222,11 +231,51 @@ func (s *sftpWorkspace) acquireEditorSaveLock(file string, serverNow time.Time) 
 	return func() {}, false, nil
 }
 
+var recoverySuffix = regexp.MustCompile("([.]termove-recovery-[0-9a-fA-F-]{36})+$")
+
+func recoveryPath(file string) string {
+	base := recoverySuffix.ReplaceAllString(path.Base(file), "")
+	if len(base) > 175 {
+		base = fmt.Sprintf("%x", sha256.Sum256([]byte(base)))
+	}
+	return path.Join(path.Dir(file), base+".termove-recovery-"+uuid.NewString())
+}
+
+// Recheck the displaced file, so a competing writer between the initial
+// revision check and RENAME cannot silently lose its changes.
+func (s *sftpWorkspace) replaceStandard(file, tmp, expected string) (bool, error) {
+	backup := path.Join(path.Dir(file), ".termove-backup-"+uuid.NewString())
+	if err := s.client.Rename(file, backup); err != nil {
+		return false, nil
+	}
+	if fi, e := s.client.Lstat(backup); e == nil && fi.Mode().IsRegular() {
+		if in, e := s.client.Open(backup); e == nil {
+			hash := sha256.New()
+			_, e = io.Copy(hash, io.LimitReader(in, sftpEditorLimit+1))
+			in.Close()
+			if e == nil && fmt.Sprintf("%x", hash.Sum(nil)) == expected && s.client.Rename(tmp, file) == nil {
+				if e = s.client.Remove(backup); e != nil {
+					return false, fmt.Errorf("saved, but backup remains at %s: %w", backup, e)
+				}
+				return true, nil
+			}
+		}
+	}
+	if e := s.client.Rename(backup, file); e != nil {
+		dest := recoveryPath(file)
+		if err := s.client.Rename(tmp, dest); err != nil {
+			return false, fmt.Errorf("original at %s; cannot save draft: %w", backup, err)
+		}
+		return false, fmt.Errorf("original at %s; draft at %s: %w", backup, dest, e)
+	}
+	return false, nil
+}
+
 func (s *sftpWorkspace) editorSave(file string, req sftpRequest) (any, error) {
 	if len(req.Expected) != 64 || len(req.Data) > sftpEditorLimit {
 		return nil, fmt.Errorf("unsupported editor file size or revision")
 	}
-	dest := file + ".termove-recovery-" + uuid.NewString()
+	dest := recoveryPath(file)
 	tmp := path.Join(path.Dir(file), ".termove-transfer-"+uuid.NewString())
 	out, err := s.client.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL)
 	if err != nil {
@@ -291,14 +340,21 @@ func (s *sftpWorkspace) editorSave(file string, req sftpRequest) (any, error) {
 			return nil, err
 		}
 	}
-	if _, ok := s.client.HasExtension("posix-rename@openssh.com"); !changed && ok {
-		if err = s.client.PosixRename(tmp, file); err != nil {
-			return nil, err
+	if !changed {
+		if _, ok := s.client.HasExtension("posix-rename@openssh.com"); ok {
+			if err = s.client.PosixRename(tmp, file); err == nil {
+				return file, nil
+			}
+		} else if saved, e := s.replaceStandard(file, tmp, req.Expected); e != nil || saved {
+			if e != nil {
+				return nil, e
+			}
+			return file, nil
 		}
-		return file, nil
 	}
-	// Older servers cannot atomically replace an existing file. Preserve the
-	// draft under a new name there just as for a concurrent modification.
+	if err = s.client.Chmod(tmp, 0600); err != nil {
+		return nil, err
+	}
 	if err = s.client.Rename(tmp, dest); err != nil {
 		return nil, err
 	}
@@ -322,7 +378,7 @@ func (s *sftpWorkspace) handle(req sftpRequest) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		return sftpInfo(file, fi), nil
+		return s.sftpInfo(file, fi), nil
 	case "list":
 		items, err := c.ReadDir(file)
 		if err != nil {
@@ -330,7 +386,7 @@ func (s *sftpWorkspace) handle(req sftpRequest) (any, error) {
 		}
 		entries := make([]sftpEntry, 0, len(items))
 		for _, item := range items {
-			entries = append(entries, sftpInfo(path.Join(file, item.Name()), item))
+			entries = append(entries, s.sftpInfo(path.Join(file, item.Name()), item))
 		}
 		return entries, nil
 	case "read":
@@ -371,6 +427,11 @@ func (s *sftpWorkspace) handle(req sftpRequest) (any, error) {
 		mode := os.FileMode(0600)
 		if req.Op == "mkdir" {
 			mode = 0700
+			perm := os.FileMode(req.Mode).Perm()
+			if perm == 0 {
+				perm = 0755
+			}
+			s.modes[file] = perm
 		} else {
 			s.modes[file] = os.FileMode(req.Mode).Perm()
 		}
@@ -445,10 +506,19 @@ func (s *sftpWorkspace) handle(req sftpRequest) (any, error) {
 func init() {
 	var config string
 	var port int
+	var identities []string
+	var jump string
 	cmd := &cobra.Command{Use: "sftp-bridge <host>", Hidden: true, Args: cobra.ExactArgs(1), RunE: func(cmd *cobra.Command, args []string) error {
 		binary := "/usr/bin/ssh"
 		if runtime.GOOS == "windows" {
 			binary = filepath.Join(os.Getenv("SystemRoot"), "System32", "OpenSSH", "ssh.exe")
+		}
+		if fi, e := os.Stat(binary); e != nil || fi.IsDir() || runtime.GOOS != "windows" && fi.Mode()&0111 == 0 {
+			var err error
+			binary, err = exec.LookPath("ssh")
+			if err != nil {
+				return err
+			}
 		}
 		argv := []string{"-T", "-o", "BatchMode=yes", "-o", "ClearAllForwardings=yes", "-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=20", "-o", "ServerAliveCountMax=2"}
 		if config != "" {
@@ -459,6 +529,14 @@ func init() {
 				return fmt.Errorf("invalid SSH port")
 			}
 			argv = append(argv, "-p", strconv.Itoa(port))
+		}
+		if jump != "" {
+			argv = append(argv, "-J", jump)
+		}
+		for _, idFile := range identities {
+			if idFile != "" {
+				argv = append(argv, "-i", idFile)
+			}
 		}
 		argv = append(argv, "-s", "--", args[0], "sftp")
 		ssh := exec.CommandContext(cmd.Context(), binary, argv...)
@@ -514,5 +592,7 @@ func init() {
 	}}
 	cmd.Flags().StringVar(&config, "config", "", "user-selected OpenSSH configuration")
 	cmd.Flags().IntVar(&port, "port", 0, "optional SSH port override")
+	cmd.Flags().StringArrayVar(&identities, "identity", nil, "optional SSH identity file")
+	cmd.Flags().StringVar(&jump, "jump", "", "optional ProxyJump specification")
 	rootCmd.AddCommand(cmd)
 }

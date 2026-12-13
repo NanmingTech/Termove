@@ -69,5 +69,5 @@ func newSessionShell() (*exec.Cmd, error) {
 	if err != nil {
 		return nil, err
 	}
-	return exec.Command(filepath.Join(system, "WindowsPowerShell", "v1.0", "powershell.exe"), "-NoLogo"), nil
+	return exec.Command(filepath.Join(system, "WindowsPowerShell", "v1.0", "powershell.exe"), "-NoLogo", "-NoExit", "-Command", `$originalPrompt = $function:prompt; function global:prompt { if ($PWD.Provider.Name -eq 'FileSystem') { [Console]::Write("$([char]27)]7;$(([uri]$PWD.ProviderPath).AbsoluteUri)$([char]7)") }; & $originalPrompt }`), nil
 }

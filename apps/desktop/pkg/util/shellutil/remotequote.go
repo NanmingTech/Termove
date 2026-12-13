@@ -16,7 +16,7 @@ func QuoteRemotePath(path string) string {
 // QuoteCommand preserves argv when a command crosses an additional POSIX shell.
 func QuoteCommand(executable string, args []string) string {
 	words := make([]string, 0, len(args)+1)
-	words = append(words, HardQuote(executable))
+	words = append(words, QuoteRemotePath(executable))
 	for _, arg := range args {
 		words = append(words, HardQuote(arg))
 	}

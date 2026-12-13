@@ -60,10 +60,8 @@ func Read(ctx context.Context, data wshrpc.FileData) (*wshrpc.FileData, error) {
 	writerRouteId := wshutil.MakeConnectionRouteId(conn.Host)
 	reader, streamMeta := broker.CreateStreamReader(readerRouteId, writerRouteId, 256*1024)
 	defer reader.Close()
-	go func() {
-		<-ctx.Done()
-		reader.Close()
-	}()
+	stop := context.AfterFunc(ctx, func() { reader.Close() })
+	defer stop()
 	byteRange := ""
 	if data.At != nil && data.At.Size > 0 {
 		byteRange = fmt.Sprintf("%d-%d", data.At.Offset, data.At.Offset+int64(data.At.Size)-1)
@@ -161,6 +159,9 @@ func stat(conn *connparse.Connection) (*wshrpc.FileInfo, error) {
 }
 
 func PutFile(ctx context.Context, data wshrpc.FileData) error {
+	if data.Info == nil {
+		return fmt.Errorf("file info is required")
+	}
 	log.Printf("PutFile: %v", data.Info.Path)
 	conn, err := parseConnection(ctx, data.Info.Path)
 	if err != nil {
@@ -183,6 +184,9 @@ func PutFile(ctx context.Context, data wshrpc.FileData) error {
 }
 
 func Append(ctx context.Context, data wshrpc.FileData) error {
+	if data.Info == nil {
+		return fmt.Errorf("file info is required")
+	}
 	log.Printf("Append: %v", data.Info.Path)
 	conn, err := parseConnection(ctx, data.Info.Path)
 	if err != nil {

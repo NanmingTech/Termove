@@ -114,6 +114,7 @@ internal fun TermoveIcon(name: String, description: String? = null, tint: Color 
             "menu" -> { line(4f,6f,20f,6f); line(4f,12f,20f,12f); line(4f,18f,20f,18f) }
             "folder" -> { val p=Path().apply { moveTo(3*u,7*u); lineTo(3*u,5*u); lineTo(10*u,5*u); lineTo(12*u,8*u); lineTo(21*u,8*u); lineTo(21*u,20*u); lineTo(3*u,20*u); close() }; drawPath(p,tint,style=Stroke(stroke)) }
             "file" -> { box(5f,3f,14f,18f); line(8f,9f,16f,9f); line(8f,13f,16f,13f); line(8f,17f,13f,17f) }
+            "git" -> { line(7f,6f,7f,18f); line(7f,14f,17f,7f); for ((x,y) in listOf(7f to 4f,7f to 20f,18f to 6f)) drawCircle(tint,2f*u,Offset(x*u,y*u),style=Stroke(stroke)) }
             "terminal" -> { box(2f,4f,20f,16f); line(6f,9f,9f,12f); line(9f,12f,6f,15f); line(12f,15f,17f,15f) }
             "chat" -> { box(3f,3f,18f,14f); line(6f,17f,6f,22f); line(6f,22f,12f,17f); line(7f,8f,17f,8f); line(7f,12f,14f,12f) }
             "close" -> { line(6f,6f,18f,18f); line(18f,6f,6f,18f) }

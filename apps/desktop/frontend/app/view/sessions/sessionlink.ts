@@ -5,24 +5,52 @@ import { DefaultSessionConnection, SessionConnection, validateSessionConnection 
 
 const SessionId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+export function parseConnectionEndpoint(raw: string): { user: string; host: string; port?: string } {
+    if (!raw || raw === "local") return { user: "", host: "" };
+    const at = raw.lastIndexOf("@");
+    const user = at >= 0 ? raw.slice(0, at) : "";
+    const rest = at >= 0 ? raw.slice(at + 1) : raw;
+    const bracketed = /^\[([0-9a-fA-F:.]+)\](?::(\d+))?$/.exec(rest);
+    if (bracketed) {
+        return { user, host: `[${bracketed[1]}]`, port: bracketed[2] };
+    }
+    if ((rest.match(/:/g) ?? []).length >= 2) {
+        return { user, host: `[${rest}]` };
+    }
+    const hostPort = /^([^:]+):(\d+)$/.exec(rest);
+    if (hostPort) {
+        return { user, host: hostPort[1], port: hostPort[2] };
+    }
+    return { user, host: rest };
+}
+
+function formatShareHost(hostname?: string, fallback = ""): string {
+    const raw = hostname?.trim() || fallback;
+    if (!raw) return "";
+    if (raw.includes(":") && !raw.startsWith("[")) return `[${raw}]`;
+    return raw;
+}
+
 export function connectionToShare(
     connection: string,
     configs: Record<string, ConnKeywords>,
     windows = false
 ): SessionConnection {
     const config = configs?.[connection];
+    const parsedTarget = parseConnectionEndpoint(connection);
     const firstJump = config?.["ssh:proxyjump"]?.[0];
-    const jump = configs?.[firstJump];
+    const jump = firstJump ? configs?.[firstJump] : undefined;
+    const parsedJump = firstJump ? parseConnectionEndpoint(firstJump) : { user: "", host: "" };
     return {
         ...DefaultSessionConnection,
         mode: firstJump ? "jump" : "direct",
         platform: windows ? "windows" : "posix",
-        host: config?.["ssh:hostname"] || (connection === "local" ? "" : connection) || "",
-        user: config?.["ssh:user"] || "",
-        port: String(config?.["ssh:port"] || 22),
-        jumpHost: jump?.["ssh:hostname"] || firstJump || "",
-        jumpUser: jump?.["ssh:user"] || "",
-        jumpPort: String(jump?.["ssh:port"] || 22),
+        host: formatShareHost(config?.["ssh:hostname"], parsedTarget.host),
+        user: config?.["ssh:user"] || parsedTarget.user || "",
+        port: String(config?.["ssh:port"] || parsedTarget.port || 22),
+        jumpHost: formatShareHost(jump?.["ssh:hostname"], parsedJump.host),
+        jumpUser: jump?.["ssh:user"] || parsedJump.user || "",
+        jumpPort: String(jump?.["ssh:port"] || parsedJump.port || 22),
     };
 }
 

@@ -9,6 +9,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"fmt"
+	"github.com/NanmingTech/Termove/protocols/sessionhost/gitwork"
 	"io"
 	"net"
 	"os"
@@ -30,7 +31,10 @@ type viewer struct {
 func (v *viewer) close() { v.once.Do(func() { close(v.done); v.conn.Close() }) }
 
 type Server struct {
+	generation uint64
 	team       *teamRoom
+	ioLock     sync.Mutex
+	exitReady  chan struct{}
 	lock       sync.Mutex
 	info       Info
 	secret     string
@@ -78,7 +82,7 @@ func Start(id, name string, cols, rows int, callbacks Callbacks) (*Server, error
 	if err != nil {
 		return nil, err
 	}
-	info := Info{Version: Version, ID: id, Name: cleanLabel(name), Created: time.Now().UnixMilli(), Running: true, Cols: cols, Rows: rows}
+	info := Info{Claimed: callbacks.Standalone, Version: Version, ID: id, Name: cleanLabel(name), Created: time.Now().UnixMilli(), Running: true, Cols: cols, Rows: rows}
 	err = json.NewEncoder(f).Encode(record{Info: info, Secret: secret})
 	f.Close()
 	if err != nil {
@@ -90,7 +94,7 @@ func Start(id, name string, cols, rows int, callbacks Callbacks) (*Server, error
 		os.Remove(path)
 		return nil, err
 	}
-	s := &Server{info: info, secret: secret, path: path, socket: socket, listener: listener, screen: makeScreen(cols, rows), callbacks: callbacks, done: make(chan struct{}), replies: make(chan []byte, 32), finished: make(chan struct{})}
+	s := &Server{exitReady: make(chan struct{}), info: info, secret: secret, path: path, socket: socket, listener: listener, screen: makeScreen(cols, rows), callbacks: callbacks, done: make(chan struct{}), replies: make(chan []byte, 32), finished: make(chan struct{})}
 	go s.accept()
 	go s.paint()
 	go s.responses()
@@ -130,7 +134,11 @@ func (s *Server) Info() Info { s.lock.Lock(); defer s.lock.Unlock(); return s.in
 func (s *Server) RecordExitCode(code int) {
 	s.lock.Lock()
 	defer s.lock.Unlock()
+	if s.info.ExitCode == nil && s.exitReady != nil {
+		close(s.exitReady)
+	}
 	s.info.ExitCode = &code
+	s.dirty = true
 }
 
 func (s *Server) Legacy(fn func() error) error {
@@ -138,6 +146,8 @@ func (s *Server) Legacy(fn func() error) error {
 }
 
 func (s *Server) LegacyResize(cols, rows int, fn func() error) error {
+	s.ioLock.Lock()
+	defer s.ioLock.Unlock()
 	s.lock.Lock()
 	defer s.lock.Unlock()
 	if s.info.Claimed {
@@ -148,7 +158,46 @@ func (s *Server) LegacyResize(cols, rows int, fn func() error) error {
 		s.info.Cols, s.info.Rows = cols, rows
 		s.dirty = true
 	}
+	return s.withoutScreenLock(fn)
+}
+
+// Caller serializes ownership and I/O with ioLock. A ConPTY resize or an
+// echoing PTY write may require Write to drain output before it returns.
+func (s *Server) withoutScreenLock(fn func() error) error {
+	s.lock.Unlock()
+	defer s.lock.Lock()
 	return fn()
+}
+
+func (s *Server) inputLocked(data []byte) error {
+	return s.withoutScreenLock(func() error {
+		const chunkSize = 1024
+		for len(data) > 0 {
+			chunk := data
+			if len(chunk) > chunkSize {
+				chunk = chunk[:chunkSize]
+			}
+			if err := s.callbacks.Input(chunk); err != nil {
+				return err
+			}
+			data = data[len(chunk):]
+		}
+		return nil
+	})
+}
+
+func (s *Server) resizeLocked(cols, rows int) error {
+	return s.withoutScreenLock(func() error { return s.callbacks.Resize(cols, rows) })
+}
+
+func (s *Server) EndAfterEOF() {
+	if s.exitReady != nil {
+		select {
+		case <-s.exitReady:
+		case <-time.After(time.Second):
+		}
+	}
+	s.End()
 }
 
 func (s *Server) Write(p []byte) (int, error) {
@@ -174,6 +223,12 @@ func (s *Server) End() {
 	s.lock.Lock()
 	defer s.lock.Unlock()
 	s.info.Running = false
+	if s.team != nil {
+		s.releaseTeamControl("session ended")
+		for _, m := range s.team.members {
+			m.Requested = false
+		}
+	}
 	s.dirty = true
 	s.finishOnce.Do(func() { close(s.finished) })
 }
@@ -218,7 +273,7 @@ func (s *Server) serve(conn net.Conn) {
 	defer conn.Close()
 	conn.SetDeadline(time.Now().Add(5 * time.Second))
 	scan := bufio.NewScanner(conn)
-	scan.Buffer(make([]byte, 4096), MaxInput*2)
+	scan.Buffer(make([]byte, 4096), (1<<20)+4096)
 	enc := json.NewEncoder(conn)
 	fail := func(err error) { enc.Encode(Event{Type: "error", Error: err.Error()}) }
 	if !scan.Scan() {
@@ -235,6 +290,31 @@ func (s *Server) serve(conn net.Conn) {
 	}
 	if subtle.ConstantTimeCompare([]byte(req.Auth), []byte(s.secret)) != 1 {
 		fail(fmt.Errorf("session authentication failed"))
+		return
+	}
+	if req.Op == "git" {
+		if req.Git == nil || !s.Info().Running || s.callbacks.Directory == nil {
+			fail(fmt.Errorf("session workspace unavailable"))
+			return
+		}
+		q := *req.Git
+		if !q.ReadOnly() && !q.Confirmed {
+			fail(fmt.Errorf("confirmation required"))
+			return
+		}
+		if q.Cwd == "" {
+			q.Cwd = s.workspaceDirectory()
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		// Stop any child Git process if its requesting client disconnects.
+		go func() { io.Copy(io.Discard, conn); cancel() }()
+		conn.SetDeadline(time.Now().Add(125 * time.Second))
+		data, _ := json.Marshal(gitwork.Execute(ctx, q))
+		if len(data) > MaxMessage-128 {
+			data = []byte(`{"error":"size"}`)
+		}
+		enc.Encode(Event{Type: "git", Git: data})
 		return
 	}
 	if req.Op == "team" {
@@ -299,20 +379,20 @@ func (s *Server) query(op string) (Event, error) {
 	info := s.infoLocked()
 	switch op {
 	case "info":
-		return Event{Type: "info", Info: &info}, nil
+		return Event{Generation: s.generation, Type: "info", Info: &info}, nil
 	case "history":
 		return Event{Type: "history", Data: s.screen.scrollback() + s.screen.emulator.String() + "\n"}, nil
 	case "end":
 		if !s.info.Running {
 			return Event{Type: "ended"}, nil
 		}
-		s.callbacks.Terminate()
+		s.withoutScreenLock(func() error { s.callbacks.Terminate(); return nil })
 		return Event{Type: "ending"}, nil
 	case "legacyterminate":
 		if s.info.Claimed {
 			return Event{}, ErrTakenOver
 		}
-		s.callbacks.Terminate()
+		s.withoutScreenLock(func() error { s.callbacks.Terminate(); return nil })
 		return Event{Type: "ended"}, nil
 	default:
 		return Event{}, fmt.Errorf("unknown session operation")
@@ -320,6 +400,8 @@ func (s *Server) query(op string) (Event, error) {
 }
 
 func (s *Server) attach(conn net.Conn, req Request) (*viewer, Event, error) {
+	s.ioLock.Lock()
+	defer s.ioLock.Unlock()
 	s.lock.Lock()
 	defer s.lock.Unlock()
 	if !s.info.Running {
@@ -338,8 +420,11 @@ func (s *Server) attach(conn net.Conn, req Request) (*viewer, Event, error) {
 	if err != nil {
 		return nil, Event{}, err
 	}
-	if err := s.callbacks.Resize(req.Cols, req.Rows); err != nil {
+	if err := s.resizeLocked(req.Cols, req.Rows); err != nil {
 		return nil, Event{}, err
+	}
+	if !s.info.Running {
+		return nil, Event{}, fmt.Errorf("session ended during resize")
 	}
 	if !s.info.Claimed && s.callbacks.Takeover != nil {
 		s.callbacks.Takeover()
@@ -351,12 +436,13 @@ func (s *Server) attach(conn net.Conn, req Request) (*viewer, Event, error) {
 	if s.team != nil && s.team.controller != "" {
 		s.releaseTeamControl("owner took over")
 	}
+	s.generation++
 	s.owner = v
 	s.info.Claimed, s.info.Device = true, cleanLabel(req.Device)
 	s.info.Cols, s.info.Rows = req.Cols, req.Rows
 	s.screen.emulator.Resize(req.Cols, req.Rows)
 	info := s.info
-	return v, Event{Type: "attached", Info: &info, Lease: lease, Data: s.screen.frame()}, nil
+	return v, Event{Generation: s.generation, Type: "attached", Info: &info, Lease: lease, Data: s.screen.frame()}, nil
 }
 
 func (s *Server) detach(v *viewer) {
@@ -370,9 +456,11 @@ func (s *Server) detach(v *viewer) {
 }
 
 func (s *Server) input(v *viewer, req Request) error {
+	s.ioLock.Lock()
+	defer s.ioLock.Unlock()
 	s.lock.Lock()
 	defer s.lock.Unlock()
-	if s.owner != v || req.Lease != v.lease || req.Version != Version {
+	if !s.info.Running || s.owner != v || req.Lease != v.lease || req.Version != Version {
 		return ErrTakenOver
 	}
 	if req.Seq != v.seq+1 {
@@ -384,19 +472,19 @@ func (s *Server) input(v *viewer, req Request) error {
 		if len(req.Data) > MaxInput {
 			return fmt.Errorf("input too large")
 		}
-		return s.callbacks.Input(req.Data)
+		return s.inputLocked(req.Data)
 	case "resize":
 		if !validSize(req.Cols, req.Rows) {
 			return fmt.Errorf("invalid terminal size")
 		}
-		if err := s.callbacks.Resize(req.Cols, req.Rows); err != nil {
+		if err := s.resizeLocked(req.Cols, req.Rows); err != nil {
 			return err
 		}
 		s.screen.emulator.Resize(req.Cols, req.Rows)
 		s.info.Cols, s.info.Rows = req.Cols, req.Rows
 		s.dirty = true
 	case "terminate":
-		s.callbacks.Terminate()
+		s.withoutScreenLock(func() error { s.callbacks.Terminate(); return nil })
 	case "detach":
 	default:
 		return fmt.Errorf("unknown session operation")
@@ -470,10 +558,12 @@ func (s *Server) sendReplies() {
 }
 
 func (s *Server) reply(data []byte) {
+	s.ioLock.Lock()
+	defer s.ioLock.Unlock()
 	s.lock.Lock()
 	defer s.lock.Unlock()
 	if s.info.Claimed && s.info.Running {
-		s.callbacks.Input(data)
+		s.inputLocked(data)
 	}
 }
 
@@ -507,7 +597,7 @@ func (r Reader) Read(p []byte) (int, error) {
 		r.Host.Write(p[:n])
 	}
 	if err != nil {
-		r.Host.End()
+		r.Host.EndAfterEOF()
 	}
 	return n, err
 }

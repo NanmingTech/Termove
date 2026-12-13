@@ -179,6 +179,7 @@ type WshRpcInterface interface {
 	GetFocusedBlockDataCommand(ctx context.Context) (*FocusedBlockData, error)
 
 	// git
+	GitWorkCommand(ctx context.Context, data string) (string, error)
 	GitStatusCommand(ctx context.Context, data CommandGitStatusData) (*GitStatusData, error)
 	GitDiffCommand(ctx context.Context, data CommandGitDiffData) (*CommandGitDiffRtnData, error)
 	GitFileDiffCommand(ctx context.Context, data CommandGitFileDiffData) (*CommandGitFileDiffRtnData, error)

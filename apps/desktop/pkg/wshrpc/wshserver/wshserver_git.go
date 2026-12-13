@@ -5,6 +5,9 @@ package wshserver
 
 import (
 	"context"
+	"encoding/json"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat"
+	"github.com/NanmingTech/Termove/protocols/sessionhost/gitwork"
 
 	gitops "github.com/NanmingTech/Termove/apps/desktop/pkg/git"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
@@ -88,4 +91,17 @@ func (ws *WshServer) GitCommitCommand(ctx context.Context, data wshrpc.CommandGi
 		Hash:   result.Hash,
 		Output: result.Output,
 	}, nil
+}
+
+func (ws *WshServer) GitWorkCommand(ctx context.Context, data string) (string, error) {
+	var q gitwork.Request
+	if json.Unmarshal([]byte(data), &q) == nil && q.Op == "generate" {
+		draft, e := aiusechat.GitDraft(ctx, q.Name, q.Message, q.Flag)
+		if e != nil {
+			return `{"error":"ai"}`, nil
+		}
+		out, _ := json.Marshal(gitwork.Response{Data: draft})
+		return string(out), nil
+	}
+	return gitwork.JSON(ctx, data), nil
 }

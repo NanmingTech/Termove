@@ -18,7 +18,7 @@ import (
 
 func (ws *WshServer) SessionTaskCommand(ctx context.Context, data wshrpc.SessionTaskRequest) (string, error) {
 	if !conncontroller.IsLocalConnName(data.Connection) {
-		if err := conncontroller.EnsureConnection(ctx, data.Connection); err != nil {
+		if err := ws.ConnEnsureCommand(ctx, wshrpc.ConnExtData{ConnName: data.Connection}); err != nil {
 			return "", err
 		}
 		return wshclient.RemoteSessionTaskCommand(wshclient.GetBareRpcClient(), data, &wshrpc.RpcOpts{Route: wshutil.MakeConnectionRouteId(data.Connection), Timeout: 10000})
@@ -36,7 +36,7 @@ func localSessionHelper() string {
 
 func (ws *WshServer) SessionDevicesCommand(ctx context.Context, data wshrpc.SessionDeviceRequest) (*wshrpc.SessionDeviceList, error) {
 	if !conncontroller.IsLocalConnName(data.Connection) {
-		if err := conncontroller.EnsureConnection(ctx, data.Connection); err != nil {
+		if err := ws.ConnEnsureCommand(ctx, wshrpc.ConnExtData{ConnName: data.Connection}); err != nil {
 			return nil, err
 		}
 		return wshclient.RemoteSessionDevicesCommand(wshclient.GetBareRpcClient(), data, &wshrpc.RpcOpts{Route: wshutil.MakeConnectionRouteId(data.Connection), Timeout: 10000})
@@ -47,7 +47,7 @@ func (ws *WshServer) SessionDevicesCommand(ctx context.Context, data wshrpc.Sess
 
 func (ws *WshServer) SessionTeamCommand(ctx context.Context, data wshrpc.SessionTeamRequest) (*wshrpc.SessionTeamRoster, error) {
 	if !conncontroller.IsLocalConnName(data.Connection) {
-		if err := conncontroller.EnsureConnection(ctx, data.Connection); err != nil {
+		if err := ws.ConnEnsureCommand(ctx, wshrpc.ConnExtData{ConnName: data.Connection}); err != nil {
 			return nil, err
 		}
 		return wshclient.RemoteSessionTeamCommand(wshclient.GetBareRpcClient(), data, &wshrpc.RpcOpts{Route: wshutil.MakeConnectionRouteId(data.Connection), Timeout: 10000})
@@ -58,7 +58,7 @@ func (ws *WshServer) SessionTeamCommand(ctx context.Context, data wshrpc.Session
 
 func (ws *WshServer) SessionListCommand(ctx context.Context, data wshrpc.SessionRequest) (*wshrpc.SessionListData, error) {
 	if !conncontroller.IsLocalConnName(data.Connection) {
-		if err := conncontroller.EnsureConnection(ctx, data.Connection); err != nil {
+		if err := ws.ConnEnsureCommand(ctx, wshrpc.ConnExtData{ConnName: data.Connection}); err != nil {
 			return nil, err
 		}
 		return wshclient.RemoteSessionListCommand(wshclient.GetBareRpcClient(), &wshrpc.RpcOpts{Route: wshutil.MakeConnectionRouteId(data.Connection), Timeout: 10000})
@@ -76,7 +76,7 @@ func (ws *WshServer) SessionListCommand(ctx context.Context, data wshrpc.Session
 
 func (ws *WshServer) SessionCreateCommand(ctx context.Context, data wshrpc.SessionRequest) (*wshrpc.SessionInfo, error) {
 	if !conncontroller.IsLocalConnName(data.Connection) {
-		if err := conncontroller.EnsureConnection(ctx, data.Connection); err != nil {
+		if err := ws.ConnEnsureCommand(ctx, wshrpc.ConnExtData{ConnName: data.Connection}); err != nil {
 			return nil, err
 		}
 		return wshclient.RemoteSessionCreateCommand(wshclient.GetBareRpcClient(), data, &wshrpc.RpcOpts{Route: wshutil.MakeConnectionRouteId(data.Connection), Timeout: 15000})

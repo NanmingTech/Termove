@@ -23,9 +23,12 @@ struct HostScreen: View {
   @State private var hostName = ""
   @State private var credentialOrigin = ""
   @State private var hasSavedKey = false
+  @State private var hasSavedGitKey = false
   @State private var drafts = [String: String]()
   @State private var linkText = ""
   @State private var prompt: Prompt?
+  @State private var coverLinkPrompt: URL?
+  @State private var terminalCoverPresented = false
   @Environment(\.scenePhase) private var phase
   @Environment(\.horizontalSizeClass) private var sizeClass
   @State private var columns = NavigationSplitViewVisibility.all
@@ -52,6 +55,7 @@ struct HostScreen: View {
     credentialOrigin = origin
     let stored = DeviceKey.read(origin)
     hasSavedKey = !stored.isEmpty
+    hasSavedGitKey = !origin.isEmpty && !DeviceKey.read("github:" + origin).isEmpty
     credential = drafts[origin] ?? stored
     error = ""
   }
@@ -93,7 +97,7 @@ struct HostScreen: View {
     do {
       let current = try await client.sessions()
       guard relay?.origin == client.origin else { return }
-      sessions = current
+      if sessions != current { sessions = current }
       error = ""
       openPending()
     } catch { if relay?.origin == client.origin { self.error = error.localizedDescription } }
@@ -101,7 +105,7 @@ struct HostScreen: View {
 
   func openPending() {
     guard let pendingID, relay != nil else { return }
-    if let item = sessions.first(where: { $0.id == pendingID }) {
+    if let item = sessions.first(where: { $0.id.caseInsensitiveCompare(pendingID) == .orderedSame }) {
       selected = item
     } else {
       error = "The linked session was not found on this relay."
@@ -110,8 +114,24 @@ struct HostScreen: View {
     pairingHost = nil
   }
 
+  private func handleIncomingURL(_ url: URL) {
+    if relay == nil && credential.isEmpty && selected == nil && !terminalCoverPresented {
+      receive(url)
+      return
+    }
+    let hasCompactPreviewCover =
+      !(UIDevice.current.userInterfaceIdiom == .pad && sizeClass == .regular) && selected != nil
+    if terminalCoverPresented || hasCompactPreviewCover {
+      coverLinkPrompt = url
+    } else {
+      prompt = .open(url)
+    }
+  }
+
   func receive(_ url: URL) {
-    if url.scheme == "termove", url.host == "relay", url.path == "/v1", url.user == nil,
+    let scheme = url.scheme?.lowercased()
+    let urlHost = url.host?.lowercased()
+    if scheme == "termove", urlHost == "relay", url.path == "/v1", url.user == nil,
       url.password == nil, url.port == nil, url.fragment == nil,
       let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
       q.allSatisfy({ ["endpoint", "id"].contains($0.name) }),
@@ -120,9 +140,12 @@ struct HostScreen: View {
       let parsed = try? Relay(target, token: "validate-address"), parsed.origin.scheme == "https"
     {
       let requested = q.first(where: { $0.name == "id" })?.value
-      if let requested, UUID(uuidString: requested) == nil { error = "Invalid task in the pairing link."; return }
+      if let requested, UUID(uuidString: requested) == nil {
+        error = "Invalid task in the pairing link."
+        return
+      }
       selected = nil
-      pendingID = requested
+      pendingID = requested?.lowercased()
       if relay?.origin == parsed.origin {
         Task { await refresh() }
         return
@@ -133,37 +156,93 @@ struct HostScreen: View {
       pairingHost = parsed.origin.host
       return
     }
-    guard url.scheme == "termove", url.host == "session", url.path == "/v1",
+    guard scheme == "termove", urlHost == "session", url.path == "/v1",
+      url.user == nil, url.password == nil, url.port == nil, url.fragment == nil,
       let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
-      let id = q.first(where: { $0.name == "id" })?.value, UUID(uuidString: id) != nil
-    else { error = "This pairing link is invalid. Open a personal relay link from the host."; return }
-    pendingID = id
-    pairingHost = q.first(where: { $0.name == "host" })?.value
+      Set(q.map(\.name)).count == q.count
+    else {
+      error = "This pairing link is invalid. Open a personal relay link from the host."
+      return
+    }
+    let sshHost = q.first(where: { $0.name == "host" })?.value?.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard let id = q.first(where: { $0.name == "id" })?.value else {
+      if let sshHost, !sshHost.isEmpty {
+        selected = nil
+        pendingID = nil
+        pairingHost = sshHost
+        error = "This is an SSH host link for \(sshHost). On iPhone and iPad, open Manage relay devices on that host to pair via HTTPS relay."
+      } else {
+        error = "This pairing link is invalid. Open a personal relay link from the host."
+      }
+      return
+    }
+    guard UUID(uuidString: id) != nil else {
+      error = "Invalid task in the pairing link."
+      return
+    }
+    pendingID = id.lowercased()
+    pairingHost = sshHost
     selected = nil
-    if relay != nil { Task { await refresh() } }
+    if let activeRelay = relay {
+      let activeHost = activeRelay.origin.host?.lowercased()
+      let targetHost = sshHost?.trimmingCharacters(in: CharacterSet(charactersIn: "[]")).lowercased()
+      if targetHost == nil || targetHost?.isEmpty == true || activeHost == targetHost {
+        Task { await refresh() }
+      } else if let sshHost {
+        error = "Linked session is on \(sshHost). Tap Change host to connect to the relay for \(sshHost)."
+      }
+    }
   }
 
   var body: some View {
-    if UIDevice.current.userInterfaceIdiom == .pad && sizeClass == .regular {
-      NavigationSplitView(columnVisibility: $columns) {
-        hostList.navigationSplitViewColumnWidth(min: 260, ideal: 320)
-      } detail: {
-        NavigationStack {
-          if let relay, let item = selected {
-            PreviewScreen(relay: relay, session: sessions.first { $0.id == item.id } ?? item, close: { selected = nil }).id(item.id)
-          } else { Text("Choose a session to preview its latest output.") }
-        }
-      }.navigationSplitViewStyle(.balanced)
-    } else {
-      NavigationStack { hostList }
-        .fullScreenCover(item: $selected) { item in
-          if let relay {
+    Group {
+      if UIDevice.current.userInterfaceIdiom == .pad && sizeClass == .regular {
+        GeometryReader { geometry in
+          NavigationSplitView(columnVisibility: $columns) {
+            hostList.navigationSplitViewColumnWidth(min: 260, ideal: 320)
+          } detail: {
             NavigationStack {
-              PreviewScreen(relay: relay, session: sessions.first { $0.id == item.id } ?? item,
-                            close: { selected = nil })
+              if let relay, let item = selected {
+                PreviewScreen(
+                  relay: relay,
+                  session: sessions.first { $0.id == item.id } ?? item,
+                  close: { selected = nil },
+                  incomingLink: $coverLinkPrompt,
+                  terminalPresented: $terminalCoverPresented,
+                  onConfirmLink: { url in receive(url) }
+                ).id(item.id)
+              } else {
+                Text("Choose a session to preview its latest output.")
+              }
+            }
+          }.navigationSplitViewStyle(.balanced)
+            .onChange(of: selected?.id) { _ in
+              columns = selected != nil && geometry.size.width < 840 ? .detailOnly : .all
+            }
+            .onChange(of: geometry.size.width) { width in
+              columns = selected != nil && width < 840 ? .detailOnly : .all
+            }
+        }
+      } else {
+        NavigationStack { hostList }
+          .fullScreenCover(item: $selected) { item in
+            if let relay {
+              NavigationStack {
+                PreviewScreen(
+                  relay: relay,
+                  session: sessions.first { $0.id == item.id } ?? item,
+                  close: { selected = nil },
+                  incomingLink: $coverLinkPrompt,
+                  terminalPresented: $terminalCoverPresented,
+                  onConfirmLink: { url in receive(url) }
+                )
+              }
             }
           }
-        }
+      }
+    }
+    .onOpenURL { url in
+      handleIncomingURL(url)
     }
   }
 
@@ -219,9 +298,21 @@ struct HostScreen: View {
               .textContentType(.URL).keyboardType(.URL).textInputAutocapitalization(.never)
               .autocorrectionDisabled()
               .onChange(of: origin) { newOrigin in
-                hasSavedKey = !newOrigin.isEmpty && !DeviceKey.read(newOrigin).isEmpty
+                hasSavedKey = false
+                hasSavedGitKey = false
                 if let savedName = hosts[newOrigin] { hostName = savedName }
                 else if hosts.values.contains(hostName) { hostName = "" }
+              }
+              .task(id: origin) {
+                let endpoint = origin
+                guard !endpoint.isEmpty else { return }
+                do { try await Task.sleep(nanoseconds: 250_000_000) } catch { return }
+                let stored = await Task.detached {
+                  (!DeviceKey.read(endpoint).isEmpty, !DeviceKey.read("github:" + endpoint).isEmpty)
+                }.value
+                guard !Task.isCancelled, origin == endpoint else { return }
+                hasSavedKey = stored.0
+                hasSavedGitKey = stored.1
               }
             SecureField("Device credential", text: Binding(get: { credentialForAddress }, set: {
               if !credentialOrigin.isEmpty { drafts[credentialOrigin] = credential }
@@ -233,9 +324,26 @@ struct HostScreen: View {
               .disabled(origin.isEmpty)
               .onSubmit { if !busy { Task { await connect() } } }
             if hasSavedKey {
-              Button("Use saved credential") { credential = DeviceKey.read(origin); credentialOrigin = origin }
+              Button("Use saved credential") {
+                if !credentialOrigin.isEmpty && credentialOrigin != origin {
+                  drafts[credentialOrigin] = credential
+                }
+                let stored = DeviceKey.read(origin)
+                drafts[origin] = stored
+                credential = stored
+                credentialOrigin = origin
+              }
               Button("Delete saved credential…", role: .destructive) { prompt = .removeKey(origin) }
                 .accessibilityIdentifier("remove-credential")
+            }
+            if hasSavedGitKey {
+              Button("Clear GitHub credential", role: .destructive) {
+                do {
+                  try DeviceKey.forget("github:" + origin)
+                  hasSavedGitKey = false
+                  error = "Saved credential removed from this device."
+                } catch { self.error = error.localizedDescription }
+              }
             }
             Toggle("Save credential in Keychain", isOn: $remember)
           } header: {
@@ -298,9 +406,6 @@ struct HostScreen: View {
           }.accessibilityLabel("Refresh sessions").disabled(busy)
         }
       }
-      .onOpenURL { url in
-        if relay == nil && credential.isEmpty { receive(url) } else { prompt = .open(url) }
-      }
       .alert(prompt?.title ?? "", isPresented: Binding(get: { prompt != nil }, set: { if !$0 { prompt = nil } }), presenting: prompt) { choice in
         confirmationActions(choice)
         Button("Cancel", role: .cancel) {}.accessibilityIdentifier("cancel-host-prompt")
@@ -347,6 +452,7 @@ struct HostScreen: View {
       Button("Open link") { receive(link) }.accessibilityIdentifier("confirm-open-link")
     case .leave:
       Button("Change host") {
+        hasSavedGitKey = !origin.isEmpty && !DeviceKey.read("github:" + origin).isEmpty
         relay = nil
         sessions = []
         selected = nil
@@ -367,9 +473,13 @@ struct HostScreen: View {
 }
 
 struct PreviewScreen: View {
+  @State private var gitOpen = false
   let relay: Relay
   let session: RemoteSession
   var close: (() -> Void)? = nil
+  @Binding var incomingLink: URL?
+  @Binding var terminalPresented: Bool
+  var onConfirmLink: ((URL) -> Void)? = nil
   @State private var history: String?
   @State private var failure = ""
   @State private var confirming = false
@@ -378,6 +488,22 @@ struct PreviewScreen: View {
   @State private var takeoverError = ""
   @State private var attached = false
   @Environment(\.dismiss) private var dismiss
+
+  init(
+    relay: Relay,
+    session: RemoteSession,
+    close: (() -> Void)? = nil,
+    incomingLink: Binding<URL?> = .constant(nil),
+    terminalPresented: Binding<Bool> = .constant(false),
+    onConfirmLink: ((URL) -> Void)? = nil
+  ) {
+    self.relay = relay
+    self.session = session
+    self.close = close
+    self._incomingLink = incomingLink
+    self._terminalPresented = terminalPresented
+    self.onConfirmLink = onConfirmLink
+  }
 
   func preview() async {
     history = nil
@@ -391,7 +517,11 @@ struct PreviewScreen: View {
     takeoverError = ""
     defer { checkingController = false }
     do {
-      guard let current = try await relay.sessions().first(where: { $0.id == session.id && $0.running }) else {
+      guard
+        let current = try await relay.sessions().first(where: {
+          $0.id.caseInsensitiveCompare(session.id) == .orderedSame && $0.running
+        })
+      else {
         takeoverError = String(localized: "Task ended")
         return
       }
@@ -410,6 +540,7 @@ struct PreviewScreen: View {
           ).textSelection(.enabled).accessibilityIdentifier("preview-output").id("output")
         }.onAppear { proxy.scrollTo("output", anchor: .bottomLeading) }
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        Button("Git") { gitOpen = true }.accessibilityIdentifier("session-git")
         Button("Refresh preview") { Task { await preview() } }.accessibilityIdentifier("refresh-preview")
         if session.running {
           Button("Take control") { Task { await reviewTakeover() } }
@@ -430,17 +561,48 @@ struct PreviewScreen: View {
       .toolbar { ToolbarItem(placement: .cancellationAction) {
         Button("Close") { if let close { close() } else { dismiss() } }.accessibilityIdentifier("close-preview")
       } }
-      .confirmationDialog(
-        "Take control of this session?", isPresented: $confirming, titleVisibility: .visible
-      ) {
+      .alert("Take control of this session?", isPresented: $confirming) {
+        Button("Cancel", role: .cancel) {}
         Button("Take control") { attached = true }.accessibilityIdentifier("confirm-takeover")
       } message: {
         Text("Current controller: \(takeoverController). Taking control disconnects any active controller. The task keeps running.")
       }
+      .fullScreenCover(isPresented: $gitOpen) { GitScreen(relay: relay, session: session) }
       .fullScreenCover(isPresented: $attached) {
         NavigationStack {
-          TerminalScreen(relay: relay, session: session)
+          TerminalScreen(
+            relay: relay,
+            session: session,
+            incomingLink: $incomingLink,
+            onConfirmLink: { url in
+              attached = false
+              terminalPresented = false
+              if let close { close() } else { dismiss() }
+              onConfirmLink?(url)
+            }
+          )
         }
+      }
+      .alert(
+        "Open this pairing link?",
+        isPresented: Binding(
+          get: { !attached && incomingLink != nil },
+          set: { if !$0 && !attached { incomingLink = nil } }
+        ),
+        presenting: incomingLink
+      ) { link in
+        Button("Open link") {
+          incomingLink = nil
+          if let close { close() } else { dismiss() }
+          onConfirmLink?(link)
+        }.accessibilityIdentifier("confirm-open-link")
+        Button("Cancel", role: .cancel) { incomingLink = nil }.accessibilityIdentifier("cancel-host-prompt")
+      } message: { _ in
+        Text("Review the host and authenticate independently before taking control.")
+      }
+      .onChange(of: attached) { terminalPresented = $0 }
+      .onDisappear {
+        if !attached { terminalPresented = false }
       }
       .task { await preview() }
   }

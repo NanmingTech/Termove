@@ -23,14 +23,14 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kevinburke/ssh_config"
-	"github.com/skeema/knownhosts"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/blocklogger"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/panichandler"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/secretstore"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/trimquotes"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/userinput"
-	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/shellutil"
+	"github.com/kevinburke/ssh_config"
+	"github.com/skeema/knownhosts"
+
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/utilfn"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/utilds"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wavebase"
@@ -754,11 +754,11 @@ func createHostKeyCallback(ctx context.Context, sshKeywords *wconfig.ConnKeyword
 	return waveHostKeyCallback, hostKeyAlgorithms, nil
 }
 
-func createClientConfig(connCtx context.Context, sshKeywords *wconfig.ConnKeywords, debugInfo *ConnectionDebugInfo) (*ssh.ClientConfig, error) {
+func createClientConfig(connCtx context.Context, sshKeywords *wconfig.ConnKeywords, debugInfo *ConnectionDebugInfo, agentConn *net.Conn) (*ssh.ClientConfig, error) {
 	chosenUser := utilfn.SafeDeref(sshKeywords.SshUser)
 	chosenHostName := utilfn.SafeDeref(sshKeywords.SshHostName)
 	chosenPort := utilfn.SafeDeref(sshKeywords.SshPort)
-	remoteName := xknownhosts.Normalize(chosenHostName + ":" + chosenPort)
+	remoteName := xknownhosts.Normalize(net.JoinHostPort(strings.Trim(chosenHostName, "[]"), chosenPort))
 	if chosenUser != "" {
 		remoteName = chosenUser + "@" + remoteName
 	}
@@ -768,12 +768,16 @@ func createClientConfig(connCtx context.Context, sshKeywords *wconfig.ConnKeywor
 
 	// IdentitiesOnly indicates that only the keys listed in the identity and certificate files or passed as arguments should be used, even if there are matches in the SSH Agent, PKCS11Provider, or SecurityKeyProvider. See https://man.openbsd.org/ssh_config#IdentitiesOnly
 	// TODO: Update if we decide to support PKCS11Provider and SecurityKeyProvider
-	agentPath := strings.TrimSpace(utilfn.SafeDeref(sshKeywords.SshIdentityAgent))
+	agentPath, err := identityAgentPath(utilfn.SafeDeref(sshKeywords.SshIdentityAgent))
+	if err != nil {
+		return nil, err
+	}
 	if !utilfn.SafeDeref(sshKeywords.SshIdentitiesOnly) && agentPath != "" {
 		conn, err := dialIdentityAgent(agentPath)
 		if err != nil {
 			log.Printf("Failed to open Identity Agent Socket %q: %v", agentPath, err)
 		} else {
+			*agentConn = conn
 			agentClient = agent.NewClient(conn)
 			authSockSigners, _ = agentClient.Signers()
 		}
@@ -829,7 +833,7 @@ func createClientConfig(connCtx context.Context, sshKeywords *wconfig.ConnKeywor
 		return nil, err
 	}
 
-	networkAddr := chosenHostName + ":" + chosenPort
+	networkAddr := net.JoinHostPort(strings.Trim(chosenHostName, "[]"), chosenPort)
 	return &ssh.ClientConfig{
 		User:              chosenUser,
 		Auth:              authMethods,
@@ -923,10 +927,28 @@ func ConnectToClient(connCtx context.Context, opts *SSHOpts, currentClient *ssh.
 	// - since they append, the order is reversed
 	// - there is no reason to not include the internal config
 	// - they are never part of the parsedKeywords
-	sshKeywords.SshIdentityFile = append(sshKeywords.SshIdentityFile, connFlags.SshIdentityFile...)
-	sshKeywords.SshIdentityFile = append(sshKeywords.SshIdentityFile, internalSshConfigKeywords.SshIdentityFile...)
-	sshKeywords.SshIdentityFile = append(sshKeywords.SshIdentityFile, sshConfigKeywords.SshIdentityFile...)
+	var identities []string
+	if connFlags != nil {
+		identities = append(identities, connFlags.SshIdentityFile...)
+	}
+	identities = append(identities, internalSshConfigKeywords.SshIdentityFile...)
+	identities = append(identities, sshConfigKeywords.SshIdentityFile...)
+	sshKeywords.SshIdentityFile = nil
+	for _, key := range identities {
+		if !utilfn.ContainsStr(sshKeywords.SshIdentityFile, key) {
+			sshKeywords.SshIdentityFile = append(sshKeywords.SshIdentityFile, key)
+		}
+	}
 
+	var hops []*ssh.Client
+	connected := false
+	defer func() {
+		if !connected {
+			for j := len(hops) - 1; j >= 0; j-- {
+				hops[j].Close()
+			}
+		}
+	}()
 	for _, proxyName := range sshKeywords.SshProxyJump {
 		proxyOpts, err := ParseOpts(proxyName)
 		if err != nil {
@@ -945,15 +967,31 @@ func ConnectToClient(connCtx context.Context, opts *SSHOpts, currentClient *ssh.
 			// (this can cause a recursive nested context that's arbitrarily deep)
 			return nil, jumpNum, err
 		}
+		hops = append(hops, debugInfo.CurrentClient)
 	}
-	clientConfig, err := createClientConfig(connCtx, sshKeywords, debugInfo)
+	var agentConn net.Conn
+	defer func() {
+		if agentConn != nil {
+			agentConn.Close()
+		}
+	}()
+	clientConfig, err := createClientConfig(connCtx, sshKeywords, debugInfo, &agentConn)
 	if err != nil {
 		return nil, debugInfo.JumpNum, ConnectionError{ConnectionDebugInfo: debugInfo, Err: err}
 	}
-	networkAddr := utilfn.SafeDeref(sshKeywords.SshHostName) + ":" + utilfn.SafeDeref(sshKeywords.SshPort)
+	networkAddr := net.JoinHostPort(strings.Trim(utilfn.SafeDeref(sshKeywords.SshHostName), "[]"), utilfn.SafeDeref(sshKeywords.SshPort))
 	client, err := connectInternal(connCtx, networkAddr, clientConfig, debugInfo.CurrentClient)
 	if err != nil {
 		return client, debugInfo.JumpNum, ConnectionError{ConnectionDebugInfo: debugInfo, Err: err}
+	}
+	connected = true
+	if len(hops) > 0 {
+		go func() {
+			client.Wait()
+			for j := len(hops) - 1; j >= 0; j-- {
+				hops[j].Close()
+			}
+		}()
 	}
 	return client, debugInfo.JumpNum, nil
 }
@@ -982,7 +1020,7 @@ func findSshConfigKeywords(hostPattern string) (connKeywords *wconfig.ConnKeywor
 		if err != nil {
 			return nil, err
 		}
-		userClean = userDetails.Username
+		userClean = defaultSSHUser(userDetails.Username, runtime.GOOS)
 	}
 	sshKeywords.SshUser = &userClean
 
@@ -995,7 +1033,7 @@ func findSshConfigKeywords(hostPattern string) (connKeywords *wconfig.ConnKeywor
 	if hostNameProcessed == "" {
 		sshKeywords.SshHostName = &hostPattern
 	} else {
-		sshKeywords.SshHostName = &hostNameRaw
+		sshKeywords.SshHostName = &hostNameProcessed
 	}
 
 	portRaw, err := TermoveSshConfigUserSettings().GetStrict(hostPattern, "Port")
@@ -1058,36 +1096,7 @@ func findSshConfigKeywords(hostPattern string) (connKeywords *wconfig.ConnKeywor
 	if err != nil {
 		return nil, err
 	}
-	if identityAgentRaw == "" {
-		if runtime.GOOS == "windows" {
-			sshKeywords.SshIdentityAgent = utilfn.Ptr(`\\.\pipe\openssh-ssh-agent`)
-		} else {
-			shellPath := shellutil.DetectLocalShellPath()
-			authSockCommand := exec.Command(shellPath, "-c", "echo ${SSH_AUTH_SOCK}")
-			sshAuthSock, err := authSockCommand.Output()
-			if err == nil {
-				trimmedSock := strings.TrimSpace(string(sshAuthSock))
-				if trimmedSock == "" {
-					log.Printf("SSH_AUTH_SOCK is empty in shell environment")
-				} else {
-					agentPath, err := wavebase.ExpandHomeDir(trimquotes.TryTrimQuotes(trimmedSock))
-					if err != nil {
-						return nil, err
-					}
-					sshKeywords.SshIdentityAgent = utilfn.Ptr(agentPath)
-				}
-			} else {
-				log.Printf("unable to find SSH_AUTH_SOCK: %v\n", err)
-			}
-		}
-	} else {
-		agentPath, err := wavebase.ExpandHomeDir(trimquotes.TryTrimQuotes(identityAgentRaw))
-		if err != nil {
-			return nil, err
-		}
-		sshKeywords.SshIdentityAgent = utilfn.Ptr(agentPath)
-	}
-
+	sshKeywords.SshIdentityAgent = utilfn.Ptr(trimquotes.TryTrimQuotes(identityAgentRaw))
 	proxyJumpRaw, err := TermoveSshConfigUserSettings().GetStrict(hostPattern, "ProxyJump")
 	if err != nil {
 		return nil, err
@@ -1115,7 +1124,7 @@ func findSshDefaults(hostPattern string) (connKeywords *wconfig.ConnKeywords, ou
 	if err != nil {
 		return nil, err
 	}
-	sshKeywords.SshUser = &userDetails.Username
+	sshKeywords.SshUser = utilfn.Ptr(defaultSSHUser(userDetails.Username, runtime.GOOS))
 	sshKeywords.SshHostName = &hostPattern
 	sshKeywords.SshPort = utilfn.Ptr(ssh_config.Default("Port"))
 	sshKeywords.SshIdentityFile = ssh_config.DefaultAll("IdentityFile", hostPattern, ssh_config.DefaultUserSettings) // use the sshconfig here. should be different later
@@ -1126,7 +1135,7 @@ func findSshDefaults(hostPattern string) (connKeywords *wconfig.ConnKeywords, ou
 	sshKeywords.SshPreferredAuthentications = strings.Split(ssh_config.Default("PreferredAuthentications"), ",")
 	sshKeywords.SshAddKeysToAgent = utilfn.Ptr(false)
 	sshKeywords.SshIdentitiesOnly = utilfn.Ptr(false)
-	sshKeywords.SshIdentityAgent = utilfn.Ptr(ssh_config.Default("IdentityAgent"))
+	sshKeywords.SshIdentityAgent = utilfn.Ptr("")
 	sshKeywords.SshProxyJump = []string{}
 	sshKeywords.SshUserKnownHostsFile = strings.Fields(ssh_config.Default("UserKnownHostsFile"))
 	sshKeywords.SshGlobalKnownHostsFile = strings.Fields(ssh_config.Default("GlobalKnownHostsFile"))
@@ -1144,7 +1153,11 @@ func (opts SSHOpts) String() string {
 	if opts.SSHUser != "" {
 		stringRepr = opts.SSHUser + "@"
 	}
-	stringRepr = stringRepr + opts.SSHHost
+	if strings.Contains(opts.SSHHost, ":") {
+		stringRepr += "[" + strings.Trim(opts.SSHHost, "[]") + "]"
+	} else {
+		stringRepr += opts.SSHHost
+	}
 	if opts.SSHPort != "22" && opts.SSHPort != "" {
 		stringRepr = stringRepr + ":" + fmt.Sprint(opts.SSHPort)
 	}
@@ -1208,4 +1221,31 @@ func mergeKeywords(oldKeywords *wconfig.ConnKeywords, newKeywords *wconfig.ConnK
 	}
 
 	return &outKeywords
+}
+
+func defaultSSHUser(name, platform string) string {
+	if platform == "windows" {
+		return name[strings.LastIndexByte(name, '\\')+1:]
+	}
+	return name
+}
+func identityAgentPath(raw string) (string, error) {
+	value := strings.TrimSpace(raw)
+	if strings.EqualFold(value, "none") {
+		return "", nil
+	}
+	if value == "" || value == "SSH_AUTH_SOCK" || value == "$SSH_AUTH_SOCK" {
+		value = os.Getenv("SSH_AUTH_SOCK")
+		if value == "" {
+			if runtime.GOOS == "windows" {
+				return "\\\\.\\pipe\\openssh-ssh-agent", nil
+			}
+			out, _ := exec.Command("/bin/sh", "-lc", "printf %s \"$SSH_AUTH_SOCK\"").Output()
+			value = strings.TrimSpace(string(out))
+		}
+	}
+	if value == "" {
+		return "", nil
+	}
+	return wavebase.ExpandHomeDir(value)
 }

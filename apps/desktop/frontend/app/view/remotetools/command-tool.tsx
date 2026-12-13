@@ -6,6 +6,7 @@ import type { TermoveEnv } from "@/app/waveenv/waveenv";
 import { cn } from "@/util/util";
 import { useEffect, useRef, useState } from "react";
 import {
+    type HostChoice,
     RemoteDangerBtnClass,
     RemoteInputClass,
     RemotePrimaryBtnClass,
@@ -34,10 +35,12 @@ type CommandResultItem = {
 export function CommandTool({
     env,
     hosts = [],
+    hostChoices,
     config,
 }: {
     env: TermoveEnv;
     hosts?: string[];
+    hostChoices?: HostChoice[];
     config?: string;
 }) {
     const ui = useUiText();
@@ -61,6 +64,11 @@ export function CommandTool({
     useEffect(() => setPlan(null), [config]);
 
     const cleanKnownHosts = hosts.filter((h) => h && !h.includes("://") && h !== "*");
+    const quickPickChoices: HostChoice[] =
+        hostChoices && hostChoices.length > 0
+            ? hostChoices.filter((item) => item.value && !item.value.includes("://") && item.value !== "*")
+            : cleanKnownHosts.map((h) => ({ value: h, label: h }));
+    const labelFor = (hostName: string) => quickPickChoices.find((c) => c.value === hostName)?.label ?? hostName;
     const selectedTargets = parseTargetList(targets);
 
     function toggleKnownHost(hostName: string) {
@@ -138,17 +146,17 @@ export function CommandTool({
                     <label htmlFor="remote-batch-hosts" className="block text-xs font-medium text-secondary">
                         {ui("Target OpenSSH hosts (1–16, one per line)", "目标 OpenSSH 主机（1–16 台，每行一个）")}
                     </label>
-                    {cleanKnownHosts.length > 0 && (
+                    {quickPickChoices.length > 0 && (
                         <div className="flex flex-wrap items-center gap-1 pb-1">
                             <span className="text-[11px] text-muted mr-0.5">{ui("Quick pick:", "快捷添加：")}</span>
-                            {cleanKnownHosts.slice(0, 12).map((h) => {
-                                const active = selectedTargets.includes(h);
+                            {quickPickChoices.slice(0, 12).map((item) => {
+                                const active = selectedTargets.includes(item.value);
                                 return (
                                     <button
-                                        key={h}
+                                        key={item.value}
                                         type="button"
                                         disabled={busy}
-                                        onClick={() => toggleKnownHost(h)}
+                                        onClick={() => toggleKnownHost(item.value)}
                                         className={cn(
                                             "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] transition-colors cursor-pointer disabled:opacity-40",
                                             active
@@ -157,7 +165,7 @@ export function CommandTool({
                                         )}
                                     >
                                         <i className={cn("fa text-[9px]", active ? "fa-check" : "fa-plus")} aria-hidden="true" />
-                                        <span>{h}</span>
+                                        <span>{item.label}</span>
                                     </button>
                                 );
                             })}
@@ -252,7 +260,7 @@ export function CommandTool({
                                 key={h}
                                 className="rounded-md border border-amber-400/30 bg-black/30 px-2 py-0.5 font-mono text-[11px] text-amber-100"
                             >
-                                {h}
+                                {labelFor(h)}
                             </span>
                         ))}
                     </div>
@@ -286,7 +294,7 @@ export function CommandTool({
                 >
                     <i className="fa fa-spinner fa-spin" aria-hidden="true" />
                     <span>
-                        {ui("Running on", "正在运行：")} <strong className="font-mono">{currentHost}</strong> ·{" "}
+                        {ui("Running on", "正在运行：")} <strong className="font-mono">{labelFor(currentHost)}</strong> ·{" "}
                         {results.length}/{totalHosts} {ui("finished", "台已完成")}
                     </span>
                 </div>
@@ -300,7 +308,7 @@ export function CommandTool({
                             className="overflow-hidden rounded-xl border border-white/12 bg-white/[0.025]"
                         >
                             <div className="flex items-center justify-between gap-2 border-b border-white/10 bg-black/20 px-3 py-2">
-                                <span className="font-mono text-xs font-semibold text-primary">{r.host}</span>
+                                <span className="font-mono text-xs font-semibold text-primary">{labelFor(r.host)}</span>
                                 <span
                                     className={cn(
                                         "rounded-full px-2 py-0.5 text-[10px] font-medium",

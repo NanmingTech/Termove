@@ -6,6 +6,7 @@ import type { TermoveEnv } from "@/app/waveenv/waveenv";
 import { cn } from "@/util/util";
 import { useEffect, useState } from "react";
 import {
+    type HostChoice,
     HostField,
     port,
     RemoteDangerBtnClass,
@@ -18,11 +19,13 @@ import {
 export function TunnelTool({
     env,
     hosts,
+    hostChoices,
     visible,
     config,
 }: {
     env: TermoveEnv;
     hosts: string[];
+    hostChoices?: HostChoice[];
     visible: boolean;
     config?: string;
 }) {
@@ -55,10 +58,13 @@ export function TunnelTool({
         };
     }, [visible]);
 
+    const runningCount = tunnels.filter((t) => t.active !== false).length;
+    const stoppedCount = tunnels.length - runningCount;
+
     return (
         <section className="max-w-3xl space-y-4">
             <div className="rounded-xl border border-white/12 bg-white/[0.025] p-4 space-y-3.5">
-                <HostField host={host} hosts={hosts} change={setHost} />
+                <HostField host={host} hosts={hosts} hostChoices={hostChoices} change={setHost} />
 
                 <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1.4fr_1fr] items-end gap-2.5">
                     <label className="flex flex-col gap-1 text-xs font-medium text-secondary">
@@ -108,10 +114,10 @@ export function TunnelTool({
                                 await api({
                                     op: "forward",
                                     config,
-                                    host,
-                                    localPort: port(local),
-                                    destination: dest,
-                                    remotePort: port(remote),
+                                    host: host.trim(),
+                                    localPort: port(local.trim()),
+                                    destination: dest.trim(),
+                                    remotePort: port(remote.trim()),
                                 });
                                 setTunnels((await api({ op: "tunnels" })).tunnels);
                             })
@@ -137,7 +143,12 @@ export function TunnelTool({
             <div className="space-y-2">
                 <div className="flex items-center justify-between px-0.5">
                     <h4 className="text-xs font-semibold text-secondary">
-                        {ui("Active tunnels", "运行中的隧道")} ({tunnels.length})
+                        {ui("Active tunnels", "运行中的隧道")} ({runningCount})
+                        {stoppedCount > 0 && (
+                            <span className="ml-2 font-normal text-muted">
+                                · {stoppedCount} {ui("exited", "已退出")}
+                            </span>
+                        )}
                     </h4>
                 </div>
 
@@ -152,7 +163,9 @@ export function TunnelTool({
                     <div className="space-y-2">
                         {tunnels.map((t) => {
                             const localAddr = `127.0.0.1:${t.localPort}`;
-                            const isOpen = t.status?.toLowerCase() === "open";
+                            const isDead = t.active === false;
+                            const isOpen = !isDead && t.status?.toLowerCase() === "open";
+                            const hostLabel = hostChoices?.find((c) => c.value === t.host)?.label ?? t.host;
                             return (
                                 <div
                                     key={t.id}
@@ -163,7 +176,11 @@ export function TunnelTool({
                                             <span
                                                 className={cn(
                                                     "h-2 w-2 shrink-0 rounded-full",
-                                                    isOpen ? "bg-accent" : "bg-amber-400"
+                                                    isOpen
+                                                        ? "bg-accent"
+                                                        : isDead
+                                                          ? "bg-red-400"
+                                                          : "bg-amber-400 animate-pulse"
                                                 )}
                                             />
                                             <code className="font-mono text-xs font-semibold text-primary">
@@ -182,7 +199,7 @@ export function TunnelTool({
                                             </button>
                                         </div>
                                         <div className="text-[11px] text-muted">
-                                            {t.host} · {t.status} ·{" "}
+                                            {hostLabel} · {t.status} ·{" "}
                                             {t.own === false
                                                 ? ui("Another workspace tab", "其他工作区标签")
                                                 : ui("This tab", "当前标签")}
@@ -190,7 +207,7 @@ export function TunnelTool({
                                     </div>
 
                                     <div className="flex items-center gap-1.5">
-                                        {t.own === false && (
+                                        {t.own === false && !isDead && (
                                             <button
                                                 type="button"
                                                 onClick={() =>
@@ -205,7 +222,7 @@ export function TunnelTool({
                                         )}
                                         <button
                                             type="button"
-                                            disabled={t.own === false}
+                                            disabled={t.own === false && !isDead}
                                             onClick={() =>
                                                 void action(async () => {
                                                     await api({ op: "stop", id: t.id });
@@ -214,7 +231,9 @@ export function TunnelTool({
                                             }
                                             className={RemoteDangerBtnClass}
                                         >
-                                            {ui("Stop and remove", "停止并移除")}
+                                            {isDead
+                                                ? ui("Remove", "移除")
+                                                : ui("Stop and remove", "停止并移除")}
                                         </button>
                                     </div>
                                 </div>

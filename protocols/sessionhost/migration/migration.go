@@ -28,7 +28,29 @@ func stat(path string) (os.FileInfo, error) {
 
 // Move merges disjoint directories. Never replace a user's file, even after a
 // partial migration or when two independently populated profiles exist.
-func Move(from, to string) error {
+func Move(from, to string) error { return move(from, to, nil) }
+
+func emptyLock(info os.FileInfo) bool {
+	if !info.Mode().IsRegular() || info.Size() != 0 {
+		return false
+	}
+	switch info.Name() {
+	case "registry.lock", "waddle.lock", "termbay.lock", "termove.lock":
+		return true
+	}
+	return false
+}
+
+func probeLock(path string, info os.FileInfo, held []os.FileInfo) (func(), error) {
+	for _, h := range held {
+		if os.SameFile(info, h) {
+			return func() {}, nil
+		}
+	}
+	return lockExisting(path)
+}
+
+func move(from, to string, held []os.FileInfo) error {
 	src, err := stat(from)
 	if err != nil || src == nil {
 		return err
@@ -46,6 +68,19 @@ func Move(from, to string) error {
 	if os.SameFile(src, dst) {
 		return nil
 	}
+	if emptyLock(src) && emptyLock(dst) {
+		release, err := probeLock(from, src, held)
+		if err != nil {
+			return err
+		}
+		defer release()
+		unlock, err := probeLock(to, dst, held)
+		if err != nil {
+			return err
+		}
+		defer unlock()
+		return os.Remove(from)
+	}
 	if !src.IsDir() || !dst.IsDir() {
 		return fmt.Errorf("migration conflict between %s and %s; preserve both before retrying", from, to)
 	}
@@ -54,7 +89,7 @@ func Move(from, to string) error {
 		return err
 	}
 	for _, e := range entries {
-		if err := Move(filepath.Join(from, e.Name()), filepath.Join(to, e.Name())); err != nil {
+		if err := move(filepath.Join(from, e.Name()), filepath.Join(to, e.Name()), held); err != nil {
 			return err
 		}
 	}
@@ -63,7 +98,8 @@ func Move(from, to string) error {
 
 // Normalize only names created by the application. User documents, history
 // and the contents of configuration values can contain arbitrary text.
-func Normalize(root string) error {
+func Normalize(root string) error { return normalize(root, nil) }
+func normalize(root string, held []os.FileInfo) error {
 	info, err := stat(root)
 	if err != nil || info == nil || !info.IsDir() {
 		return err
@@ -90,7 +126,7 @@ func Normalize(root string) error {
 				}
 				switch suffix {
 				case ".lock", ".db", ".db-wal", ".db-shm", ".db-journal", ".sock", "-remote.sock", "app.log":
-					if err := Move(filepath.Join(p, n), filepath.Join(p, "termove"+suffix)); err != nil {
+					if err := move(filepath.Join(p, n), filepath.Join(p, "termove"+suffix), held); err != nil {
 						return err
 					}
 				}
@@ -179,6 +215,7 @@ func migrateHostFrom(home, tmp string, uid int, held []os.FileInfo, current, pre
 				return fmt.Errorf("close the running desktop on this host and reconnect: %w", err)
 			}
 			defer unlock()
+			held = append(held, info)
 		}
 	}
 	if err := rejectSplitDatabase(old, current); err != nil {
@@ -199,7 +236,7 @@ func migrateHostFrom(home, tmp string, uid int, held []os.FileInfo, current, pre
 			}
 		}
 	}
-	if err := Normalize(old); err != nil {
+	if err := normalize(old, held); err != nil {
 		return err
 	}
 	clients := filepath.Join(old, "client")
@@ -218,7 +255,7 @@ func migrateHostFrom(home, tmp string, uid int, held []os.FileInfo, current, pre
 			}
 		}
 	}
-	return Move(old, current)
+	return move(old, current, held)
 }
 
 func moveSockets(home, tmp string, uid int, previous string) error {

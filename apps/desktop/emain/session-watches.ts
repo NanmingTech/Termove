@@ -10,6 +10,7 @@ import { SessionWatchlist } from "./session-watchlist";
 
 export function registerSessionWatches() {
     const tabs = new Map<string,string>();
+    const activeAlerts = new Set<Notification>();
     const watches = new SessionWatchlist(
         async (connection) => {
             if (!connection)
@@ -30,7 +31,12 @@ export function registerSessionWatches() {
         (title, body, task) => {
             if (!Notification.isSupported()) return;
             const alert = new Notification({ title: title + " · " + (task.connection || "This computer"), body });
+            activeAlerts.add(alert);
+            const releaseAlert = () => activeAlerts.delete(alert);
+            alert.once("close", releaseAlert);
+            alert.once("failed", releaseAlert);
             alert.on("click", async () => {
+                releaseAlert();
                 const original = tabs.get(task.connection + "\0" + task.id);
                 const win = (original && getTermoveWindowByTabId(original)) || getAllTermoveWindows().find(w => !w.isDestroyed());
                 if (!win) return;

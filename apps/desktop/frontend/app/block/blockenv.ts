@@ -36,7 +36,7 @@ export type BlockEnv = TermoveEnvSubset<{
     wos: TermoveEnv["wos"];
     getConnStatusAtom: TermoveEnv["getConnStatusAtom"];
     getLocalHostDisplayNameAtom: TermoveEnv["getLocalHostDisplayNameAtom"];
-    getConnConfigKeyAtom: ConnConfigKeyAtomFnType<"conn:wshenabled">;
+    getConnConfigKeyAtom: ConnConfigKeyAtomFnType<"conn:wshenabled" | "display:name" | "ssh:hostname" | "ssh:user">;
     getBlockMetaKeyAtom: MetaKeyAtomFnType<
         | "frame:text"
         | "frame:activebordercolor"

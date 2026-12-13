@@ -31,7 +31,7 @@ func relayCommand() *cobra.Command {
 		if (cert == "") != (key == "") {
 			return fmt.Errorf("supply both TLS certificate and private key")
 		}
-		if cert == "" && !net.ParseIP(host).IsLoopback() {
+		if cert == "" && host != "localhost" && !net.ParseIP(host).IsLoopback() {
 			return fmt.Errorf("a TLS certificate and key are required outside loopback")
 		}
 		server := &http.Server{Addr: address, Handler: relayHandler(), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: 60 * time.Second, MaxHeaderBytes: 8192, TLSConfig: &tls.Config{MinVersion: tls.VersionTLS12}}
@@ -82,7 +82,8 @@ func relayCommand() *cobra.Command {
 func relayHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
-		if r.Method != http.MethodGet {
+		gitRequest := r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/git")
+		if !gitRequest && r.Method != http.MethodGet {
 			http.Error(w, "GET required", 405)
 			return
 		}
@@ -112,6 +113,10 @@ func relayHandler() http.Handler {
 			return
 		}
 		id := parts[2]
+		if gitRequest {
+			relayGit(w, r, id)
+			return
+		}
 		if parts[3] == "preview" {
 			c, err := sh.Dial(r.Context(), id, sh.Request{Op: "history"})
 			if err != nil {
@@ -159,6 +164,7 @@ func relayHandler() http.Handler {
 		defer c.Conn.Close()
 		first, err := c.Read()
 		if err != nil {
+			closeReason(1008, "session unavailable")
 			return
 		}
 		c.Activate(first.Lease)
@@ -229,7 +235,7 @@ func relayHandler() http.Handler {
 			if err != nil {
 				if _, ok := sh.AuthenticateRelayDevice(auth); !ok {
 					closeReason(4001, "Device credential revoked by host")
-				} else if info, inspectErr := sh.Inspect(r.Context(), id); inspectErr == nil && info.Device != "" && info.Device != device.Name {
+				} else if takenOver(r.Context(), id, first) {
 					closeReason(4002, "Another controller took over this session")
 				}
 				return
@@ -249,4 +255,14 @@ func relayFrame(event sh.Event) any {
 		Data  string `json:"data,omitempty"`
 		Error string `json:"error,omitempty"`
 	}{event.Type, event.Data, event.Error}
+}
+
+func takenOver(ctx context.Context, id string, first sh.Event) bool {
+	c, err := sh.Dial(ctx, id, sh.Request{Op: "info"})
+	if err != nil {
+		return false
+	}
+	defer c.Conn.Close()
+	now, err := c.Read()
+	return err == nil && (now.Generation != first.Generation || now.Info != nil && first.Info != nil && now.Info.Device != "" && now.Info.Device != first.Info.Device)
 }

@@ -82,16 +82,19 @@ func (msc *MainServerConn) AuthenticateToJobManagerCommand(ctx context.Context, 
 		log.Printf("AuthenticateToJobManager: JobId mismatch: expected %s, got %s\n", jobId, claims.JobId)
 		return fmt.Errorf("JobId mismatch")
 	}
-	msc.PeerAuthenticated.Store(true)
-	log.Printf("AuthenticateToJobManager: authentication successful for JobId=%s\n", claims.JobId)
+	return WshCmdJobManager.WithLegacy(nil, func() error {
+		msc.PeerAuthenticated.Store(true)
+		log.Printf("AuthenticateToJobManager: authentication successful for JobId=%s\n", claims.JobId)
 
-	err = msc.authenticateSelfToServer(jobAuthToken)
-	if err != nil {
-		msc.PeerAuthenticated.Store(false)
-		return err
-	}
+		err = msc.authenticateSelfToServer(jobAuthToken)
+		if err != nil {
+			msc.PeerAuthenticated.Store(false)
+			return err
+		}
 
-	return WshCmdJobManager.WithLegacy(nil, func() error { WshCmdJobManager.SetAttachedClient(msc); return nil })
+		WshCmdJobManager.SetAttachedClient(msc)
+		return nil
+	})
 }
 
 func (msc *MainServerConn) StartJobCommand(ctx context.Context, data wshrpc.CommandStartJobData) (*wshrpc.CommandStartJobRtnData, error) {

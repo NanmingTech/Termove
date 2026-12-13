@@ -49,7 +49,7 @@ private fun entryDetails(entry: FileEntry): String {
 }
 
 @Composable
-fun FileBrowserScreen(workspace: TerminalWorkspace, onTerminal: () -> Unit, navigationEnabled: Boolean = true) {
+fun FileBrowserScreen(workspace: TerminalWorkspace, onTerminal: () -> Unit, onGit: (File) -> Unit, navigationEnabled: Boolean = true) {
     val uiResources = androidx.compose.ui.platform.LocalContext.current.resources
     val browser = workspace.files
     val context = LocalContext.current
@@ -107,6 +107,10 @@ fun FileBrowserScreen(workspace: TerminalWorkspace, onTerminal: () -> Unit, navi
                 Box {
                     ToolIcon("more", uiResources.getString(R.string.mobile_file_options)) { menu = true }
                     DropdownMenu(menu, onDismissRequest = { menu = false }) {
+                        if (current != null) DropdownMenuItem(text = { Text("Git") }, onClick = {
+                            menu = false
+                            if (current.local) onGit(current.file) else browser.report(uiResources.getString(R.string.git_import))
+                        })
                         DropdownMenuItem(text = { Text(stringResource(R.string.mobile_enter_path)) }, onClick = { menu = false; pathInput = shortPath(current?.takeIf { it.local }?.file?.path ?: browser.home.path, browser.home) })
                         if (!browser.showingLocations) {
                             DropdownMenuItem(text = { Text(stringResource(R.string.mobile_search_files)) }, onClick = { menu = false; search = "" })
@@ -258,6 +262,7 @@ fun FileBrowserScreen(workspace: TerminalWorkspace, onTerminal: () -> Unit, navi
         } }, confirmButton = {
             if (entry.local && !entry.directory) { QuietButton(onClick = { folderActions = null; browser.enter(entry) }) { Text(stringResource(R.string.mobile_view_file)) } }
             else if (entry.local) Row {
+                QuietButton(onClick = { folderActions = null; onGit(entry.file) }) { Text("Git") }
                 PrimaryButton(onClick = { folderActions = null; terminal(entry.file, true) }, modifier = Modifier.semantics { contentDescription = uiResources.getString(R.string.mobile_open_terminal_in_selected_folder) }) { Text(stringResource(R.string.mobile_open_terminal)) }
             } else PrimaryButton(onClick = { folderActions = null; browser.requestImport(entry) }, modifier = Modifier.semantics { contentDescription = uiResources.getString(R.string.mobile_copy_selected_folder) }) { Text(stringResource(R.string.mobile_copy_to_termove)) }
         }, dismissButton = { QuietButton(onClick = { folderActions = null }) { Text(stringResource(R.string.mobile_cancel)) } })

@@ -9,10 +9,13 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"os"
 	"os/user"
 	"path/filepath"
 	"regexp"
+	"runtime"
+	"strconv"
 	"strings"
 	"text/template"
 	"time"
@@ -29,7 +32,7 @@ import (
 
 const wshInstallProgressStepPercent int64 = 1
 
-var userHostRe = regexp.MustCompile(`^([a-zA-Z0-9][a-zA-Z0-9._@\\-]*@)?([a-zA-Z0-9][a-zA-Z0-9.-]*)(?::([0-9]+))?$`)
+var userHostRe = regexp.MustCompile("^([a-zA-Z0-9_][a-zA-Z0-9._@\\\\-]*@)?([a-zA-Z0-9_][a-zA-Z0-9._-]*|\\[[0-9a-fA-F:.]+\\])(?::([0-9]+))?$")
 
 type WshInstallProgressWriter struct {
 	dst         io.Writer
@@ -136,12 +139,34 @@ func publishWshInstallProgress(data wps.WshInstallProgressData) {
 }
 
 func ParseOpts(input string) (*SSHOpts, error) {
+	prefix, host := "", input
+	if i := strings.LastIndexByte(input, '@'); i >= 0 {
+		prefix, host = input[:i+1], input[i+1:]
+	}
+	if strings.Contains(host, ":") && net.ParseIP(host) != nil {
+		input = prefix + "[" + host + "]"
+	}
 	m := userHostRe.FindStringSubmatch(input)
 	if m == nil {
 		return nil, fmt.Errorf("invalid format of user@host argument")
 	}
 	remoteUser, remoteHost, remotePort := m[1], m[2], m[3]
 	remoteUser = strings.Trim(remoteUser, "@")
+	if strings.HasPrefix(remoteHost, "[") {
+		remoteHost = strings.Trim(remoteHost, "[]")
+		if net.ParseIP(remoteHost) == nil {
+			return nil, fmt.Errorf("invalid IPv6 address")
+		}
+	}
+	if remotePort != "" {
+		port, e := strconv.Atoi(remotePort)
+		if e != nil || port < 1 || port > 65535 {
+			return nil, fmt.Errorf("invalid SSH port")
+		}
+		if port == 22 {
+			remotePort = ""
+		}
+	}
 
 	return &SSHOpts{SSHHost: remoteHost, SSHUser: remoteUser, SSHPort: remotePort}, nil
 }
@@ -204,7 +229,7 @@ chmod a+x {{.installPath}} || exit 1;
 `)
 var installTemplate = template.Must(template.New("wsh-install-template").Parse(installTemplateRawDefault))
 
-func CpWshToRemote(ctx context.Context, client *ssh.Client, connName string, clientOs string, clientArch string) error {
+func CpWshToRemote(ctx context.Context, client *ssh.Client, connName string, clientOs string, clientArch string, paths ...string) error {
 	deadline, ok := ctx.Deadline()
 	if ok {
 		blocklogger.Debugf(ctx, "[conndebug] CpWshToRemote, timeout: %v\n", time.Until(deadline))
@@ -222,22 +247,27 @@ func CpWshToRemote(ctx context.Context, client *ssh.Client, connName string, cli
 	if err != nil {
 		return fmt.Errorf("cannot stat local file %s: %w", wshLocalPath, err)
 	}
+	installPath := wavebase.RemoteFullWshBinPath
+	if len(paths) > 0 && paths[0] != "" {
+		installPath = paths[0]
+	}
 	installWords := map[string]string{
-		"installDir":  filepath.ToSlash(filepath.Dir(wavebase.RemoteFullWshBinPath)),
-		"tempPath":    wavebase.RemoteFullWshBinPath + ".temp",
-		"installPath": wavebase.RemoteFullWshBinPath,
+		"installDir":  shellutil.QuoteRemotePath(filepath.ToSlash(filepath.Dir(installPath))),
+		"tempPath":    shellutil.QuoteRemotePath(installPath + ".temp"),
+		"installPath": shellutil.QuoteRemotePath(installPath),
 	}
 	var installCmd bytes.Buffer
 	if err := installTemplate.Execute(&installCmd, installWords); err != nil {
 		return fmt.Errorf("failed to prepare install command: %w", err)
 	}
-	blocklogger.Infof(ctx, "[conndebug] copying %q to remote server %q\n", wshLocalPath, wavebase.RemoteFullWshBinPath)
+	blocklogger.Infof(ctx, "[conndebug] copying %q to remote server %q\n", wshLocalPath, installPath)
 	genCmd, err := genconn.MakeSSHCmdClient(client, genconn.CommandSpec{
 		Cmd: installCmd.String(),
 	})
 	if err != nil {
 		return fmt.Errorf("failed to create remote command: %w", err)
 	}
+	defer genCmd.Kill()
 	stdin, err := genCmd.StdinPipe()
 	if err != nil {
 		return fmt.Errorf("failed to get stdin pipe: %w", err)
@@ -272,6 +302,8 @@ func CpWshToRemote(ctx context.Context, client *ssh.Client, connName string, cli
 	}()
 	procErr := genconn.ProcessContextWait(ctx, genCmd)
 	if procErr != nil {
+		genCmd.Kill()
+		<-copyDone
 		publishWshInstallProgress(wps.WshInstallProgressData{
 			ConnName: connName,
 			Status:   "error",
@@ -299,7 +331,7 @@ func NormalizeConfigPattern(pattern string) string {
 		log.Printf("warning: error parsing username of %s for conn dropdown: %v", pattern, err)
 		localUser, err := user.Current()
 		if err == nil {
-			userName = localUser.Username
+			userName = defaultSSHUser(localUser.Username, runtime.GOOS)
 		}
 	}
 	port, err := TermoveSshConfigUserSettings().GetStrict(pattern, "Port")

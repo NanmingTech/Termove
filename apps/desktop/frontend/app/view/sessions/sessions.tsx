@@ -112,6 +112,9 @@ export class SessionsViewModel implements ViewModel {
             globalStore.set(this.connection, "");
         } else {
             const alias = this.savedAlias;
+            const allConnections = globalStore.get(this.env.atoms.fullConfigAtom)?.connections ?? {};
+            const original = allConnections[alias];
+            const internalJumpAlias = `${alias}-jump`;
             const keywords: ConnKeywords = {
                 "display:name": globalStore.get(this.hostName).trim(),
                 "ssh:hostname": draft.host.replace(/^\[|\]$/g, ""),
@@ -121,26 +124,48 @@ export class SessionsViewModel implements ViewModel {
                 "ssh:proxyjump": [],
                 "ssh:identityfile": [],
             };
-            const original = globalStore.get(this.env.atoms.fullConfigAtom)?.connections?.[alias];
-            keywords["ssh:identityfile"] = [...(draft.identity ? [draft.identity] : []), ...(original?.["ssh:identityfile"]?.slice(1) || [])];
+            keywords["ssh:identityfile"] = [
+                ...(draft.identity ? [draft.identity] : []),
+                ...(original?.["ssh:identityfile"]?.slice(1) || []),
+            ];
             if (draft.mode === "jump") {
-                const jumpAlias = draft.jumpConnection || `${alias}-jump`;
-                if (!draft.jumpConnection)
+                if (draft.jumpConnection === alias) {
+                    throw new Error("A host cannot use itself as a jump host.");
+                }
+                const jumpAlias = draft.jumpConnection || internalJumpAlias;
+                if (!draft.jumpConnection) {
                     await this.env.rpc.SetConnectionsConfigCommand(TabRpcClient, {
                         host: jumpAlias,
                         metamaptype: {
+                            "display:hidden": true,
                             "ssh:hostname": draft.jumpHost.replace(/^\[|\]$/g, ""),
                             "ssh:user": draft.jumpUser,
                             "ssh:port": draft.jumpPort,
-                            ...(draft.jumpIdentity ? { "ssh:identityfile": [draft.jumpIdentity] } : {}),
+                            "ssh:identityfile": draft.jumpIdentity ? [draft.jumpIdentity] : [],
                         } as unknown as MetaType,
                     });
-                keywords["ssh:proxyjump"] = [jumpAlias,...(original?.["ssh:proxyjump"]?.slice(1) || [])];
+                } else if (allConnections[internalJumpAlias]) {
+                    await this.env.rpc.SetConnectionsConfigCommand(TabRpcClient, {
+                        host: internalJumpAlias,
+                        remove: true,
+                        metamaptype: {},
+                    });
+                }
+                keywords["ssh:proxyjump"] = [jumpAlias, ...(original?.["ssh:proxyjump"]?.slice(1) || [])];
+            } else if (allConnections[internalJumpAlias]) {
+                await this.env.rpc.SetConnectionsConfigCommand(TabRpcClient, {
+                    host: internalJumpAlias,
+                    remove: true,
+                    metamaptype: {},
+                });
+            }
+            if (original || globalStore.get(this.knownConnections).includes(alias)) {
+                await this.env.rpc.ConnDisconnectCommand(TabRpcClient, alias, { timeout: 10000 }).catch(() => {});
             }
             await this.env.rpc.SetConnectionsConfigCommand(TabRpcClient, { host: alias, metamaptype: keywords });
             globalStore.set(this.connection, alias);
             globalStore.set(this.chosen, alias);
-            globalStore.set(this.knownConnections, [...globalStore.get(this.knownConnections), alias]);
+            globalStore.set(this.knownConnections, [...new Set([...globalStore.get(this.knownConnections), alias])]);
             globalStore.set(this.message, "Host saved.");
             if (!saveOnly) await this.env.rpc.ConnConnectCommand(TabRpcClient, { host: alias, keywords }, { timeout: 120000 });
         }
@@ -227,6 +252,13 @@ function SessionsView({ model }: { model: SessionsViewModel }) {
     const matching = choices.filter((item) =>
         (item.label + " " + groupName(item.value)).toLowerCase().includes(search.toLowerCase())
     );
+    useEffect(() => {
+        if (!search.trim() || !chosen || chosen === "local") return;
+        if (!matching.some((item) => item.value === chosen)) {
+            setChosen(matching[0]?.value ?? "local");
+            globalStore.set(model.connected, false);
+        }
+    }, [search, chosen, matching]);
     const openedConnection = useAtomValue(model.connection);
     const helper = useAtomValue(model.helper);
     useEffect(() => {
@@ -245,7 +277,10 @@ function SessionsView({ model }: { model: SessionsViewModel }) {
             model.env.electron
                 .sessionWatches({ op: "list" })
                 .then((items) => {
-                    if (active) setWatches(items);
+                    if (active) {
+                        setWatches(items);
+                        setWatchError("");
+                    }
                 })
                 .catch((e) => {
                     if (active) setWatchError(String(e));
@@ -397,9 +432,19 @@ function SessionsView({ model }: { model: SessionsViewModel }) {
                         {chosen && chosen !== "local" && fullConfig?.connections?.[chosen] && <div className="flex flex-wrap gap-3">
                             <button disabled={busy} onClick={() => {
                                 const config = fullConfig.connections[chosen];
+                                const firstJump = config["ssh:proxyjump"]?.[0] || "";
+                                const internalJump =
+                                    firstJump === `${chosen}-jump` ||
+                                    Boolean(firstJump && fullConfig.connections?.[firstJump]?.["display:hidden"]);
+                                const jumpCfg = firstJump ? fullConfig.connections?.[firstJump] : undefined;
                                 model.addConnection();
                                 model.savedAlias = chosen;
-                                setDraft({ ...connectionToShare(chosen, fullConfig.connections), identity: config["ssh:identityfile"]?.[0] || "", jumpConnection: config["ssh:proxyjump"]?.[0] || "" });
+                                setDraft({
+                                    ...connectionToShare(chosen, fullConfig.connections),
+                                    identity: config["ssh:identityfile"]?.[0] || "",
+                                    jumpConnection: internalJump ? "" : firstJump,
+                                    jumpIdentity: internalJump ? jumpCfg?.["ssh:identityfile"]?.[0] || "" : "",
+                                });
                                 setHostName(config["display:name"] || "");
                                 setImportGroup(groups[chosen] || "");
                             }}>{ui("Edit saved host", "编辑已保存的主机")}</button>
@@ -407,7 +452,13 @@ function SessionsView({ model }: { model: SessionsViewModel }) {
                         </div>}
                         {deleteHost && <div role="group"><p>{ui("Remove", "移除")} {choices.find(c => c.value === deleteHost)?.label || deleteHost} {ui("from Termove? Existing host sessions keep running.", "？现有主机会话会继续运行。")}</p>
                             <button disabled={busy} onClick={() => model.run(async () => {
+                                await model.env.rpc.ConnDisconnectCommand(TabRpcClient, deleteHost, { timeout: 10000 }).catch(() => {});
                                 await model.env.rpc.SetConnectionsConfigCommand(TabRpcClient, {host: deleteHost, remove: true, metamaptype: {}});
+                                const internalJump = `${deleteHost}-jump`;
+                                if (fullConfig?.connections?.[internalJump]) {
+                                    await model.env.rpc.ConnDisconnectCommand(TabRpcClient, internalJump, { timeout: 10000 }).catch(() => {});
+                                    await model.env.rpc.SetConnectionsConfigCommand(TabRpcClient, {host: internalJump, remove: true, metamaptype: {}});
+                                }
                                 const next = {...groups}; delete next[deleteHost]; setGroups(next); localStorage.setItem("termove:hostgroups", JSON.stringify(next));
                                 setChosen("local"); setDeleteHost(""); globalStore.set(model.connected, false);
                                 await model.loadConnections(); globalStore.set(model.message, "Saved host removed.");
@@ -491,11 +542,13 @@ function SessionsView({ model }: { model: SessionsViewModel }) {
                                         onChange={(e) => setDraft({ ...draft, jumpConnection: e.target.value })}
                                     >
                                         <option value="">{ui("Add a new jump host", "添加新跳板")}</option>
-                                        {choices.map((item) => (
-                                            <option key={item.value} value={item.value}>
-                                                {item.label}
-                                            </option>
-                                        ))}
+                                        {choices
+                                            .filter((item) => item.value !== model.savedAlias)
+                                            .map((item) => (
+                                                <option key={item.value} value={item.value}>
+                                                    {item.label}
+                                                </option>
+                                            ))}
                                     </select>
                                 </label>
                                 {!draft.jumpConnection && (
@@ -532,8 +585,18 @@ function SessionsView({ model }: { model: SessionsViewModel }) {
                         <div className="flex gap-3">
                             <button disabled={busy} onClick={() => model.run(async () => {
                                 validateSessionConnection(draft);
-                                const endpoint = draft.mode === "jump" && !draft.jumpConnection ? draft.jumpHost : draft.host;
-                                const port = draft.mode === "jump" && !draft.jumpConnection ? draft.jumpPort : draft.port;
+                                let endpoint = draft.host;
+                                let port = draft.port;
+                                if (draft.mode === "jump") {
+                                    if (draft.jumpConnection) {
+                                        const jumpShare = connectionToShare(draft.jumpConnection, fullConfig?.connections);
+                                        endpoint = jumpShare.host || draft.jumpConnection;
+                                        port = jumpShare.port || "22";
+                                    } else {
+                                        endpoint = draft.jumpHost;
+                                        port = draft.jumpPort;
+                                    }
+                                }
                                 const result = await model.env.electron.remoteTools({op:"diagnose",host:endpoint,port:Number(port)});
                                 globalStore.set(model.message, result.message + " SSH authentication is checked when connecting.");
                             })}>{ui("Test TCP connection", "测试 TCP 连接")}</button>
@@ -592,7 +655,15 @@ function SessionsView({ model }: { model: SessionsViewModel }) {
                 {connected && (
                     <>
                         <div className="flex flex-wrap gap-4">
-                            <button className="cursor-pointer text-accent" onClick={() => setPair("")}>{ui("Share connection…", "分享连接…")}</button>
+                            <button
+                                className="cursor-pointer text-accent"
+                                onClick={() => {
+                                    setRelayDevices(false);
+                                    setPair("");
+                                }}
+                            >
+                                {ui("Share connection…", "分享连接…")}
+                            </button>
                             <button
                                 className="cursor-pointer text-accent"
                                 disabled={busy}
@@ -697,7 +768,10 @@ function SessionsView({ model }: { model: SessionsViewModel }) {
                                 <button
                                     className="cursor-pointer text-accent"
                                     disabled={busy}
-                                    onClick={() => setPair(item.id)}
+                                    onClick={() => {
+                                        setRelayDevices(false);
+                                        setPair(item.id);
+                                    }}
                                 >{ui("Pair device…", "设备配对…")}</button>
                                 <button
                                     className="cursor-pointer text-accent"

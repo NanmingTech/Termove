@@ -59,7 +59,7 @@ def android(directory, env, commit, version):
     keystore = Path.home() / ".android/debug.keystore"
     if not keystore.is_file():
         raise ValueError("Install the existing distribution keystore in the Mac user's .android directory")
-    dirty = git("status", "--porcelain", "--untracked-files=all", "--", "apps/android", "protocols/sessionhost",
+    dirty = git("status", "--porcelain", "--untracked-files=all", "--", "apps/android", "protocols/sessionhost", "protocols/git-ui",
                 ":(exclude)**/*.md")
     if dirty:
         raise ValueError("Android source inputs differ from the source archive commit:\n" + dirty)

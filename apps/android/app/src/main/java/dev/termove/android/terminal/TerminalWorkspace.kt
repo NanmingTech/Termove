@@ -14,9 +14,11 @@ import java.util.Properties
 import java.util.UUID
 import dev.termove.android.ai.CommandSuggester
 import dev.termove.android.files.FileBrowserController
+import dev.termove.android.remote.RelaySessionController
 
 class ShellSession(val number: Int, val terminal: TerminalSession, internal val directory: File, internal val nonce: String,
                    val commandLabel: String? = null, val remote: Boolean = false) {
+    var gitHost: dev.termove.android.remote.RemoteConnection? = null
     var readingRow = 0
     internal var fileObserver: android.os.FileObserver? = null
     var promptReady by mutableStateOf(false); internal set
@@ -40,6 +42,7 @@ class TerminalWorkspace(context: Context, val suggestions: CommandSuggester = Co
     var requestPaste: (() -> Unit)? = null
     val runtime = preparedRuntime ?: TermoveRuntime(context).apply { prepare() }
     val files = FileBrowserController(context, runtime.home)
+    val relay = RelaySessionController(context)
     private val shellRoot = File(context.cacheDir, "terminal-sessions").apply { mkdirs() }
     private val home = runtime.home
     private val shellConfig = File(home, ".termoverc").apply {
@@ -156,6 +159,7 @@ class TerminalWorkspace(context: Context, val suggestions: CommandSuggester = Co
     fun closeAll() {
         suggestions.cancel()
         agents?.closeAll()
+        relay.close()
         sessions.toList().forEach { it.fileObserver?.stopWatching(); it.terminal.finishIfRunning(); it.directory.deleteRecursively() }
         sessions.clear()
         selectedId = null

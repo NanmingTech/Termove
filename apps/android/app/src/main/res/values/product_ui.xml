@@ -373,4 +373,6 @@
     <string name="mobile_waiting_for_approval_1_d">等待确认 · %1$d 项</string>
     <string name="mobile_lines_2_d_characters_3_s">%1$d 行 · %2$d 个字符 · %3$s</string>
     <string name="mobile_target_host">目标主机</string>
+    <string name="git_import">请先将可写副本导入 Termove，再打开 Git。</string>
+    <string name="git_clear">清除 GitHub 凭据</string>
 </resources>

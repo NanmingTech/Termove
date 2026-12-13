@@ -373,4 +373,6 @@
     <string name="mobile_waiting_for_approval_1_d">Waiting for approval · %1$d</string>
     <string name="mobile_lines_2_d_characters_3_s">%1$d lines · %2$d characters · %3$s</string>
     <string name="mobile_target_host">Target host</string>
+    <string name="git_import">Import a writable copy into Termove before opening Git.</string>
+    <string name="git_clear">Clear GitHub credential</string>
 </resources>

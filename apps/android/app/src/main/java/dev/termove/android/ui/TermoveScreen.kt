@@ -27,9 +27,17 @@ import dev.termove.android.terminal.TerminalWorkspace
 import kotlinx.coroutines.launch
 
 @Composable
-fun TermoveScreen(workspace: TerminalWorkspace?, onNewSession: () -> Unit, sessionLink: String? = null, consumeLink: () -> Unit = {}, runtimeProgress: String = "正在连接终端…") {
+fun TermoveScreen(
+    workspace: TerminalWorkspace?,
+    onNewSession: () -> Unit,
+    sessionLink: String? = null,
+    consumeLink: () -> Unit = {},
+    runtimeProgress: String = "正在连接终端…",
+    onEnsureService: () -> Unit = {},
+) {
     val uiResources = androidx.compose.ui.platform.LocalContext.current.resources
     var page by rememberSaveable { mutableStateOf("terminal") }
+    var gitPath by rememberSaveable { mutableStateOf<String?>(null) }
     var lastWorkPage by rememberSaveable { mutableStateOf("terminal") }
     var settings by rememberSaveable { mutableStateOf(false) }
     var accounts by rememberSaveable { mutableStateOf(false) }
@@ -73,9 +81,11 @@ fun TermoveScreen(workspace: TerminalWorkspace?, onNewSession: () -> Unit, sessi
                         Text("Termove", style=MaterialTheme.typography.titleLarge)
                     }
                     NavigationRow("folder", stringResource(R.string.mobile_files), "", page == "files", { navigate("files") })
+                    NavigationRow("git", "Git", "", page == "git", { gitPath = null; navigate("git") })
                     workspace?.agents?.let { agents ->
                         NavigationRow("chat", stringResource(R.string.mobile_new_codex_chat), "使用本机 Codex 与个人账号", false, {
                             runCatching {
+                                onEnsureService()
                                 val origin = workspace.selected?.takeUnless { it.remote } ?: workspace.create()
                                 agents.openChat(origin, origin.cwd?.let({ java.io.File(it) }) ?: workspace.runtime.home)
                                 navigate("codex")
@@ -114,19 +124,21 @@ fun TermoveScreen(workspace: TerminalWorkspace?, onNewSession: () -> Unit, sessi
                                 if (!expanded) ToolIcon("menu", stringResource(R.string.mobile_open_navigation)) { scope.launch { drawer.open() } }
                                 if (page != "files") ToolIcon("folder", stringResource(R.string.mobile_open_files_on_this_phone)) { navigate("files") }
                                 Column(Modifier.weight(1f)) {
-                                    Text(when(page) { "remote" -> uiResources.getString(R.string.mobile_remote_connections); "files" -> uiResources.getString(R.string.mobile_files); "codex" -> workspace?.agents?.selected?.label ?: "Codex"; else -> workspace?.selected?.label ?: uiResources.getString(R.string.mobile_terminal) },
+                                    Text(when(page) { "git" -> "Git"; "remote" -> uiResources.getString(R.string.mobile_remote_connections); "files" -> uiResources.getString(R.string.mobile_files); "codex" -> workspace?.agents?.selected?.label ?: "Codex"; else -> workspace?.selected?.label ?: uiResources.getString(R.string.mobile_terminal) },
                                         style=MaterialTheme.typography.titleMedium, maxLines=1, overflow=TextOverflow.Ellipsis)
-                                    val path = when(page) { "files", "remote" -> ""; "codex" -> workspace?.agents?.selected?.client?.displayDirectory.orEmpty(); else -> workspace?.let { shortPath(it.selected?.cwd, it.runtime.home) }.orEmpty() }
+                                    val path = when(page) { "files", "remote", "git" -> ""; "codex" -> workspace?.agents?.selected?.client?.displayDirectory.orEmpty(); else -> workspace?.let { shortPath(it.selected?.cwd, it.runtime.home) }.orEmpty() }
                                     if (path.isNotEmpty()) Text(path, style=MaterialTheme.typography.bodySmall, color=MaterialTheme.colorScheme.onSurfaceVariant, maxLines=1, overflow=TextOverflow.Ellipsis)
                                 }
+                                if (page == "terminal") ToolIcon("git", "Git", workspace != null) { gitPath = null; navigate("git") }
                                 if (page == "terminal") ToolIcon("plus", stringResource(R.string.mobile_new_terminal), workspace != null && workspace.sessions.size < 8) { onNewSession(); navigate("terminal") }
                             }
                             HorizontalDivider()
                             Box(Modifier.weight(1f)) {
                                 pages.SaveableStateProvider(if (page == "codex") "codex-${workspace?.agents?.selected?.id}" else page) {
                                     when(page) {
-                                        "remote" -> if (workspace != null) RemoteConnectionsPage(workspace, sessionLink, consumeLink, onTerminal = { navigate("terminal") })
-                                        "files" -> if (workspace != null) FileBrowserScreen(workspace, onTerminal={ navigate("terminal") }, navigationEnabled=!drawerVisible || expanded)
+                                        "git" -> if (workspace != null) GitWorkspace(workspace, gitPath ?: workspace.selected?.takeUnless { it.remote }?.cwd.orEmpty(), ssh = if (gitPath == null) workspace.selected?.gitHost else null)
+                                        "remote" -> if (workspace != null) RemoteConnectionsPage(workspace, sessionLink, consumeLink, onTerminal = { navigate("terminal") }, onEnsureService = onEnsureService)
+                                        "files" -> if (workspace != null) FileBrowserScreen(workspace, onGit = { gitPath = it.path; navigate("git") }, onTerminal={ navigate("terminal") }, navigationEnabled=!drawerVisible || expanded)
                                         "codex" -> workspace?.agents?.selected?.let { session ->
                                             CodexScreen(session.client, onTerminal={
                                                 if(session.origin in workspace.sessions) workspace.select(session.origin)

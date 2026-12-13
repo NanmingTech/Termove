@@ -52,7 +52,7 @@ func Command(report func(string, bool)) *cobra.Command {
 	var takeover bool
 	var device string
 	attach := &cobra.Command{Use: "attach <id>", Args: cobra.ExactArgs(1), Short: "Connect to a session; Ctrl+] then d disconnects", RunE: func(cmd *cobra.Command, args []string) error {
-		return sessionAttach(cmd.Context(), args[0], device, takeover, false)
+		return sessionAttach(cmd.Context(), args[0], device, takeover)
 	}}
 	attach.Flags().BoolVar(&takeover, "takeover", false, "explicitly transfer control from another device")
 	attach.Flags().StringVar(&device, "device", "Termove", "device label")
@@ -78,7 +78,7 @@ func Command(report func(string, bool)) *cobra.Command {
 		if err != nil || strings.TrimSpace(answer) != "y" {
 			return nil
 		}
-		return sessionAttach(cmd.Context(), info.ID, device, true, false)
+		return sessionAttach(cmd.Context(), info.ID, device, true)
 	}}
 	preview.Flags().StringVar(&device, "device", "Termove", "device label")
 	menu := &cobra.Command{Use: "menu", Args: cobra.NoArgs, Short: "Browse, create and take over sessions", RunE: func(cmd *cobra.Command, args []string) error { return sessionMenu(cmd.Context()) }}
@@ -106,7 +106,7 @@ func Command(report func(string, bool)) *cobra.Command {
 		}
 	}
 	group.AddCommand(list, newCmd, attach, history, preview, menu, serve)
-	group.AddCommand(relayCommand(), teamCommand(), devicesCommand())
+	group.AddCommand(gitCommand(), relayCommand(), teamCommand(), devicesCommand())
 	return group
 }
 
@@ -165,7 +165,7 @@ func sessionMenu(ctx context.Context) error {
 			}
 			info, err := sessionhost.Launch(ctx, exe, "Shell", "")
 			if err == nil {
-				err = sessionAttach(ctx, info.ID, "Termove mobile / SSH", true, false)
+				err = sessionAttach(ctx, info.ID, "Termove mobile / SSH", true)
 			}
 			if err != nil {
 				fmt.Printf("\r\n%s\r\n", err)
@@ -204,7 +204,11 @@ func sessionMenu(ctx context.Context) error {
 					continue
 				}
 			}
-			err = sessionAttach(ctx, item.ID, "Termove mobile / SSH", true, op == "k")
+			if op == "k" {
+				_, err = sessionhost.OwnerTask(ctx, item.ID, "end")
+			} else {
+				err = sessionAttach(ctx, item.ID, "Termove mobile / SSH", true)
+			}
 		}
 		if err != nil {
 			fmt.Printf("\r\n%s\r\n", err)

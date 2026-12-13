@@ -25,6 +25,14 @@ export const ConnectionButton = React.memo(
             const isLocal = util.isLocalConnName(connection);
             const connStatus = jotai.useAtomValue(waveEnv.getConnStatusAtom(connection));
             const localName = jotai.useAtomValue(waveEnv.getLocalHostDisplayNameAtom());
+            const configuredDisplayName = jotai.useAtomValue(waveEnv.getConnConfigKeyAtom(connection, "display:name"));
+            const configuredHost = jotai.useAtomValue(waveEnv.getConnConfigKeyAtom(connection, "ssh:hostname"));
+            const configuredUser = jotai.useAtomValue(waveEnv.getConnConfigKeyAtom(connection, "ssh:user"));
+            const remoteDisplayLabel =
+                configuredDisplayName?.trim() ||
+                (configuredHost
+                    ? `${configuredUser ? configuredUser + "@" : ""}${configuredHost}`
+                    : connection);
             let showDisconnectedSlash = false;
             let connIconElem: React.ReactNode = null;
             const connColorNum = computeConnColorNum(connStatus);
@@ -59,12 +67,12 @@ export const ConnectionButton = React.memo(
                     />
                 );
             } else {
-                titleText = "Connected to " + connection;
+                titleText = "Connected to " + remoteDisplayLabel;
                 let iconName = "arrow-right-arrow-left";
                 let iconSvg = null;
                 if (connStatus?.status == "connecting") {
                     color = "var(--warning-color)";
-                    titleText = "Connecting to " + connection;
+                    titleText = "Connecting to " + remoteDisplayLabel;
                     shouldSpin = false;
                     iconSvg = (
                         <div className="relative top-[5px] left-[9px] [&_svg]:fill-warning">
@@ -73,22 +81,22 @@ export const ConnectionButton = React.memo(
                     );
                 } else if (connStatus?.status == "error") {
                     color = "var(--error-color)";
-                    titleText = "Error connecting to " + connection;
+                    titleText = "Error connecting to " + remoteDisplayLabel;
                     if (connStatus?.error != null) {
                         titleText += " (" + connStatus.error + ")";
                     }
                     showDisconnectedSlash = true;
                 } else if (!connStatus?.connected) {
                     color = "var(--grey-text-color)";
-                    titleText = "Disconnected from " + connection;
+                    titleText = "Disconnected from " + remoteDisplayLabel;
                     showDisconnectedSlash = true;
                 } else if (connStatus?.connhealthstatus === "degraded" || connStatus?.connhealthstatus === "stalled") {
                     color = "var(--warning-color)";
                     iconName = "signal-bars-slash";
                     if (connStatus.connhealthstatus === "degraded") {
-                        titleText = "Connection degraded: " + connection;
+                        titleText = "Connection degraded: " + remoteDisplayLabel;
                     } else {
-                        titleText = "Connection stalled: " + connection;
+                        titleText = "Connection stalled: " + remoteDisplayLabel;
                     }
                 }
                 if (iconSvg != null) {
@@ -139,7 +147,7 @@ export const ConnectionButton = React.memo(
                                 {connDisplayName}
                             </div>
                         ) : isLocal ? null : (
-                            <div className="flex-[1_2_auto] overflow-hidden pr-1 ellipsis">{connection}</div>
+                            <div className="flex-[1_2_auto] overflow-hidden pr-1 ellipsis">{remoteDisplayLabel}</div>
                         )}
                     </div>
                     {showNoWshButton && (
@@ -148,6 +156,7 @@ export const ConnectionButton = React.memo(
                                 elemtype: "iconbutton",
                                 icon: "link-slash",
                                 title: "wsh is not installed for this connection",
+                                click: clickHandler,
                             }}
                         />
                     )}
