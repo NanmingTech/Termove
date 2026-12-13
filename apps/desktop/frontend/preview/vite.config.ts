@@ -23,7 +23,16 @@ export default defineConfig({
         react(),
         tailwindcss(),
     ],
+    esbuild: {
+        target: "chrome140",
+    },
+    optimizeDeps: {
+        esbuildOptions: {
+            target: "chrome140",
+        },
+    },
     build: {
+        target: "chrome140",
         minify: false,
     },
     server: {

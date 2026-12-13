@@ -12,9 +12,13 @@ vi.mock("@/app/store/ui-language", () => ({
     uiText: (en: string) => en,
 }));
 
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { CommandTool } from "./command-tool";
 import { ConnectTool } from "./connect-tool";
 import { RemoteToolsModel } from "./remotetools";
+import { TunnelTool } from "./tunnel-tool";
+import { savedSessionConnections } from "@/app/view/sessions/sessionconfig";
 
 function makeMockEnv(): TermoveEnv {
     return {
@@ -130,5 +134,51 @@ describe("Remote Operations UI", () => {
         );
         expect(html).toContain("Lab Mac — alice@mac.example:22");
         expect(html).not.toContain(">termove-session-12345678<");
+    });
+
+    it("keeps outer Remote Operations flex container full-width inside .block-content and avoids root size-containment collapse", () => {
+        const env = makeMockEnv();
+        const model = new RemoteToolsModel({ waveEnv: env } as unknown as ViewModelInitType);
+        const Comp = model.viewComponent;
+        const html = renderToStaticMarkup(createElement(Comp, { model } as any));
+        expect(html).toMatch(/class="remote-tools\s[^"]*\bw-full\b[^"]*\bflex-1\b/);
+        expect(html).not.toMatch(/class="remote-tools\s[^"]*@container/);
+        expect(html).toMatch(/class="remote-tools-body\s[^"]*@container/);
+
+        const scss = readFileSync(path.join(import.meta.dirname, "remotetools.scss"), "utf8");
+        expect(scss).toMatch(/\.remote-tools\s*\{[\s\S]*?flex:\s*1\s+1\s+0%/);
+        expect(scss).toMatch(/\.remote-tools\s*\{[\s\S]*?width:\s*100%/);
+    });
+
+    it("surfaces app-saved hosts first in SSH Tunnels quick-pick even with more than 8 SSH config hosts, with an expand toggle", () => {
+        const env = makeMockEnv();
+        const sshConfigHosts = [
+            "aliyun-01",
+            "aws-02",
+            "bastion-03",
+            "build-04",
+            "cache-05",
+            "db-06",
+            "edge-07",
+            "gateway-08",
+            "infra-09",
+            "staging-10",
+            "zhonghua@macmini",
+        ];
+        const hostChoices = savedSessionConnections(sshConfigHosts, {
+            "zhonghua@macmini": { "conn:wshenabled": true },
+        });
+        expect(hostChoices[0].value).toBe("zhonghua@macmini");
+
+        const html = renderToStaticMarkup(
+            createElement(TunnelTool, {
+                env,
+                hosts: sshConfigHosts,
+                hostChoices,
+                visible: false,
+            })
+        );
+        expect(html).toContain(">zhonghua@macmini<");
+        expect(html).toContain("+3 more");
     });
 });

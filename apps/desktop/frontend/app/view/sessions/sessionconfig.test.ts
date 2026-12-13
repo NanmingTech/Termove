@@ -89,7 +89,7 @@ describe("session connection paths", () => {
             hidden: { "display:hidden": true },
             mac: { "ssh:hostname": "mac.tailnet.ts.net", "ssh:user": "bob", "ssh:port": "2223" },
         });
-        expect(choices.map((item) => item.value).sort()).toEqual(["mac", "work"]);
+        expect(choices.map((item) => item.value)).toEqual(["mac", "work"]);
         expect(choices.find((item) => item.value === "mac").label).toContain("bob@mac.tailnet.ts.net:2223");
         expect(() => validateSessionConnection({ ...direct, mode: "jump", jumpConnection: "mac" })).not.toThrow();
         expect(() =>

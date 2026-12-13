@@ -23,6 +23,7 @@ function shortConfigName(filePath: string): string {
 }
 
 const EmptyFullConfigAtom = atom<FullConfigType>(null);
+const EmptyConnStatusAtom = atom<ConnStatus[]>([]);
 
 export type SftpEditorDirtyState = { dirty: boolean; saving: boolean };
 
@@ -100,6 +101,7 @@ function RemoteTools({ model }: { model: RemoteToolsModel }) {
     const ui = useUiText();
     const env = model.env;
     const fullConfig = useAtomValue(env.atoms?.fullConfigAtom ?? EmptyFullConfigAtom);
+    const allConnStatus = useAtomValue(env.atoms?.allConnStatus ?? EmptyConnStatusAtom);
     const [tab, setTab] = useState<RemoteTabId>("Files");
     const [hosts, setHosts] = useState<string[]>([]);
     const [error, setMessage] = useState("");
@@ -114,7 +116,22 @@ function RemoteTools({ model }: { model: RemoteToolsModel }) {
     }, [env, fullConfig?.connections]);
 
     const activeHosts = config ? (config.hosts ?? []) : hosts;
-    const hostChoices = savedSessionConnections(activeHosts, config ? {} : fullConfig?.connections);
+    const savedConnections: Record<string, ConnKeywords> = config ? {} : { ...(fullConfig?.connections ?? {}) };
+    if (!config) {
+        for (const status of allConnStatus ?? []) {
+            const name = status?.connection;
+            if (
+                name &&
+                name !== "local" &&
+                !name.startsWith("local:") &&
+                !name.includes("://") &&
+                savedConnections[name] == null
+            ) {
+                savedConnections[name] = {};
+            }
+        }
+    }
+    const hostChoices = savedSessionConnections(activeHosts, savedConnections);
 
     const tabs: Array<{ id: RemoteTabId; icon: string; label: string; desc: string }> = [
         {
@@ -158,7 +175,7 @@ function RemoteTools({ model }: { model: RemoteToolsModel }) {
     const activeTabMeta = tabs.find((item) => item.id === tab) ?? tabs[0];
 
     return (
-        <div className="remote-tools @container">
+        <div className="remote-tools w-full h-full flex-1 min-w-0 min-h-0">
             <header className="shrink-0 border-b border-white/10 bg-white/[0.02] px-4 pt-3 pb-2.5 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2.5">
@@ -264,54 +281,56 @@ function RemoteTools({ model }: { model: RemoteToolsModel }) {
                 <p className="text-xs text-muted leading-5">{activeTabMeta.desc}</p>
             </header>
 
-            <div className="remote-tools-body p-4">
-                {error && (
-                    <div
-                        role="alert"
-                        className="mb-3 flex items-start justify-between gap-2 rounded-lg border border-red-500/30 bg-red-950/40 px-3 py-2 text-xs text-red-300"
-                    >
-                        <span className="min-w-0 flex-1 break-words">{error}</span>
-                        <button
-                            type="button"
-                            onClick={() => setMessage("")}
-                            aria-label={ui("Dismiss error", "关闭错误")}
-                            className="shrink-0 text-red-400 hover:text-red-200 cursor-pointer"
+            <div className="remote-tools-body @container">
+                <div className={cn("p-4", tab === "Connect" && "h-full")}>
+                    {error && (
+                        <div
+                            role="alert"
+                            className="mb-3 flex items-start justify-between gap-2 rounded-lg border border-red-500/30 bg-red-950/40 px-3 py-2 text-xs text-red-300"
                         >
-                            <i className="fa fa-xmark text-[10px]" aria-hidden="true" />
-                        </button>
-                    </div>
-                )}
+                            <span className="min-w-0 flex-1 break-words">{error}</span>
+                            <button
+                                type="button"
+                                onClick={() => setMessage("")}
+                                aria-label={ui("Dismiss error", "关闭错误")}
+                                className="shrink-0 text-red-400 hover:text-red-200 cursor-pointer"
+                            >
+                                <i className="fa fa-xmark text-[10px]" aria-hidden="true" />
+                            </button>
+                        </div>
+                    )}
 
-                <div hidden={tab !== "Files"}>
-                    <Transfers
-                        env={env}
-                        hosts={activeHosts}
-                        config={config?.id}
-                        onEditorStatusChange={model.setEditorState}
-                        onTransferBusyChange={model.setTransferBusy}
-                    />
-                </div>
-                {visited.has("SSH tunnels") && (
-                    <div hidden={tab !== "SSH tunnels"}>
-                        <TunnelTool
+                    <div data-remote-tab="Files" hidden={tab !== "Files"}>
+                        <Transfers
                             env={env}
                             hosts={activeHosts}
-                            hostChoices={hostChoices}
-                            visible={tab === "SSH tunnels"}
                             config={config?.id}
+                            onEditorStatusChange={model.setEditorState}
+                            onTransferBusyChange={model.setTransferBusy}
                         />
                     </div>
-                )}
-                {visited.has("Run command") && (
-                    <div hidden={tab !== "Run command"}>
-                        <CommandTool env={env} hosts={activeHosts} hostChoices={hostChoices} config={config?.id} />
-                    </div>
-                )}
-                {visited.has("Connect") && (
-                    <div hidden={tab !== "Connect"} className="h-full">
-                        <ConnectTool env={env} hosts={activeHosts} hostChoices={hostChoices} config={config?.path} />
-                    </div>
-                )}
+                    {visited.has("SSH tunnels") && (
+                        <div data-remote-tab="SSH tunnels" hidden={tab !== "SSH tunnels"}>
+                            <TunnelTool
+                                env={env}
+                                hosts={activeHosts}
+                                hostChoices={hostChoices}
+                                visible={tab === "SSH tunnels"}
+                                config={config?.id}
+                            />
+                        </div>
+                    )}
+                    {visited.has("Run command") && (
+                        <div data-remote-tab="Run command" hidden={tab !== "Run command"}>
+                            <CommandTool env={env} hosts={activeHosts} hostChoices={hostChoices} config={config?.id} />
+                        </div>
+                    )}
+                    {visited.has("Connect") && (
+                        <div data-remote-tab="Connect" hidden={tab !== "Connect"} className="h-full">
+                            <ConnectTool env={env} hosts={activeHosts} hostChoices={hostChoices} config={config?.path} />
+                        </div>
+                    )}
+                </div>
             </div>
         </div>
     );

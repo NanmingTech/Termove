@@ -251,7 +251,11 @@ export function ConnectTool({
 
     return (
         <section className="max-w-3xl space-y-4">
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2" role="radiogroup" aria-label={ui("Protocol", "协议")}>
+            <div
+                className="grid grid-cols-2 @w450:grid-cols-3 @w600:grid-cols-5 gap-2"
+                role="radiogroup"
+                aria-label={ui("Protocol", "协议")}
+            >
                 {protocols.map((item) => {
                     const active = protocol === item.id;
                     return (
@@ -327,8 +331,8 @@ export function ConnectTool({
                     </label>
                 ) : protocol === "Serial" ? (
                     <div className="space-y-3">
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-                            <label className="sm:col-span-2 flex flex-col gap-1 text-xs font-medium text-secondary">
+                        <div className="grid grid-cols-1 @w450:grid-cols-3 gap-3 items-end">
+                            <label className="@w450:col-span-2 flex flex-col gap-1 text-xs font-medium text-secondary">
                                 {ui("Serial port device", "串口设备路径")}
                                 <input
                                     value={serial}
@@ -428,8 +432,8 @@ export function ConnectTool({
                     </div>
                 ) : (
                     <div className="space-y-3">
-                        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-start">
-                            <div className="sm:col-span-3">
+                        <div className="grid grid-cols-1 @w450:grid-cols-4 gap-3 items-start">
+                            <div className="@w450:col-span-3">
                                 {protocol === "X11" ? (
                                     <HostField
                                         host={host}

@@ -14,6 +14,8 @@ import {
     useRemoteAction,
 } from "./remote-form";
 
+const InitialBatchQuickPickLimit = 12;
+
 function parseTargetList(raw: string): string[] {
     return [
         ...new Set(
@@ -53,6 +55,7 @@ export function CommandTool({
     const api = env.electron.remoteTools;
     const running = useRef<string>(null);
     const [currentHost, setCurrentHost] = useState("");
+    const [showAllQuickPick, setShowAllQuickPick] = useState(false);
 
     function cancel() {
         const id = running.current;
@@ -149,7 +152,10 @@ export function CommandTool({
                     {quickPickChoices.length > 0 && (
                         <div className="flex flex-wrap items-center gap-1 pb-1">
                             <span className="text-[11px] text-muted mr-0.5">{ui("Quick pick:", "快捷添加：")}</span>
-                            {quickPickChoices.slice(0, 12).map((item) => {
+                            {(showAllQuickPick
+                                ? quickPickChoices
+                                : quickPickChoices.slice(0, InitialBatchQuickPickLimit)
+                            ).map((item) => {
                                 const active = selectedTargets.includes(item.value);
                                 return (
                                     <button
@@ -169,6 +175,22 @@ export function CommandTool({
                                     </button>
                                 );
                             })}
+                            {quickPickChoices.length > InitialBatchQuickPickLimit && (
+                                <button
+                                    type="button"
+                                    disabled={busy}
+                                    aria-expanded={showAllQuickPick}
+                                    onClick={() => setShowAllQuickPick((prev) => !prev)}
+                                    className="rounded-md border border-dashed border-white/15 bg-white/[0.02] px-2 py-0.5 text-[11px] text-muted hover:bg-white/[0.08] hover:text-primary transition-colors cursor-pointer disabled:opacity-40"
+                                >
+                                    {showAllQuickPick
+                                        ? ui("Show less", "收起")
+                                        : ui(
+                                              `+${quickPickChoices.length - InitialBatchQuickPickLimit} more`,
+                                              `展开其余 ${quickPickChoices.length - InitialBatchQuickPickLimit} 个`
+                                          )}
+                                </button>
+                            )}
                         </div>
                     )}
                     <textarea

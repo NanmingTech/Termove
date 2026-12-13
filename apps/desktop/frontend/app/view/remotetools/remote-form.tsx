@@ -42,6 +42,8 @@ export function useRemoteAction() {
     return { busy, message, setMessage, action };
 }
 
+const InitialKnownHostLimit = 8;
+
 export type HostChoice = {
     value: string;
     label: string;
@@ -62,11 +64,23 @@ export function HostField({
 }) {
     const ui = useUiText();
     const id = useId();
+    const [showAll, setShowAll] = useState(false);
     const cleanHosts = hosts.filter((h) => h && !h.includes("://") && h !== "*");
     const choices: HostChoice[] =
         hostChoices && hostChoices.length > 0
             ? hostChoices.filter((item) => item.value && !item.value.includes("://") && item.value !== "*")
             : cleanHosts.map((h) => ({ value: h, label: h }));
+    const initialChoices = choices.slice(0, InitialKnownHostLimit);
+    const selectedExtra =
+        !showAll && choices.length > InitialKnownHostLimit
+            ? choices.slice(InitialKnownHostLimit).find((item) => item.value === host)
+            : null;
+    const visibleChoices = showAll
+        ? choices
+        : selectedExtra != null
+          ? [...initialChoices, selectedExtra]
+          : initialChoices;
+    const hiddenCount = choices.length - visibleChoices.length;
     return (
         <div className="flex flex-col gap-1.5 min-w-0">
             <label htmlFor={id + "-input"} className="text-xs font-medium text-secondary">
@@ -92,7 +106,7 @@ export function HostField({
             {choices.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1">
                     <span className="text-[11px] text-muted mr-0.5">{ui("Known:", "已有主机：")}</span>
-                    {choices.slice(0, 8).map((item) => (
+                    {visibleChoices.map((item) => (
                         <button
                             key={item.value}
                             type="button"
@@ -106,6 +120,18 @@ export function HostField({
                             {item.label}
                         </button>
                     ))}
+                    {(hiddenCount > 0 || (showAll && choices.length > InitialKnownHostLimit)) && (
+                        <button
+                            type="button"
+                            aria-expanded={showAll}
+                            onClick={() => setShowAll((prev) => !prev)}
+                            className="rounded-md border border-dashed border-white/15 bg-white/[0.02] px-2 py-0.5 text-[11px] text-muted hover:bg-white/[0.08] hover:text-primary transition-colors cursor-pointer"
+                        >
+                            {showAll
+                                ? ui("Show less", "收起")
+                                : ui(`+${hiddenCount} more`, `展开其余 ${hiddenCount} 个`)}
+                        </button>
+                    )}
                 </div>
             )}
         </div>

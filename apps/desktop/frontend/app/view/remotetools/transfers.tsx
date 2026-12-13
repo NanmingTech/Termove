@@ -47,6 +47,8 @@ export function resolveRetryLocation(
     return previous;
 }
 const EmptyFullConfigAtom = atom<FullConfigType>(null);
+const EmptyConnStatusAtom = atom<ConnStatus[]>([]);
+const InitialSftpHostLimit = 8;
 
 const describe = (loc: Location, hostChoices?: { value: string; label: string }[]) => {
     const labelFor = (name: string) => hostChoices?.find((h) => h.value === name)?.label ?? name;
@@ -175,6 +177,7 @@ function TransferPane({
     const [loading, setLoading] = useState(false);
     const [events, setEvents] = useState<string[]>([]);
     const [attempt, setAttempt] = useState(0);
+    const [showAllSftpHosts, setShowAllSftpHosts] = useState(false);
 
     function record(text: string) {
         setEvents((old) => [new Date().toLocaleTimeString() + " · " + text, ...old].slice(0, 50));
@@ -424,8 +427,8 @@ function TransferPane({
                     }}
                     className="rounded-lg border border-white/12 bg-black/25 p-2.5 space-y-2"
                 >
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                        <label className="sm:col-span-2 flex flex-col gap-1 text-[11px] text-secondary">
+                    <div className="grid grid-cols-1 @w450:grid-cols-3 gap-2">
+                        <label className="@w450:col-span-2 flex flex-col gap-1 text-[11px] text-secondary">
                             {ui("SFTP host or OpenSSH alias", "SFTP 主机或 OpenSSH 别名")}
                             <input
                                 autoFocus
@@ -448,7 +451,7 @@ function TransferPane({
                     {hosts.length > 0 && (
                         <div className="flex flex-wrap items-center gap-1">
                             <span className="text-[11px] text-muted mr-0.5">{ui("Known:", "已有主机：")}</span>
-                            {hosts.slice(0, 8).map((h) => (
+                            {(showAllSftpHosts ? hosts : hosts.slice(0, InitialSftpHostLimit)).map((h) => (
                                 <button
                                     key={h.value}
                                     type="button"
@@ -466,6 +469,21 @@ function TransferPane({
                                     {h.label}
                                 </button>
                             ))}
+                            {hosts.length > InitialSftpHostLimit && (
+                                <button
+                                    type="button"
+                                    aria-expanded={showAllSftpHosts}
+                                    onClick={() => setShowAllSftpHosts((prev) => !prev)}
+                                    className="rounded-md border border-dashed border-white/15 bg-white/[0.02] px-2 py-0.5 text-[11px] text-muted hover:bg-white/[0.08] hover:text-primary transition-colors cursor-pointer"
+                                >
+                                    {showAllSftpHosts
+                                        ? ui("Show less", "收起")
+                                        : ui(
+                                              `+${hosts.length - InitialSftpHostLimit} more`,
+                                              `展开其余 ${hosts.length - InitialSftpHostLimit} 个`
+                                          )}
+                                </button>
+                            )}
                         </div>
                     )}
                     <p className="text-[11px] leading-4 text-muted">
@@ -639,7 +657,23 @@ export function Transfers({
 }) {
     const ui = useUiText();
     const fullConfig = useAtomValue(env.atoms?.fullConfigAtom ?? EmptyFullConfigAtom);
-    const choices = savedSessionConnections(hosts, config ? {} : fullConfig?.connections);
+    const allConnStatus = useAtomValue(env.atoms?.allConnStatus ?? EmptyConnStatusAtom);
+    const savedConnections: Record<string, ConnKeywords> = config ? {} : { ...(fullConfig?.connections ?? {}) };
+    if (!config) {
+        for (const status of allConnStatus ?? []) {
+            const name = status?.connection;
+            if (
+                name &&
+                name !== "local" &&
+                !name.startsWith("local:") &&
+                !name.includes("://") &&
+                savedConnections[name] == null
+            ) {
+                savedConnections[name] = {};
+            }
+        }
+    }
+    const choices = savedSessionConnections(hosts, savedConnections);
     const [left, setLeft] = useState<Location>({ host: "", dir: "~" });
     const [right, setRight] = useState<Location>({ host: "", dir: "~" });
     const [a, setA] = useState<FileInfo[]>([]);

@@ -25,6 +25,7 @@ export const PreviewClientId = crypto.randomUUID();
 export const WebBlockId = crypto.randomUUID();
 export const SysinfoBlockId = crypto.randomUUID();
 export const ProcessViewerBlockId = crypto.randomUUID();
+export const RemoteToolsBlockId = crypto.randomUUID();
 
 // What works "out of the box" in the mock environment (no MockEnv overrides needed):
 //
@@ -393,7 +394,7 @@ export function makeMockTermoveEnv(mockEnv?: MockEnv): MockTermoveEnv {
             oid: PreviewTabId,
             version: 1,
             name: "Preview Tab",
-            blockids: [WebBlockId, SysinfoBlockId, ProcessViewerBlockId],
+            blockids: [WebBlockId, SysinfoBlockId, ProcessViewerBlockId, RemoteToolsBlockId],
             meta: {},
         } as Tab,
         [`block:${WebBlockId}`]: {
@@ -421,6 +422,14 @@ export function makeMockTermoveEnv(mockEnv?: MockEnv): MockTermoveEnv {
             version: 1,
             meta: {
                 view: "processviewer",
+            },
+        } as Block,
+        [`block:${RemoteToolsBlockId}`]: {
+            otype: "block",
+            oid: RemoteToolsBlockId,
+            version: 1,
+            meta: {
+                view: "remotetools",
             },
         } as Block,
     };

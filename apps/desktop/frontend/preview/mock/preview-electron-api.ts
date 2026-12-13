@@ -6,7 +6,15 @@ const previewElectronApi: ElectronApi = {
     getIsDev: () => false,
     getCursorPoint: () => ({ x: 0, y: 0 }) as Electron.Point,
     getPlatform: () => "darwin",
-    remoteTools: async () => { throw new Error("Open remote tools in the desktop app."); },
+    remoteTools: async (action?: RemoteToolAction) => {
+        if (action?.op === "tunnels") {
+            return { tunnels: [] };
+        }
+        if (action?.op === "serial-ports") {
+            return { serialPorts: [] };
+        }
+        throw new Error("Open remote tools in the desktop app.");
+    },
     sessionWatches: async () => [],
     verifyPersonalOpenAIKey: async () => "Key verification is available in the desktop app.",
     testSavedModel: async () => "Open the desktop app to test a saved provider.",

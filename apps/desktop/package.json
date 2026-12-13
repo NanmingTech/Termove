@@ -23,6 +23,7 @@
         "start": "electron-vite preview",
         "build:dev": "electron-vite build --mode development",
         "build:prod": "electron-vite build --mode production",
+        "check:remote-ops": "node scripts/check-remote-ops-panel.mjs",
         "coverage": "vitest run --coverage",
         "test": "vitest",
         "postinstall": "node ./postinstall.cjs"

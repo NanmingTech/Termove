@@ -33,6 +33,7 @@ export function savedSessionConnections(
     configs: Record<string, ConnKeywords> = {}
 ): { value: string; label: string }[] {
     configs = configs ?? {};
+    const hasSavedConfig = (name: string) => Object.prototype.hasOwnProperty.call(configs, name);
     return [...new Set([...names, ...Object.keys(configs)])]
         .filter(
             (name) =>
@@ -60,6 +61,7 @@ export function savedSessionConnections(
         .sort(
             (a, b) =>
                 (configs[a.value]?.["display:order"] || 0) - (configs[b.value]?.["display:order"] || 0) ||
+                Number(hasSavedConfig(b.value)) - Number(hasSavedConfig(a.value)) ||
                 a.label.localeCompare(b.label)
         );
 }

@@ -41,7 +41,7 @@ Claude 侧用 `/dev` skill（[.claude/skills/dev/SKILL.md](../../.claude/skills/
 
 | 文档 | 标题 | 状态 | 上一份 |
 |---|---|---|---|
-| [2026-12-13-02-remote-ops-panel-blank](2026-12-13-02-remote-ops-panel-blank.md) | 桌面远程运维工具箱打开后是空白的（12-12-01 没做到的部分） | 待实现 | [远程可靠性修复](2026-12-12-01-remote-reliability-fixes.md) |
+| [2026-12-13-02-remote-ops-panel-blank](2026-12-13-02-remote-ops-panel-blank.md) | 桌面远程运维工具箱打开后是空白的（12-12-01 没做到的部分） | 验收通过 | [远程可靠性修复](2026-12-12-01-remote-reliability-fixes.md) |
 | [2026-12-13-01-vscode-git-ui-redesign](2026-12-13-01-vscode-git-ui-redesign.md) | Git 面板界面与交互重做：真正对齐 VS Code 源代码管理体验 | 验收通过 | [图形化 Git 与 GitHub 同步](2026-12-12-02-git-and-github-sync.md) |
 | [2026-12-12-02-git-and-github-sync](2026-12-12-02-git-and-github-sync.md) | 桌面与手机端图形化 Git 源代码管理及 GitHub 同步 | 验收不通过 | [桌面右侧面板布局](2026-12-09-03-desktop-right-panel-layout.md)、[产品体验改进](2026-12-11-03-product-feedback.md) |
 | [2026-12-12-01-remote-reliability-fixes](2026-12-12-01-remote-reliability-fixes.md) | 远程工具箱、SSH 连接、持久会话宿主与移动端远程连接的可靠性修复 | 验收不通过 | [Termove 0.2.0 统一发行](2026-12-11-04-release-0-2-0.md)、[产品体验改进](2026-12-11-03-product-feedback.md) |

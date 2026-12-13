@@ -66,7 +66,7 @@ export function TunnelTool({
             <div className="rounded-xl border border-white/12 bg-white/[0.025] p-4 space-y-3.5">
                 <HostField host={host} hosts={hosts} hostChoices={hostChoices} change={setHost} />
 
-                <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1.4fr_1fr] items-end gap-2.5">
+                <div className="grid grid-cols-1 @w600:grid-cols-[1fr_auto_1.4fr_1fr] items-end gap-2.5">
                     <label className="flex flex-col gap-1 text-xs font-medium text-secondary">
                         {ui("Local port (127.0.0.1)", "本机端口 (127.0.0.1)")}
                         <input
@@ -76,7 +76,7 @@ export function TunnelTool({
                             className={cn(RemoteInputClass, "font-mono")}
                         />
                     </label>
-                    <div className="hidden sm:flex h-[30px] items-center justify-center text-muted">
+                    <div className="hidden @w600:flex h-[30px] items-center justify-center text-muted">
                         <i className="fa fa-arrow-right text-xs" aria-hidden="true" />
                     </div>
                     <label className="flex flex-col gap-1 text-xs font-medium text-secondary">
