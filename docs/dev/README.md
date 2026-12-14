@@ -41,6 +41,7 @@ Claude 侧用 `/dev` skill（[.claude/skills/dev/SKILL.md](../../.claude/skills/
 
 | 文档 | 标题 | 状态 | 上一份 |
 |---|---|---|---|
+| [2026-12-14-02-desktop-design-patrol-fixes](2026-12-14-02-desktop-design-patrol-fixes.md) | 桌面端使用者设计巡检问题修复 | 待实现 | [跨设备文件浏览与传输](2026-12-13-03-cross-device-files.md)、[桌面端内存与启动瘦身](2026-12-14-01-desktop-memory-and-startup-slimming.md) |
 | [2026-12-13-03-release-0-3-0](2026-12-13-03-release-0-3-0.md) | Termove 0.3.0 统一发行 | 待实现 | [Termove 0.2.0 统一发行](2026-12-11-04-release-0-2-0.md) |
 | [2026-12-13-02-remote-ops-panel-blank](2026-12-13-02-remote-ops-panel-blank.md) | 桌面远程运维工具箱打开后是空白的（12-12-01 没做到的部分） | 验收通过 | [远程可靠性修复](2026-12-12-01-remote-reliability-fixes.md) |
 | [2026-12-13-01-vscode-git-ui-redesign](2026-12-13-01-vscode-git-ui-redesign.md) | Git 面板界面与交互重做：真正对齐 VS Code 源代码管理体验 | 验收通过 | [图形化 Git 与 GitHub 同步](2026-12-12-02-git-and-github-sync.md) |
