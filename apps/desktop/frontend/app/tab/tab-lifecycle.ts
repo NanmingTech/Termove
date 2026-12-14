@@ -3,6 +3,7 @@
 
 import { deleteTabModelForTab } from "@/app/store/tab-model";
 import { unregisterTabRpcRoute } from "@/app/store/wshrpcutil";
+import { FileTransferModel } from "@/app/workspace/file-transfer";
 import { deleteLayoutModelForTab, getExistingLayoutModelForTabById } from "@/layout/index";
 import { getAllBlockComponentModels, getBlockComponentModel, globalStore } from "@/store/global";
 import * as WOS from "@/store/wos";
@@ -36,7 +37,17 @@ export function collectBlockIdsForTab(tabId: string): Set<string> {
     return ids;
 }
 
+export function hasActiveTransfersForTab(tabId?: string): boolean {
+    if (FileTransferModel.getInstance().hasRunningTransfers(tabId)) {
+        return true;
+    }
+    return false;
+}
+
 export function hasUnsavedEditsForTab(tabId?: string): boolean {
+    if (hasActiveTransfersForTab(tabId)) {
+        return true;
+    }
     if (!tabId) {
         return getAllBlockComponentModels().some((bcm) => Boolean(bcm?.viewModel?.hasUnsavedEdits?.()));
     }
@@ -69,6 +80,7 @@ export function unmountClosedTab(tabId: string): void {
     if (!tabId) {
         return;
     }
+    FileTransferModel.getInstance().cancelTransfersForTab(tabId);
     const current = globalStore.get(mountedTabIdsAtom);
     if (current.includes(tabId)) {
         globalStore.set(
@@ -115,6 +127,9 @@ export function installDraftProtectionListeners(): void {
     draftListenersInstalled = true;
     (window as unknown as { __termoveHasUnsavedTabEdits?: (tabId?: string) => boolean }).__termoveHasUnsavedTabEdits =
         hasUnsavedEditsForTab;
+    (
+        window as unknown as { __termoveHasActiveTabTransfer?: (tabId?: string) => boolean }
+    ).__termoveHasActiveTabTransfer = hasActiveTransfersForTab;
 
     const protectDrafts = (event: Event) => {
         const targetTabId =

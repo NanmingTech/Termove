@@ -409,9 +409,10 @@ func isLikelyText(data []byte) bool {
 func buildEntry(fullPath string, linfo fs.FileInfo, probeReadOnly bool) Entry {
 	target := linfo
 	isSymlink := linfo.Mode()&os.ModeSymlink != 0
-	if isSymlink {
+	if isSymlink || (runtime.GOOS == "windows" && linfo.Mode()&os.ModeIrregular != 0) {
 		if resolved, err := os.Stat(fullPath); err == nil {
 			target = resolved
+			isSymlink = true
 		}
 	}
 	isDir := target.IsDir()
@@ -923,6 +924,14 @@ func uploadPartPath(dir, uploadID string) (string, error) {
 		return "", errors.New("invalid")
 	}
 	return filepath.Join(dir, UploadPartPrefix+strings.ToLower(uploadID)+UploadPartSuffix), nil
+}
+
+func StagedUploadPartPath(rawDir, uploadID string) (string, error) {
+	dir, err := resolveUploadDir(rawDir)
+	if err != nil {
+		return "", err
+	}
+	return uploadPartPath(dir, uploadID)
 }
 
 func uploadBegin(q Request) (*UploadResult, error) {

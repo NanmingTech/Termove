@@ -837,14 +837,16 @@ function mountGitWorkspace(container, options, transport) {
         for (const key of ["commit", "commitpush", "commitsync", "amend"]) {
             const choice = button(
                 names[key],
-                () => {
-                    mode = key;
-                    labelButton(primary, names[key]).lastChild.textContent = names[key];
-                    primary.lastChild.title = names[key];
-                },
+                null,
                 "",
                 mode === key ? "check" : null,
             );
+            choice.onclick = () => {
+                mode = key;
+                labelButton(primary, names[key]).lastChild.textContent = names[key];
+                primary.lastChild.title = names[key];
+                closeLayer();
+            };
             menu.append(choice);
         }
     });

@@ -16,6 +16,7 @@ export type FileTransferStatus = "running" | "done" | "error" | "cancelled";
 
 export type FileTransferEntry = {
     id: string;
+    tabId?: string;
     direction: FileTransferDirection;
     fileName: string;
     sourcePath: string;
@@ -84,6 +85,7 @@ type DownloadFileChunksOpts = {
 };
 
 type StartUploadOpts = {
+    tabId?: string;
     rpc: TransferRpc;
     file: File;
     destinationDir: string;
@@ -94,10 +96,12 @@ type StartUploadOpts = {
 };
 
 type StartDownloadOpts = {
+    tabId?: string;
     rpc: TransferRpc;
     electron: TransferElectronApi;
     sourcePath: string;
     fileInfo: FileInfo;
+    localPathOverride?: string;
     onComplete?: () => void;
     onError?: (error: Error) => void;
 };
@@ -189,6 +193,7 @@ function formatEta(seconds: number, isChinese = false): string {
 }
 
 export function makeTransferEntry({
+    tabId,
     direction,
     fileName,
     sourcePath,
@@ -196,6 +201,7 @@ export function makeTransferEntry({
     totalBytes,
     now = Date.now(),
 }: {
+    tabId?: string;
     direction: FileTransferDirection;
     fileName: string;
     sourcePath: string;
@@ -205,6 +211,7 @@ export function makeTransferEntry({
 }): FileTransferEntry {
     return {
         id: makeTransferId(),
+        ...(tabId ? { tabId } : {}),
         direction,
         fileName,
         sourcePath,
@@ -240,6 +247,78 @@ export function applyTransferProgress(
         etaSeconds,
         updatedAt: now,
     };
+}
+
+export function localizeTransferError(rawError: string | undefined, isChinese = false): string {
+    const raw = (rawError ?? "").trim();
+    if (!raw) {
+        return isChinese ? "传输失败，请检查网络连接后重试。" : "Transfer failed. Check your connection and try again.";
+    }
+    const lower = raw.toLowerCase();
+    if (lower.includes("401") || lower.includes("credential invalid or revoked") || lower === "auth") {
+        return isChinese
+            ? "设备凭据已失效或已被主机撤销（401），请重新配对或更新连接凭据。"
+            : "Device credential invalid or revoked by host (401). Re-pair or update the connection credential.";
+    }
+    if (lower.includes("transfer cancelled") || lower.includes("aborterror") || lower === "cancelled") {
+        return isChinese ? "传输已取消。" : "Transfer cancelled.";
+    }
+    const folderMatch = raw.match(/A folder named "([^"]+)" already exists/i);
+    if (folderMatch || lower === "directory") {
+        const name = folderMatch?.[1];
+        return isChinese
+            ? name
+                ? `当前目录中已存在同名文件夹“${name}”。`
+                : "目标位置已存在同名文件夹。"
+            : name
+              ? `A folder named "${name}" already exists in this directory.`
+              : "A folder with the same name already exists in this directory.";
+    }
+    const existsMatch = raw.match(/^"([^"]+)" already exists in this directory\.$/i);
+    if (existsMatch || lower === "exists") {
+        const name = existsMatch?.[1];
+        return isChinese
+            ? name
+                ? `当前目录中已存在“${name}”，请更换名称或选择覆盖。`
+                : "目标文件已存在，请更换名称或选择覆盖。"
+            : name
+              ? `"${name}" already exists in this directory.`
+              : "Target file already exists in this directory.";
+    }
+    if (lower.includes("invalid upload target file name") || lower === "invalid") {
+        return isChinese ? "目标文件名无效，请检查后重试。" : "Invalid upload target file name.";
+    }
+    if (lower.includes("permission denied") || lower.includes("access is denied") || lower === "denied") {
+        return isChinese ? "权限不足，主机拒绝访问该路径。" : "Permission denied on target path.";
+    }
+    if (lower.includes("no space left") || lower === "nospace") {
+        return isChinese ? "目标磁盘空间不足，无法完成传输。" : "Not enough disk space on target host.";
+    }
+    if (
+        lower.includes("econnrefused") ||
+        lower.includes("econnreset") ||
+        lower.includes("etimedout") ||
+        lower.includes("eof") ||
+        lower.includes("connection closed") ||
+        lower.includes("broken pipe") ||
+        lower.includes("network") ||
+        lower.includes("timeout") ||
+        lower.includes("empty file chunk") ||
+        lower.includes("staged relay upload session not found") ||
+        lower === "stale" ||
+        lower === "unavailable"
+    ) {
+        return isChinese
+            ? "传输连接已中断，未提交的临时文件已清理，可重连主机后重试。"
+            : "Transfer connection was interrupted. Staged data was cleaned up; reconnect and retry.";
+    }
+    if (!isChinese) {
+        return raw;
+    }
+    if (/[\u4e00-\u9fff]/.test(raw) && !/[A-Za-z]{4,}/.test(raw)) {
+        return raw;
+    }
+    return "传输未能完成，请检查主机连接与路径权限后重试。";
 }
 
 export function formatTransferDetail(transfer: FileTransferEntry, isChinese = false): string {
@@ -460,12 +539,45 @@ export class FileTransferModel {
 
     transfersAtom = atom<FileTransferEntry[]>([]);
     abortControllers = new Map<string, AbortController>();
+    retryHandlers = new Map<string, () => void>();
 
     static getInstance(): FileTransferModel {
         if (FileTransferModel.instance == null) {
             FileTransferModel.instance = new FileTransferModel();
         }
         return FileTransferModel.instance;
+    }
+
+    hasRunningTransfers(tabId?: string): boolean {
+        const current = globalStore.get(this.transfersAtom);
+        return current.some(
+            (transfer) => transfer.status === "running" && (!tabId || !transfer.tabId || transfer.tabId === tabId)
+        );
+    }
+
+    cancelTransfersForTab(tabId: string) {
+        if (!tabId) {
+            return;
+        }
+        const current = globalStore.get(this.transfersAtom);
+        for (const transfer of current) {
+            if (transfer.status === "running" && transfer.tabId === tabId) {
+                this.cancelTransfer(transfer.id);
+            }
+        }
+    }
+
+    canRetry(id: string): boolean {
+        return this.retryHandlers.has(id);
+    }
+
+    retryTransfer(id: string) {
+        const fn = this.retryHandlers.get(id);
+        if (!fn) {
+            return;
+        }
+        this.removeTransfer(id);
+        fn();
     }
 
     setTransfer(id: string, updater: (transfer: FileTransferEntry) => FileTransferEntry) {
@@ -480,11 +592,13 @@ export class FileTransferModel {
 
     removeTransfer(id: string) {
         this.abortControllers.delete(id);
+        this.retryHandlers.delete(id);
         globalStore.set(this.transfersAtom, (current) => current.filter((t) => t.id !== id));
     }
 
     markTransferDone(id: string) {
         this.abortControllers.delete(id);
+        this.retryHandlers.delete(id);
         this.setTransfer(id, (transfer) => ({
             ...applyTransferProgress(transfer, transfer.totalBytes),
             status: "done",
@@ -495,12 +609,15 @@ export class FileTransferModel {
 
     markTransferError(id: string, error: unknown, status: FileTransferStatus = "error") {
         this.abortControllers.delete(id);
+        if (status === "cancelled") {
+            this.retryHandlers.delete(id);
+        }
         this.setTransfer(id, (transfer) => ({
             ...transfer,
             status,
             error: error instanceof Error ? error.message : `${error}`,
             updatedAt: Date.now(),
-            clearAt: Date.now() + TransferClearDelayMs,
+            clearAt: status === "cancelled" ? Date.now() + TransferClearDelayMs : 0,
         }));
     }
 
@@ -523,17 +640,20 @@ export class FileTransferModel {
         );
     }
 
-    async startUploadFile({
-        rpc,
-        file,
-        destinationDir,
-        formatRemotePath,
-        onDuplicate,
-        onComplete,
-        onError,
-    }: StartUploadOpts): Promise<string> {
+    async startUploadFile(opts: StartUploadOpts): Promise<string> {
+        const {
+            tabId,
+            rpc,
+            file,
+            destinationDir,
+            formatRemotePath,
+            onDuplicate,
+            onComplete,
+            onError,
+        } = opts;
         const initialDestinationPath = joinRemotePath(destinationDir, file.name);
         const transfer = makeTransferEntry({
+            tabId,
             direction: "upload",
             fileName: file.name,
             sourcePath: file.name,
@@ -542,6 +662,9 @@ export class FileTransferModel {
         });
         const controller = new AbortController();
         this.abortControllers.set(transfer.id, controller);
+        this.retryHandlers.set(transfer.id, () => {
+            void this.startUploadFile(opts);
+        });
         this.addTransfer(transfer);
         uploadStagedFileWithProtection({
             client: TabRpcClient,
@@ -574,20 +697,24 @@ export class FileTransferModel {
         return transfer.id;
     }
 
-    async startDownloadFile({
-        rpc,
-        electron,
-        sourcePath,
-        fileInfo,
-        onComplete,
-        onError,
-    }: StartDownloadOpts): Promise<string> {
+    async startDownloadFile(opts: StartDownloadOpts): Promise<string> {
+        const {
+            tabId,
+            rpc,
+            electron,
+            sourcePath,
+            fileInfo,
+            localPathOverride,
+            onComplete,
+            onError,
+        } = opts;
         const fileName = fileInfo?.name ?? sourcePath.split("/").pop() ?? "download";
-        const localPath = await electron.showSaveFileDialog(fileName);
+        const localPath = localPathOverride || (await electron.showSaveFileDialog(fileName));
         if (localPath == null || localPath === "") {
             return null;
         }
         const transfer = makeTransferEntry({
+            tabId,
             direction: "download",
             fileName,
             sourcePath,
@@ -596,6 +723,9 @@ export class FileTransferModel {
         });
         const controller = new AbortController();
         this.abortControllers.set(transfer.id, controller);
+        this.retryHandlers.set(transfer.id, () => {
+            void this.startDownloadFile({ ...opts, localPathOverride: localPath });
+        });
         this.addTransfer(transfer);
         downloadFileChunks({
             client: TabRpcClient,
@@ -611,8 +741,8 @@ export class FileTransferModel {
                 onComplete?.();
             })
             .catch((error) => {
+                electron.deleteLocalPath(localPath).catch(() => {});
                 if (isAbortError(error)) {
-                    electron.deleteLocalPath(localPath).catch(() => {});
                     this.markTransferError(transfer.id, error, "cancelled");
                     return;
                 }

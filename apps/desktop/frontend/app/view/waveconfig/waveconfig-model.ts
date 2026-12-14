@@ -10,7 +10,7 @@ import { makeORef } from "@/app/store/wos";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import type { TermoveConfigEnv } from "@/app/view/waveconfig/waveconfigenv";
 import { base64ToString, stringToBase64 } from "@/util/util";
-import { atom, type Atom, type PrimitiveAtom } from "jotai";
+import { atom, type Atom, type PrimitiveAtom, type WritableAtom } from "jotai";
 import type * as MonacoTypes from "monaco-editor";
 import * as React from "react";
 
@@ -30,8 +30,207 @@ const TermoveConfigView = React.lazy(() =>
     import("@/app/view/waveconfig/waveconfig").then((m) => ({ default: m.TermoveConfigView }))
 ) as unknown as ViewComponent;
 
-type ValidationResult = { success: true } | { error: string };
+export type BilingualMessage = { en: string; zh: string };
+type ValidationResult = { success: true } | { error: string; bilingual?: BilingualMessage };
 type ConfigValidator = (parsed: any) => ValidationResult;
+
+function makeBilingualValidationError(en: string, zh: string): ValidationResult {
+    return {
+        error: uiText(en, zh),
+        bilingual: { en, zh },
+    };
+}
+
+function computeLineColFromPosition(rawContent: string, position: number): { line: number; column: number; pos: number } {
+    const clamped = Math.max(0, Math.min(position, rawContent.length));
+    let line = 1;
+    let column = 1;
+    for (let i = 0; i < clamped; i++) {
+        const ch = rawContent[i];
+        if (ch === "\n") {
+            line += 1;
+            column = 1;
+        } else if (ch !== "\r") {
+            column += 1;
+        }
+    }
+    return { line, column, pos: clamped };
+}
+
+function computePositionFromLineCol(rawContent: string, targetLine: number, targetCol: number): number {
+    let line = 1;
+    let col = 1;
+    for (let i = 0; i < rawContent.length; i++) {
+        if (line === targetLine && col === targetCol) {
+            return i;
+        }
+        const ch = rawContent[i];
+        if (ch === "\n") {
+            line += 1;
+            col = 1;
+        } else if (ch !== "\r") {
+            col += 1;
+        }
+    }
+    return rawContent.length;
+}
+
+function describeJsonChar(ch: string | undefined): { en: string; zh: string } {
+    if (!ch) {
+        return { en: "end of input", zh: "文件末尾" };
+    }
+    switch (ch) {
+        case "}":
+            return { en: 'closing brace "}"', zh: "右花括号“}”" };
+        case "{":
+            return { en: 'opening brace "{"', zh: "左花括号“{”" };
+        case "]":
+            return { en: 'closing bracket "]"', zh: "右方括号“]”" };
+        case "[":
+            return { en: 'opening bracket "["', zh: "左方括号“[”" };
+        case ",":
+            return { en: 'comma ","', zh: "逗号“,”" };
+        case ":":
+            return { en: 'colon ":"', zh: "冒号“:”" };
+        case '"':
+            return { en: 'double quote "\\""', zh: "双引号" };
+        default: {
+            const printable = ch.charCodeAt(0) >= 0x20 ? ch : `0x${ch.charCodeAt(0).toString(16)}`;
+            return { en: `"${printable}"`, zh: `字符“${printable}”` };
+        }
+    }
+}
+
+export function formatJsonSyntaxError(rawContent: string, err: unknown): BilingualMessage {
+    const rawMsg = err instanceof Error ? err.message : String(err ?? "");
+    const posMatch = rawMsg.match(/at position (\d+)/i);
+    const lineColMatch = rawMsg.match(/line (\d+)\s+column (\d+)/i);
+
+    let pos: number | null = posMatch ? Number(posMatch[1]) : null;
+    let line: number | null = lineColMatch ? Number(lineColMatch[1]) : null;
+    let column: number | null = lineColMatch ? Number(lineColMatch[2]) : null;
+
+    if (pos != null && Number.isFinite(pos)) {
+        const computed = computeLineColFromPosition(rawContent, pos);
+        if (line == null || !Number.isFinite(line)) {
+            line = computed.line;
+        }
+        if (column == null || !Number.isFinite(column)) {
+            column = computed.column;
+        }
+        pos = computed.pos;
+    } else if (line != null && column != null && Number.isFinite(line) && Number.isFinite(column)) {
+        pos = computePositionFromLineCol(rawContent, line, column);
+    } else {
+        const endLoc = computeLineColFromPosition(rawContent, rawContent.length);
+        pos = endLoc.pos;
+        line = endLoc.line;
+        column = endLoc.column;
+    }
+
+    const chAtPos = pos >= 0 && pos < rawContent.length ? rawContent[pos] : undefined;
+    const tokenMatch = rawMsg.match(/Unexpected token ['"]?(.+?)['"]?(?:,|\s+in JSON|$)/i);
+    const tokenChar = chAtPos ?? (tokenMatch?.[1]?.length === 1 ? tokenMatch[1] : undefined);
+    const charDesc = describeJsonChar(tokenChar);
+    const locEn = `(line ${line}, column ${column}, position ${pos})`;
+    const locZh = `（第 ${line} 行，第 ${column} 列，字符位置 ${pos}）`;
+    const lower = rawMsg.toLowerCase();
+
+    if (lower.includes("unexpected non-whitespace character after json")) {
+        return {
+            en: `Invalid JSON: unexpected trailing ${charDesc.en} after top-level value ${locEn}`,
+            zh: `JSON 格式无效：顶层内容结束后存在多余的${charDesc.zh}${locZh}`,
+        };
+    }
+    if (lower.includes("expected double-quoted property name")) {
+        return {
+            en: `Invalid JSON: expected double-quoted property name; check for a trailing comma or unquoted key ${locEn}`,
+            zh: `JSON 格式无效：此处应为双引号包裹的属性名，请检查是否有多余逗号或未加引号的键名${locZh}`,
+        };
+    }
+    if (lower.includes("expected ',' or '}'") || lower.includes('expected "," or "}"')) {
+        return {
+            en: `Invalid JSON: expected comma "," or closing brace "}" after property value ${locEn}`,
+            zh: `JSON 格式无效：属性值后缺少逗号“,”或右花括号“}”${locZh}`,
+        };
+    }
+    if (lower.includes("expected ',' or ']'") || lower.includes('expected "," or "]"')) {
+        return {
+            en: `Invalid JSON: expected comma "," or closing bracket "]" after array element ${locEn}`,
+            zh: `JSON 格式无效：数组元素后缺少逗号“,”或右方括号“]”${locZh}`,
+        };
+    }
+    if (lower.includes("expected ':' after property name") || lower.includes('expected ":" after property name')) {
+        return {
+            en: `Invalid JSON: expected colon ":" after property name ${locEn}`,
+            zh: `JSON 格式无效：属性名后缺少冒号“:”${locZh}`,
+        };
+    }
+    if (
+        lower.includes("unterminated string") ||
+        lower.includes("bad control character") ||
+        lower.includes("bad escaped character") ||
+        lower.includes("bad unicode escape")
+    ) {
+        return {
+            en: `Invalid JSON: unterminated string or invalid escape sequence ${locEn}`,
+            zh: `JSON 格式无效：字符串未闭合或包含无效转义字符${locZh}`,
+        };
+    }
+    if (lower.includes("unexpected end of json input") || lower.includes("unexpected end of data")) {
+        return {
+            en: `Invalid JSON: unexpected end of JSON input; check for unclosed braces or quotes ${locEn}`,
+            zh: `JSON 格式无效：内容未完整闭合，意外到达文件末尾，请检查未闭合的括号或引号${locZh}`,
+        };
+    }
+    if (
+        lower.includes("no number after minus sign") ||
+        lower.includes("exponent part is missing a number") ||
+        lower.includes("unexpected number")
+    ) {
+        return {
+            en: `Invalid JSON: malformed numeric value ${locEn}`,
+            zh: `JSON 格式无效：数字格式不正确${locZh}`,
+        };
+    }
+    return {
+        en: `Invalid JSON: unexpected ${charDesc.en} ${locEn}`,
+        zh: `JSON 格式无效：遇到无法解析的${charDesc.zh}${locZh}`,
+    };
+}
+
+export function localizeBackendConfigError(rawErr: string, isChinese: boolean): string {
+    const trimmed = (rawErr ?? "").trim();
+    if (!trimmed || !isChinese) {
+        return trimmed;
+    }
+    const afterTopMatch = trimmed.match(/invalid character '(.+?)' after top-level value/i);
+    if (afterTopMatch) {
+        return `顶层内容结束后存在多余的${describeJsonChar(afterTopMatch[1]).zh}`;
+    }
+    const keyMatch = trimmed.match(/invalid character '(.+?)' looking for beginning of object key string/i);
+    if (keyMatch) {
+        return `对象属性名位置遇到无效的${describeJsonChar(keyMatch[1]).zh}，请检查多余逗号或引号`;
+    }
+    const valMatch = trimmed.match(/invalid character '(.+?)' looking for beginning of value/i);
+    if (valMatch) {
+        return `属性值位置遇到无效的${describeJsonChar(valMatch[1]).zh}`;
+    }
+    const afterPropMatch = trimmed.match(/invalid character '(.+?)' after object key:value pair/i);
+    if (afterPropMatch) {
+        return `对象键值对后缺少逗号或右花括号，遇到${describeJsonChar(afterPropMatch[1]).zh}`;
+    }
+    if (/unexpected end of json input/i.test(trimmed)) {
+        return "JSON 内容未完整闭合，意外到达文件末尾";
+    }
+    if (/cannot unmarshal array/i.test(trimmed)) {
+        return "JSON 顶层必须是对象（{ ... }），不能是数组";
+    }
+    if (/[\u4e00-\u9fff]/.test(trimmed) && !/[A-Za-z]{4,}/.test(trimmed)) {
+        return trimmed;
+    }
+    return "配置文件 JSON 语法或字段类型无效，请在原始 JSON 视图中检查并保存";
+}
 
 export type ConfigFile = {
     name: string;
@@ -54,12 +253,10 @@ function validateAiJson(parsed: any): ValidationResult {
     const keys = Object.keys(parsed);
     for (const key of keys) {
         if (!key.startsWith("ai@")) {
-            return {
-                error: uiText(
-                    `Invalid key "${key}": all top-level keys must start with "ai@"`,
-                    `无效键名“${key}”：顶层键名必须以“ai@”开头`
-                ),
-            };
+            return makeBilingualValidationError(
+                `Invalid key "${key}": all top-level keys must start with "ai@"`,
+                `无效键名“${key}”：顶层键名必须以“ai@”开头`
+            );
         }
     }
     return { success: true };
@@ -70,12 +267,10 @@ function validateTermoveAiJson(parsed: any): ValidationResult {
     const keyPattern = /^[a-zA-Z0-9_@.-]+$/;
     for (const key of keys) {
         if (!keyPattern.test(key)) {
-            return {
-                error: uiText(
-                    `Invalid key "${key}": keys must only contain letters, numbers, underscores, @, dots, and hyphens`,
-                    `无效键名“${key}”：键名只能包含字母、数字、下划线、@、点号和连字符`
-                ),
-            };
+            return makeBilingualValidationError(
+                `Invalid key "${key}": keys must only contain letters, numbers, underscores, @, dots, and hyphens`,
+                `无效键名“${key}”：键名只能包含字母、数字、下划线、@、点号和连字符`
+            );
         }
     }
     return { success: true };
@@ -84,50 +279,40 @@ function validateTermoveAiJson(parsed: any): ValidationResult {
 export function validateConnectionsJson(parsed: any): ValidationResult {
     for (const [key, value] of Object.entries(parsed)) {
         if (!key.trim()) {
-            return {
-                error: uiText("Connection key cannot be empty.", "连接标识不能为空。"),
-            };
+            return makeBilingualValidationError("Connection key cannot be empty.", "连接标识不能为空。");
         }
         if (value == null || typeof value !== "object" || Array.isArray(value)) {
-            return {
-                error: uiText(
-                    `Invalid configuration for "${key}": each connection entry must be a JSON object.`,
-                    `连接“${key}”配置无效：每个主机条目必须是 JSON 对象。`
-                ),
-            };
+            return makeBilingualValidationError(
+                `Invalid configuration for "${key}": each connection entry must be a JSON object.`,
+                `连接“${key}”配置无效：每个主机条目必须是 JSON 对象。`
+            );
         }
         const entry = value as Record<string, unknown>;
         if (entry["ssh:port"] !== undefined && entry["ssh:port"] !== null) {
             if (typeof entry["ssh:port"] !== "string") {
-                return {
-                    error: uiText(
-                        `Invalid "ssh:port" in "${key}": port must be a string (for example "22").`,
-                        `连接“${key}”中的 ssh:port 格式无效：端口号必须为字符串（例如 "22"）。`
-                    ),
-                };
+                return makeBilingualValidationError(
+                    `Invalid "ssh:port" in "${key}": port must be a string (for example "22").`,
+                    `连接“${key}”中的 ssh:port 格式无效：端口号必须为字符串（例如 "22"）。`
+                );
             }
             const trimmedPort = entry["ssh:port"].trim();
             if (trimmedPort !== "") {
                 const portNum = Number(trimmedPort);
                 if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
-                    return {
-                        error: uiText(
-                            `Invalid "ssh:port" in "${key}": port must be between 1 and 65535.`,
-                            `连接“${key}”中的 ssh:port 超出范围：端口必须在 1 到 65535 之间。`
-                        ),
-                    };
+                    return makeBilingualValidationError(
+                        `Invalid "ssh:port" in "${key}": port must be between 1 and 65535.`,
+                        `连接“${key}”中的 ssh:port 超出范围：端口必须在 1 到 65535 之间。`
+                    );
                 }
             }
         }
         for (const listField of ["ssh:identityfile", "ssh:proxyjump"] as const) {
             if (entry[listField] !== undefined && entry[listField] !== null) {
                 if (!Array.isArray(entry[listField]) || !(entry[listField] as unknown[]).every((v) => typeof v === "string")) {
-                    return {
-                        error: uiText(
-                            `Invalid "${listField}" in "${key}": expected an array of strings.`,
-                            `连接“${key}”中的 ${listField} 格式无效：必须为字符串数组。`
-                        ),
-                    };
+                    return makeBilingualValidationError(
+                        `Invalid "${listField}" in "${key}": expected an array of strings.`,
+                        `连接“${key}”中的 ${listField} 格式无效：必须为字符串数组。`
+                    );
                 }
             }
         }
@@ -235,8 +420,10 @@ export class TermoveConfigViewModel implements ViewModel {
     hasEditedAtom: PrimitiveAtom<boolean>;
     isLoadingAtom: PrimitiveAtom<boolean>;
     isSavingAtom: PrimitiveAtom<boolean>;
-    errorMessageAtom: PrimitiveAtom<string>;
-    validationErrorAtom: PrimitiveAtom<string>;
+    private errorMessageRawAtom: PrimitiveAtom<BilingualMessage | string | null>;
+    private validationErrorRawAtom: PrimitiveAtom<BilingualMessage | string | null>;
+    errorMessageAtom: WritableAtom<string | null, [BilingualMessage | string | null], void>;
+    validationErrorAtom: WritableAtom<string | null, [BilingualMessage | string | null], void>;
     isMenuOpenAtom: PrimitiveAtom<boolean>;
     presetsJsonExistsAtom: PrimitiveAtom<boolean>;
     activeTabAtom: PrimitiveAtom<"visual" | "json">;
@@ -270,8 +457,32 @@ export class TermoveConfigViewModel implements ViewModel {
         this.hasEditedAtom = atom(false);
         this.isLoadingAtom = atom(false);
         this.isSavingAtom = atom(false);
-        this.errorMessageAtom = atom(null) as PrimitiveAtom<string>;
-        this.validationErrorAtom = atom(null) as PrimitiveAtom<string>;
+        this.errorMessageRawAtom = atom(null) as PrimitiveAtom<BilingualMessage | string | null>;
+        this.validationErrorRawAtom = atom(null) as PrimitiveAtom<BilingualMessage | string | null>;
+        this.errorMessageAtom = atom(
+            (get) => {
+                const raw = get(this.errorMessageRawAtom);
+                if (raw == null) {
+                    return null;
+                }
+                return typeof raw === "string" ? raw : uiTextForGetter(get, raw.en, raw.zh);
+            },
+            (_get, set, val: BilingualMessage | string | null) => {
+                set(this.errorMessageRawAtom, val);
+            }
+        );
+        this.validationErrorAtom = atom(
+            (get) => {
+                const raw = get(this.validationErrorRawAtom);
+                if (raw == null) {
+                    return null;
+                }
+                return typeof raw === "string" ? raw : uiTextForGetter(get, raw.en, raw.zh);
+            },
+            (_get, set, val: BilingualMessage | string | null) => {
+                set(this.validationErrorRawAtom, val);
+            }
+        );
         this.isMenuOpenAtom = atom(false);
         this.presetsJsonExistsAtom = atom(false);
         this.activeTabAtom = atom<"visual" | "json">("visual");
@@ -476,20 +687,20 @@ export class TermoveConfigViewModel implements ViewModel {
             const parsed = JSON.parse(fileContent);
 
             if (typeof parsed !== "object" || parsed == null || Array.isArray(parsed)) {
-                globalStore.set(
-                    this.validationErrorAtom,
-                    uiText(
-                        "JSON must be an object, not an array, primitive, or null",
-                        "JSON 顶层必须是对象（{ ... }），不能是数组、基本类型或 null"
-                    )
-                );
+                globalStore.set(this.validationErrorAtom, {
+                    en: "JSON top-level value must be an object ({ ... }), not an array, primitive, or null",
+                    zh: "JSON 顶层必须是对象（{ ... }），不能是数组、基本类型或空值",
+                });
                 return;
             }
 
             if (selectedFile.validator) {
                 const validationResult = selectedFile.validator(parsed);
                 if ("error" in validationResult) {
-                    globalStore.set(this.validationErrorAtom, validationResult.error);
+                    globalStore.set(
+                        this.validationErrorAtom,
+                        validationResult.bilingual ?? validationResult.error
+                    );
                     return;
                 }
             }
@@ -524,10 +735,7 @@ export class TermoveConfigViewModel implements ViewModel {
                 globalStore.set(this.isSavingAtom, false);
             }
         } catch (err) {
-            globalStore.set(
-                this.validationErrorAtom,
-                uiText(`Invalid JSON: ${err.message || String(err)}`, `JSON 格式无效：${err.message || String(err)}`)
-            );
+            globalStore.set(this.validationErrorAtom, formatJsonSyntaxError(fileContent, err));
         }
     }
 

@@ -105,6 +105,20 @@ export function translateBackendConnError(rawError: string | null | undefined, i
     text = text.replace(/timeout waiting for connserver to register/gi, "等待远端辅助服务响应超时");
     text = text.replace(/error installing wsh to remote:\s*/gi, "向远端安装 wsh 扩展失败：");
     text = text.replace(/error installing wsh:\s*/gi, "安装 wsh 扩展失败：");
+    text = text.replace(
+        /device credential invalid or revoked \(401\)/gi,
+        "设备凭据已失效或已被主机撤销（401），请重新配对或更新连接凭据"
+    );
+    text = text.replace(
+        /missing device credential for personal relay "([^"]+)"/gi,
+        "缺少个人中继“$1”的设备凭据，请在连接设置或跨设备会话中配置凭据"
+    );
+    text = text.replace(
+        /personal relay requires https:\/\/ \(or http:\/\/localhost\)/gi,
+        "个人中继地址必须使用 https://（仅本机回环允许 http://localhost）"
+    );
+    text = text.replace(/invalid relay endpoint URL/gi, "个人中继地址格式无效");
+    text = text.replace(/relay endpoint is required/gi, "未填写个人中继地址");
     return text;
 }
 

@@ -83,7 +83,7 @@ func applyDefaultDir(q *filework.Request, defaultCwd string) {
 	}
 }
 
-func relayFiles(w http.ResponseWriter, r *http.Request, sessionID string) {
+func relayFiles(w http.ResponseWriter, r *http.Request, sessionID string, deviceID string) {
 	if r.Header.Get("Origin") != "" {
 		http.Error(w, "native client required", http.StatusForbidden)
 		return
@@ -97,6 +97,11 @@ func relayFiles(w http.ResponseWriter, r *http.Request, sessionID string) {
 		http.Error(w, "confirmation required", http.StatusConflict)
 		return
 	}
+	if deviceID != "" && !q.ReadOnly() && !sh.IsRelayDeviceEnrolled(deviceID) {
+		sh.CleanupRelayDeviceUploads(deviceID)
+		http.Error(w, "device credential invalid or revoked", http.StatusUnauthorized)
+		return
+	}
 	defaultCwd := "~"
 	if sessionID != "" {
 		cwd, err := resolveSessionCwd(r.Context(), sessionID)
@@ -108,6 +113,27 @@ func relayFiles(w http.ResponseWriter, r *http.Request, sessionID string) {
 	}
 	applyDefaultDir(&q, defaultCwd)
 	resp := filework.Execute(r.Context(), q)
+	if deviceID != "" && resp.Error == "" {
+		switch q.Op {
+		case "upload_begin":
+			if res, ok := resp.Data.(*filework.UploadResult); ok && res != nil && res.UploadID != "" {
+				if partPath, err := filework.StagedUploadPartPath(q.Dir, res.UploadID); err == nil {
+					sh.RegisterRelayDeviceUpload(deviceID, partPath)
+					if !sh.IsRelayDeviceEnrolled(deviceID) {
+						sh.CleanupRelayDeviceUploads(deviceID)
+						http.Error(w, "device credential invalid or revoked", http.StatusUnauthorized)
+						return
+					}
+				}
+			}
+		case "upload_commit", "upload_cancel":
+			if q.UploadID != "" {
+				if partPath, err := filework.StagedUploadPartPath(q.Dir, q.UploadID); err == nil {
+					sh.UnregisterRelayDeviceUpload(deviceID, partPath)
+				}
+			}
+		}
+	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(resp)
 }

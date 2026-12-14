@@ -1,5 +1,6 @@
 import PhotosUI
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 import WebKit
 
@@ -58,6 +59,10 @@ private struct FilesWorkspace: UIViewRepresentable {
       context.coordinator, contentWorld: .page, name: "files"
     )
     let view = WKWebView(frame: .zero, configuration: config)
+    let bg = UIColor(red: 16.0 / 255.0, green: 18.0 / 255.0, blue: 22.0 / 255.0, alpha: 1.0)
+    view.isOpaque = false
+    view.backgroundColor = bg
+    view.scrollView.backgroundColor = bg
     view.navigationDelegate = context.coordinator
     context.coordinator.webView = view
     if let url = Bundle.main.url(

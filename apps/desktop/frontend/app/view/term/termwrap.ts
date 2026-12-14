@@ -465,29 +465,31 @@ export class TermWrap {
         this.mainFileSubject = getFileSubject(this.getZoneId(), TermFileName);
         this.mainFileSubject.subscribe(this.handleNewFileSubjectData.bind(this));
 
-        try {
-            const rtInfo = await RpcApi.GetRTInfoCommand(TabRpcClient, {
-                oref: WOS.makeORef("block", this.blockId),
-            });
-            let shellState: ShellIntegrationStatus = null;
+        const rtInfoTask = (async () => {
+            try {
+                const rtInfo = await RpcApi.GetRTInfoCommand(TabRpcClient, {
+                    oref: WOS.makeORef("block", this.blockId),
+                });
+                let shellState: ShellIntegrationStatus = null;
 
-            if (rtInfo && rtInfo["shell:integration"]) {
-                shellState = rtInfo["shell:state"] as ShellIntegrationStatus;
-                globalStore.set(this.shellIntegrationStatusAtom, shellState || null);
-            } else {
-                globalStore.set(this.shellIntegrationStatusAtom, null);
+                if (rtInfo && rtInfo["shell:integration"]) {
+                    shellState = rtInfo["shell:state"] as ShellIntegrationStatus;
+                    globalStore.set(this.shellIntegrationStatusAtom, shellState || null);
+                } else {
+                    globalStore.set(this.shellIntegrationStatusAtom, null);
+                }
+
+                const lastCmd = rtInfo ? rtInfo["shell:lastcmd"] : null;
+                const isCC = shellState === "running-command" && isClaudeCodeCommand(lastCmd);
+                globalStore.set(this.lastCommandAtom, lastCmd || null);
+                globalStore.set(this.claudeCodeActiveAtom, isCC);
+            } catch (e) {
+                console.log("Error loading runtime info:", e);
             }
-
-            const lastCmd = rtInfo ? rtInfo["shell:lastcmd"] : null;
-            const isCC = shellState === "running-command" && isClaudeCodeCommand(lastCmd);
-            globalStore.set(this.lastCommandAtom, lastCmd || null);
-            globalStore.set(this.claudeCodeActiveAtom, isCC);
-        } catch (e) {
-            console.log("Error loading runtime info:", e);
-        }
+        })();
 
         try {
-            await this.loadInitialTerminalData();
+            await Promise.all([rtInfoTask, this.loadInitialTerminalData()]);
         } finally {
             this.loaded = true;
         }

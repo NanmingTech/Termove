@@ -643,6 +643,11 @@ func relayWriteFile(ctx context.Context, connName string, data wshrpc.FileData) 
 			Confirmed: true,
 		})
 		if cErr != nil {
+			if strings.Contains(cErr.Error(), "401") {
+				relayUploadsMu.Lock()
+				delete(relayActiveUploads, key)
+				relayUploadsMu.Unlock()
+			}
 			return cErr
 		}
 		chunkRes, cErr := decodeRelayData[filework.UploadResult](chunkResp)

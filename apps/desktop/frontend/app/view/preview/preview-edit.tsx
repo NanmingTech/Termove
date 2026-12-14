@@ -1,4 +1,4 @@
-// Copyright 2025, Command Line Inc.
+// Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
 import { globalStore } from "@/app/store/jotaiStore";
@@ -38,15 +38,19 @@ export const shellFileMap: Record<string, string> = {
 
 function CodeEditPreview({ model }: SpecializedViewProps) {
     const fileContent = useAtomValue(model.fileContent);
-    const loadedFile = useAtomValue(model.fullFile);
     const savedText = useAtomValue(model.fileContentSaved);
-    const initialText = useMemo(
-        () => savedText ?? (loadedFile?.data64 ? base64ToString(loadedFile.data64) : ""),
-        [savedText, loadedFile?.data64]
-    );
     const setNewFileContent = useSetAtom(model.newFileContent);
     const fileInfo = useAtomValue(model.statFile);
     const fileName = fileInfo?.path || fileInfo?.name;
+    const baselineText = useMemo(() => {
+        if (savedText !== null) {
+            return savedText;
+        }
+        if (model.editBase64 !== null) {
+            return base64ToString(model.editBase64);
+        }
+        return fileContent ?? "";
+    }, [savedText, model.editBase64, fileInfo?.path]);
 
     const baseName = fileName ? fileName.split("/").pop() : null;
     const language = baseName && shellFileMap[baseName] ? shellFileMap[baseName] : undefined;
@@ -109,12 +113,18 @@ function CodeEditPreview({ model }: SpecializedViewProps) {
             language={language}
             readonly={fileInfo.readonly}
             onChange={(text) => {
-                if (globalStore.get(model.newFileContent) === null) {
-                    model.editStartedMissing = savedText === null ? !!fileInfo?.notfound : model.editStartedMissing;
-                    model.editBase64 = savedText === null ? loadedFile?.data64 ?? "" : stringToBase64(savedText);
+                if (model.editBase64 === null) {
+                    model.editStartedMissing = savedText === null ? !!fileInfo?.notfound : false;
+                    model.editBase64 = stringToBase64(baselineText);
                 }
-                if (text === initialText) setNewFileContent(null);
-                else setNewFileContent(text);
+                const currentSaved =
+                    globalStore.get(model.fileContentSaved) ??
+                    (model.editBase64 !== null ? base64ToString(model.editBase64) : baselineText);
+                if (text === currentSaved) {
+                    setNewFileContent(null);
+                } else {
+                    setNewFileContent(text);
+                }
             }}
             onMount={onMount}
         />

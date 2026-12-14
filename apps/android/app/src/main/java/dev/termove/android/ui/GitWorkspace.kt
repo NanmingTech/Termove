@@ -101,6 +101,7 @@ internal fun GitWorkspace(workspace: TerminalWorkspace, path: String, ssh: Remot
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT
                 )
                 val view = this
+                setBackgroundColor(android.graphics.Color.rgb(16, 18, 22))
                 settings.javaScriptEnabled = true
                 settings.allowFileAccess = false
                 settings.allowContentAccess = false
@@ -122,9 +123,12 @@ internal fun GitWorkspace(workspace: TerminalWorkspace, path: String, ssh: Remot
                                 val q = JSONObject(input)
                                 when (q.optString("op")) {
                                     "settings" -> {
-                                        val providers = mutableListOf<String>()
-                                        if (model.configured()) providers.add(model.profile().model)
-                                        if (BuildConfig.BUNDLED_AGENTS) providers.add("Codex")
+                                        val providers = withContext(Dispatchers.IO) {
+                                            val list = mutableListOf<String>()
+                                            if (model.configured()) list.add(model.profile().model)
+                                            if (BuildConfig.BUNDLED_AGENTS) list.add("Codex")
+                                            list
+                                        }
                                         JSONObject().put("host", transport.host.ifEmpty { if (zh) "本机" else "This device" })
                                             .put("cwd", path.ifBlank { if (transport.host.isEmpty()) workspace.runtime.home.path else "" })
                                             .put("confirmWrites", transport.host.isNotEmpty()).put("zh", zh)

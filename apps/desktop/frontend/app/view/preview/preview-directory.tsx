@@ -4,7 +4,7 @@
 import { ContextMenuModel } from "@/app/store/contextmenu";
 import { bumpFilesRefreshVersion, filesRefreshVersionAtom } from "@/app/store/files-refresh";
 import { globalStore } from "@/app/store/jotaiStore";
-import { uiText, useIsUiChinese, useUiText } from "@/app/store/ui-language";
+import { isUiChinese, uiText, useIsUiChinese, useUiText } from "@/app/store/ui-language";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import {
     TreeView,
@@ -18,6 +18,7 @@ import {
     DuplicateUploadDecision,
     DuplicateUploadPromptInfo,
     FileTransferModel,
+    localizeTransferError,
     UploadCompletedInfo,
 } from "@/app/workspace/file-transfer";
 import { checkKeyPressed, isCharacterKeyEvent } from "@/util/keyutil";
@@ -798,6 +799,7 @@ function DirectoryTree({
             const onDownloadFile = (remoteUri: string, downloadInfo: FileInfo) => {
                 fireAndForget(async () => {
                     await transferModel.startDownloadFile({
+                        tabId: model.tabModel?.tabId,
                         rpc: env.rpc,
                         electron: env.electron,
                         sourcePath: remoteUri,
@@ -806,7 +808,7 @@ function DirectoryTree({
                         onError: (error) =>
                             setErrorMsg({
                                 status: uiText("Download Failed", "下载失败"),
-                                text: error.message,
+                                text: localizeTransferError(error.message, isUiChinese()),
                                 level: "error",
                             }),
                     });
@@ -1481,6 +1483,7 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                 onDownloadFile: (remoteUri, downloadInfo) => {
                     fireAndForget(async () => {
                         await transferModel.startDownloadFile({
+                            tabId: model.tabModel?.tabId,
                             rpc: env.rpc,
                             electron: env.electron,
                             sourcePath: remoteUri,
@@ -1489,7 +1492,7 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                             onError: (error) =>
                                 setErrorMsg({
                                     status: uiText("Download Failed", "下载失败"),
-                                    text: error.message,
+                                    text: localizeTransferError(error.message, isChinese),
                                     level: "error",
                                 }),
                         });
@@ -1506,6 +1509,7 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
         (file: File) => {
             fireAndForget(async () => {
                 await transferModel.startUploadFile({
+                    tabId: model.tabModel?.tabId,
                     rpc: env.rpc,
                     file,
                     destinationDir: dirPath,
@@ -1526,7 +1530,7 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                     onError: (error) =>
                         setErrorMsg({
                             status: uiText("Upload Failed", "上传失败"),
-                            text: error.message,
+                            text: localizeTransferError(error.message, isUiChinese()),
                             level: "error",
                         }),
                 });

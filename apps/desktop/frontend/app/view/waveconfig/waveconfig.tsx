@@ -1,11 +1,11 @@
-// Copyright 2025, Command Line Inc.
+// Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import { useUiText } from "@/app/store/ui-language";
+import { useIsUiChinese, useUiText } from "@/app/store/ui-language";
 import { Tooltip } from "@/app/element/tooltip";
 import { globalStore } from "@/app/store/jotaiStore";
 import { tryReinjectKey } from "@/app/store/keymodel";
-import type { ConfigFile, TermoveConfigViewModel } from "@/app/view/waveconfig/waveconfig-model";
+import { localizeBackendConfigError, type ConfigFile, type TermoveConfigViewModel } from "@/app/view/waveconfig/waveconfig-model";
 import type { TermoveConfigEnv } from "@/app/view/waveconfig/waveconfigenv";
 import { useTermoveEnv } from "@/app/waveenv/waveenv";
 import { adaptFromReactOrNativeKeyEvent, checkKeyPressed, keydownWrapper } from "@/util/keyutil";
@@ -123,6 +123,7 @@ ConfigSidebar.displayName = "ConfigSidebar";
 
 const TermoveConfigView = memo(({ blockId, model }: ViewComponentProps<TermoveConfigViewModel>) => {
     const t = useUiText();
+    const isChinese = useIsUiChinese();
     const env = useTermoveEnv<TermoveConfigEnv>();
     const selectedFile = useAtomValue(model.selectedFileAtom);
     const [fileContent, setFileContent] = useAtom(model.fileContentAtom);
@@ -344,7 +345,7 @@ const TermoveConfigView = memo(({ blockId, model }: ViewComponentProps<TermoveCo
                     {configErrors.map((cerr, i) => (
                         <div key={i} className="text-sm">
                             <span className="font-semibold">{t("Config Error: ", "配置错误：")}</span>
-                            {cerr.file}: {cerr.err}
+                            {cerr.file}: {localizeBackendConfigError(cerr.err, isChinese)}
                         </div>
                     ))}
                 </div>

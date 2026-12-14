@@ -163,6 +163,7 @@ export class PreviewModel implements ViewModel {
     fileMimeType: Atom<Promise<string>>;
     fileMimeTypeLoadable: Atom<Loadable<string>>;
     fileContentSaved: PrimitiveAtom<string | null>;
+    editBaselineUri: string | null = null;
     editBase64: string | null = null;
     editStartedMissing = false;
     private savePending = false;
@@ -434,7 +435,9 @@ export class PreviewModel implements ViewModel {
         });
         this.statFile = atom<Promise<FileInfo>>(async (get) => {
             get(this.refreshVersion);
-            get(filesRefreshVersionAtom);
+            if (get(this.fileContentSaved) === null && get(this.newFileContent) === null) {
+                get(filesRefreshVersionAtom);
+            }
             const fileName = get(this.metaFilePath);
             const path = await this.formatRemoteUri(fileName, get);
             if (fileName == null) {
@@ -446,6 +449,12 @@ export class PreviewModel implements ViewModel {
                         path,
                     },
                 });
+                if (this.editBaselineUri !== null && this.editBaselineUri !== path) {
+                    this.resetEditBaselineOnly();
+                }
+                if (statFile?.notfound) {
+                    this.ensureEditBaseline(path, "", true);
+                }
                 return statFile;
             } catch (e) {
                 const errorStatus: ErrorMsg = {
@@ -465,7 +474,9 @@ export class PreviewModel implements ViewModel {
 
         const fullFileAtom = atom<Promise<FileData>>(async (get) => {
             get(this.refreshVersion); // Subscribe to refreshVersion to trigger re-fetch
-            get(filesRefreshVersionAtom);
+            if (get(this.fileContentSaved) === null && get(this.newFileContent) === null) {
+                get(filesRefreshVersionAtom);
+            }
             const fileName = get(this.metaFilePath);
             const path = await this.formatRemoteUri(fileName, get);
             if (fileName == null) {
@@ -477,6 +488,10 @@ export class PreviewModel implements ViewModel {
                         path,
                     },
                 });
+                if (this.editBaselineUri !== null && this.editBaselineUri !== path) {
+                    this.resetEditBaselineOnly();
+                }
+                this.ensureEditBaseline(path, file?.data64 ?? "", !!file?.info?.notfound);
                 return file;
             } catch (e) {
                 const errorStatus: ErrorMsg = {
@@ -697,6 +712,29 @@ export class PreviewModel implements ViewModel {
         globalStore.set(this.pathInputValue, this.getHeaderPath());
     }
 
+    private resetEditBaselineOnly() {
+        this.editBaselineUri = null;
+        this.editBase64 = null;
+        this.editStartedMissing = false;
+    }
+
+    resetEditState() {
+        this.resetEditBaselineOnly();
+        globalStore.set(this.fileContentSaved, null);
+        globalStore.set(this.newFileContent, null);
+    }
+
+    ensureEditBaseline(uri: string, data64: string, notfound: boolean) {
+        if (!uri) {
+            return;
+        }
+        if (this.editBaselineUri !== uri || this.editBase64 === null) {
+            this.editBaselineUri = uri;
+            this.editBase64 = notfound ? "" : (data64 ?? "");
+            this.editStartedMissing = notfound;
+        }
+    }
+
     hasUnsavedEdits() { return this.savePending || globalStore.get(this.newFileContent) !== null; }
 
     confirmDiscardChanges(): boolean {
@@ -717,9 +755,7 @@ export class PreviewModel implements ViewModel {
         const blockOref = WOS.makeORef("block", this.blockId);
         await this.env.services.object.UpdateObjectMeta(blockOref, updateMeta);
 
-        // Clear the saved file buffers
-        globalStore.set(this.fileContentSaved, null);
-        globalStore.set(this.newFileContent, null);
+        this.resetEditState();
     }
 
     async goParentDirectory({ fileInfo = null }: { fileInfo?: FileInfo | null }) {
@@ -752,8 +788,7 @@ export class PreviewModel implements ViewModel {
         updateMeta.edit = false;
         const blockOref = WOS.makeORef("block", this.blockId);
         await this.env.services.object.UpdateObjectMeta(blockOref, updateMeta);
-        globalStore.set(this.fileContentSaved, null);
-        globalStore.set(this.newFileContent, null);
+        this.resetEditState();
     }
 
     async goHistoryForward() {
@@ -766,8 +801,7 @@ export class PreviewModel implements ViewModel {
         updateMeta.edit = false;
         const blockOref = WOS.makeORef("block", this.blockId);
         await this.env.services.object.UpdateObjectMeta(blockOref, updateMeta);
-        globalStore.set(this.fileContentSaved, null);
-        globalStore.set(this.newFileContent, null);
+        this.resetEditState();
     }
 
     async setEditMode(edit: boolean) {
@@ -856,6 +890,7 @@ export class PreviewModel implements ViewModel {
                                         info: { path },
                                         data64,
                                     });
+                                    this.editBaselineUri = path;
                                     this.editStartedMissing = false;
                                     this.editBase64 = data64;
                                     globalStore.set(this.fileContent, newFileContent);
@@ -874,6 +909,7 @@ export class PreviewModel implements ViewModel {
                 bumpFilesRefreshVersion();
                 return;
             }
+            this.editBaselineUri = path;
             this.editStartedMissing = false;
             this.editBase64 = data64;
             globalStore.set(this.fileContent, newFileContent);
@@ -900,6 +936,7 @@ export class PreviewModel implements ViewModel {
             if (draft !== globalStore.get(this.newFileContent) ||
                 path !== await this.formatRemoteUri(await globalStore.get(this.statFilePath), globalStore.get)) return;
             const content = base64ToString(remote.data64 ?? "");
+            this.editBaselineUri = path;
             this.editStartedMissing = !!remote.info?.notfound;
             this.editBase64 = remote.data64 ?? "";
             globalStore.set(this.fileContentSaved, content);

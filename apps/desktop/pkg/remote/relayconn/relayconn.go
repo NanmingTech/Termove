@@ -182,11 +182,18 @@ func GetConnStatus(connName string) (wshrpc.ConnStatus, bool) {
 
 func GetAllConnStatus() []wshrpc.ConnStatus {
 	relayLock.Lock()
-	defer relayLock.Unlock()
-	var list []wshrpc.ConnStatus
-	for name, st := range relayStates {
-		if _, ok := IsRelayConn(name); ok {
-			list = append(list, deriveStatusLocked(st))
+	snapshot := make([]wshrpc.ConnStatus, 0, len(relayStates))
+	for _, st := range relayStates {
+		if st != nil {
+			snapshot = append(snapshot, deriveStatusLocked(st))
+		}
+	}
+	relayLock.Unlock()
+
+	list := make([]wshrpc.ConnStatus, 0, len(snapshot))
+	for _, item := range snapshot {
+		if _, ok := IsRelayConn(item.Connection); ok {
+			list = append(list, item)
 		}
 	}
 	return list
@@ -335,6 +342,7 @@ func EnsureConnection(ctx context.Context, connName string) error {
 		return fmt.Errorf("connection %q is not a personal relay host", connName)
 	}
 	if status.Status == StatusConnected {
+		fireConnChange(connName)
 		return nil
 	}
 	return Connect(ctx, connName)

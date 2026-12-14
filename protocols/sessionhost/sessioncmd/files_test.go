@@ -225,3 +225,98 @@ func TestRelayFilesPreservesTerminalControllerRequiresWriteConfirmRevokes401AndB
 		}
 	}
 }
+
+func TestRelayRevokeDeviceImmediatelyCleansInFlightUploadPart(t *testing.T) {
+	privateHome := t.TempDir()
+	t.Setenv("HOME", privateHome)
+	t.Setenv("USERPROFILE", privateHome)
+
+	uploadDir := filepath.Join(privateHome, "uploads")
+	if err := os.MkdirAll(uploadDir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	originalTarget := filepath.Join(uploadDir, "important.txt")
+	if err := os.WriteFile(originalTarget, []byte("keep-original"), 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	device, token, err := sh.EnrollRelayDevice("tablet-uploader")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(relayHandler())
+	defer srv.Close()
+
+	post := func(req filework.Request) (*http.Response, filework.Response) {
+		body, _ := json.Marshal(req)
+		httpReq, _ := http.NewRequest(http.MethodPost, srv.URL+"/v1/files", bytes.NewReader(body))
+		httpReq.Header.Set("Authorization", "Bearer "+token)
+		httpReq.Header.Set("Content-Type", "application/json")
+		res, doErr := http.DefaultClient.Do(httpReq)
+		if doErr != nil {
+			t.Fatal(doErr)
+		}
+		defer res.Body.Close()
+		var parsed filework.Response
+		_ = json.NewDecoder(res.Body).Decode(&parsed)
+		return res, parsed
+	}
+
+	beginRes, beginBody := post(filework.Request{
+		Op:             "upload_begin",
+		Dir:            uploadDir,
+		Name:           "important.txt",
+		Data64:         base64.StdEncoding.EncodeToString([]byte("chunk-0-")),
+		ConflictPolicy: "overwrite",
+		Confirmed:      true,
+	})
+	if beginRes.StatusCode != http.StatusOK || beginBody.Error != "" {
+		t.Fatalf("upload_begin failed: %d %s", beginRes.StatusCode, beginBody.Error)
+	}
+	rawBegin, _ := json.Marshal(beginBody.Data)
+	var upRes filework.UploadResult
+	if err := json.Unmarshal(rawBegin, &upRes); err != nil || upRes.UploadID == "" {
+		t.Fatalf("missing uploadId: %v", err)
+	}
+	partPath, err := filework.StagedUploadPartPath(uploadDir, upRes.UploadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(partPath); err != nil {
+		t.Fatalf("expected staged .part file to exist before revocation: %v", err)
+	}
+
+	if err := sh.RevokeRelayDevice(device.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := os.Stat(partPath); !os.IsNotExist(err) {
+		t.Fatalf("expected staged .part file %s to be deleted immediately on RevokeRelayDevice, stat err=%v", partPath, err)
+	}
+
+	chunkRes, _ := post(filework.Request{
+		Op:        "upload_chunk",
+		Dir:       uploadDir,
+		UploadID:  upRes.UploadID,
+		Offset:    8,
+		Data64:    base64.StdEncoding.EncodeToString([]byte("chunk-1")),
+		Confirmed: true,
+	})
+	if chunkRes.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("expected 401 on upload_chunk after revocation, got %d", chunkRes.StatusCode)
+	}
+
+	entries, err := os.ReadDir(uploadDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".termove-upload-") || strings.HasSuffix(entry.Name(), ".part") {
+			t.Fatalf("found leftover upload .part file after revocation: %s", entry.Name())
+		}
+	}
+	keptBytes, err := os.ReadFile(originalTarget)
+	if err != nil || string(keptBytes) != "keep-original" {
+		t.Fatalf("original target file was corrupted: %q (%v)", string(keptBytes), err)
+	}
+}

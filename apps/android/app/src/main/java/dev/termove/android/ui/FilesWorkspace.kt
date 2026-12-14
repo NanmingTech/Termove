@@ -49,30 +49,63 @@ internal class FilesTransport(
     private val key = relay?.origin ?: ssh?.let { it.id + ":" + it.endpoint } ?: "local"
 
     private fun windowsFallbackScript(): String = """
-        [Console]::InputEncoding = [System.Text.Encoding]::UTF8
-        [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+        param([string]§__rawJson)
+        §__utf8NoBom = New-Object System.Text.UTF8Encoding(§false)
+        [Console]::InputEncoding = §__utf8NoBom
+        [Console]::OutputEncoding = §__utf8NoBom
+        §ProgressPreference = 'SilentlyContinue'
         §ErrorActionPreference = 'Stop'
         §argsList = @('session','--protocol','1','files')
         §sid = '${ssh?.sessionId.orEmpty()}'
         if (§sid) { §argsList += §sid } elseif (${if (followActive) "§true" else "§false"}) { §argsList += '--follow-active' }
+        function Test-WinFilesHelper([string]§exe) {
+            try {
+                §psi = New-Object System.Diagnostics.ProcessStartInfo(§exe, 'session files --help')
+                §psi.UseShellExecute = §false
+                §psi.RedirectStandardOutput = §true
+                §psi.RedirectStandardError = §true
+                §psi.CreateNoWindow = §true
+                §pr = [System.Diagnostics.Process]::Start(§psi)
+                §h = §pr.StandardOutput.ReadToEnd()
+                §pr.WaitForExit()
+                return ((§pr.ExitCode -eq 0) -and (§h -match 'session\s+files'))
+            } catch {
+                return §false
+            }
+        }
+        function Invoke-WinHelper([string]§exe, [string[]]§a, [string]§payload) {
+            §psi = New-Object System.Diagnostics.ProcessStartInfo
+            §psi.FileName = §exe
+            §psi.Arguments = ((§a | ForEach-Object { if (§_ -match '[\s"]') { '"' + (§_ -replace '"','\"') + '"' } else { §_ } }) -join ' ')
+            §psi.UseShellExecute = §false
+            §psi.RedirectStandardInput = §true
+            §psi.RedirectStandardOutput = §true
+            §psi.CreateNoWindow = §true
+            §pr = [System.Diagnostics.Process]::Start(§psi)
+            §pr.StandardInput.Write(§payload)
+            §pr.StandardInput.Close()
+            §pr.StandardOutput.BaseStream.CopyTo([Console]::OpenStandardOutput())
+            §pr.WaitForExit()
+            exit §pr.ExitCode
+        }
+        §uHome = if (§env:HOME) { §env:HOME } elseif (§env:USERPROFILE) { §env:USERPROFILE } else { §HOME }
         §paths = @(
+            (Join-Path §uHome '.termove/bin/wsh.exe'),
             (Join-Path §HOME '.termove/bin/wsh.exe'),
             (Join-Path §env:LOCALAPPDATA 'termove/Data/bin/wsh.exe'),
             (Join-Path §env:LOCALAPPDATA 'termove-dev/Data/bin/wsh.exe'),
             (Join-Path §env:LOCALAPPDATA 'termove/bin/wsh.exe')
         )
         foreach (§p in §paths) {
-            if (§p -and (Test-Path -LiteralPath §p -PathType Leaf)) {
-                & §p @argsList
-                exit §LASTEXITCODE
+            if (§p -and (Test-Path -LiteralPath §p -PathType Leaf) -and (Test-WinFilesHelper §p)) {
+                Invoke-WinHelper §p §argsList §__rawJson
             }
         }
         §helper = Get-Command -CommandType Application -Name termove-session.exe,wsh.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-        if (§helper) {
-            & §helper.Source @argsList
-            exit §LASTEXITCODE
+        if (§helper -and (Test-WinFilesHelper §helper.Source)) {
+            Invoke-WinHelper §helper.Source §argsList §__rawJson
         }
-        §rawIn = [Console]::In.ReadToEnd()
+        §rawIn = if (§__rawJson) { §__rawJson } else { [Console]::In.ReadToEnd() }
         §q = §rawIn | ConvertFrom-Json
         function Out-Err([string]§code) {
             @{ error = §code } | ConvertTo-Json -Compress -Depth 6
@@ -300,11 +333,19 @@ internal class FilesTransport(
     """.trimIndent().replace('§', '$')
 
     private suspend fun process(q: JSONObject): JSONObject = coroutineScope {
+        val isWindowsSsh = ssh != null && ssh.platform == "windows"
         val cmd = if (ssh != null) {
             ssh.validate()
             val config = RemoteConnections(context, runtime.home).prepare(ssh)
-            if (ssh.platform == "windows") {
-                val encoded = java.util.Base64.getEncoder().encodeToString(windowsFallbackScript().toByteArray(Charsets.UTF_16LE))
+            if (isWindowsSsh) {
+                val bootstrap =
+                    "\$u=New-Object System.Text.UTF8Encoding(\$false);" +
+                        "[Console]::InputEncoding=\$u;[Console]::OutputEncoding=\$u;" +
+                        "\$ProgressPreference='SilentlyContinue';" +
+                        "\$s=[Console]::In.ReadLine().Trim([char]0xFEFF);" +
+                        "\$j=[Console]::In.ReadToEnd().Trim([char]0xFEFF);" +
+                        "&([scriptblock]::Create(\$u.GetString([Convert]::FromBase64String(\$s)))) \$j"
+                val encoded = java.util.Base64.getEncoder().encodeToString(bootstrap.toByteArray(Charsets.UTF_16LE))
                 runtime.command(
                     runtime.executable("bash"),
                     "-c",
@@ -316,7 +357,7 @@ internal class FilesTransport(
                     "-F",
                     config.path,
                     "termove-target",
-                    "powershell.exe -NoProfile -NonInteractive -EncodedCommand $encoded"
+                    "powershell.exe -NoProfile -NonInteractive -OutputFormat Text -EncodedCommand $encoded"
                 )
             } else {
                 val fileArgs = buildString {
@@ -393,7 +434,16 @@ internal class FilesTransport(
             }
         }
         try {
-            process.outputStream.bufferedWriter(Charsets.UTF_8).use { it.write(q.toString()) }
+            process.outputStream.bufferedWriter(Charsets.UTF_8).use { writer ->
+                if (isWindowsSsh) {
+                    val scriptB64 = java.util.Base64.getEncoder().encodeToString(
+                        windowsFallbackScript().toByteArray(Charsets.UTF_8)
+                    )
+                    writer.write(scriptB64)
+                    writer.write("\n")
+                }
+                writer.write(q.toString())
+            }
             val result = process.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
                 val text = StringBuilder()
                 val chunk = CharArray(8192)
@@ -789,6 +839,7 @@ internal fun FilesWorkspace(
                     )
                     val view = this
                     webViewRef = view
+                    setBackgroundColor(android.graphics.Color.rgb(16, 18, 22))
                     settings.javaScriptEnabled = true
                     settings.allowFileAccess = false
                     settings.allowContentAccess = false

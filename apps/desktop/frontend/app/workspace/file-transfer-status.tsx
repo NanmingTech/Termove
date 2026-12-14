@@ -5,7 +5,7 @@ import { useIsUiChinese } from "@/app/store/ui-language";
 import { cn } from "@/util/util";
 import { useAtomValue } from "jotai";
 import * as React from "react";
-import { FileTransferEntry, FileTransferModel, formatTransferDetail } from "./file-transfer";
+import { FileTransferEntry, FileTransferModel, formatTransferDetail, localizeTransferError } from "./file-transfer";
 
 function getTransferLabel(transfer: FileTransferEntry, isChinese: boolean): string {
     if (transfer.status === "done") {
@@ -40,8 +40,8 @@ function getTransferIcon(transfer: FileTransferEntry): string {
 }
 
 function getTransferDetail(transfer: FileTransferEntry, isChinese: boolean): string {
-    if (transfer.status === "error" && transfer.error != null) {
-        return transfer.error;
+    if (transfer.status === "error") {
+        return localizeTransferError(transfer.error, isChinese);
     }
     return formatTransferDetail(transfer, isChinese);
 }
@@ -51,7 +51,9 @@ function WorkspaceFileTransferStatus() {
     const isChinese = useIsUiChinese();
     const transfers = useAtomValue(model.transfersAtom);
     const [expanded, setExpanded] = React.useState(false);
-    const activeTransfers = transfers.filter((transfer) => transfer.status === "running" || transfer.clearAt > 0);
+    const activeTransfers = transfers.filter(
+        (transfer) => transfer.status === "running" || transfer.status === "error" || transfer.clearAt > 0
+    );
     const visibleTransfers = expanded ? activeTransfers : activeTransfers.slice(0, 3);
 
     React.useEffect(() => {
@@ -99,10 +101,22 @@ function WorkspaceFileTransferStatus() {
                         />
                     </div>
                     <div className="flex h-full min-w-0 items-center gap-2 px-3">
-                        <i className={cn("fa-solid fa-fw", getTransferIcon(transfer))} />
-                        <span className="font-medium">{getTransferLabel(transfer, isChinese)}</span>
-                        <span className="min-w-0 truncate text-secondary">{transfer.fileName}</span>
-                        <span className="ml-auto whitespace-nowrap tabular-nums text-secondary">
+                        <i
+                            className={cn(
+                                "fa-solid fa-fw shrink-0",
+                                getTransferIcon(transfer),
+                                transfer.status === "error" && "text-error"
+                            )}
+                        />
+                        <span className="shrink-0 font-medium">{getTransferLabel(transfer, isChinese)}</span>
+                        <span className="min-w-0 max-w-44 truncate text-secondary">{transfer.fileName}</span>
+                        <span
+                            className={cn(
+                                "ml-auto min-w-0 truncate tabular-nums",
+                                transfer.status === "error" ? "text-primary" : "text-secondary"
+                            )}
+                            title={getTransferDetail(transfer, isChinese)}
+                        >
                             {getTransferDetail(transfer, isChinese)}
                         </span>
                         {transfer.status === "running" && (
@@ -116,6 +130,31 @@ function WorkspaceFileTransferStatus() {
                             >
                                 <i className="fa-solid fa-xmark" />
                             </button>
+                        )}
+                        {transfer.status === "error" && (
+                            <div className="flex shrink-0 items-center gap-1">
+                                {model.canRetry(transfer.id) && (
+                                    <button
+                                        type="button"
+                                        className="cursor-pointer rounded border border-border px-1.5 py-0.5 text-[10px] text-primary hover:bg-hoverbg"
+                                        onClick={() => model.retryTransfer(transfer.id)}
+                                    >
+                                        {isChinese ? "重试" : "Retry"}
+                                    </button>
+                                )}
+                                <button
+                                    type="button"
+                                    className="cursor-pointer rounded border border-border px-1.5 py-0.5 text-[10px] text-secondary hover:bg-hoverbg hover:text-primary"
+                                    aria-label={
+                                        isChinese
+                                            ? `关闭 ${transfer.fileName} 的错误提示`
+                                            : `Dismiss ${transfer.fileName} transfer error`
+                                    }
+                                    onClick={() => model.removeTransfer(transfer.id)}
+                                >
+                                    {isChinese ? "关闭" : "Dismiss"}
+                                </button>
+                            </div>
                         )}
                     </div>
                 </div>

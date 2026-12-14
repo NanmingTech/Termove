@@ -231,6 +231,7 @@ async function initTermove(initOpts: TermoveInitOpts) {
     // Load required objects, config, and primary fonts in parallel before first render
     let fullConfig: FullConfigType = null;
     let waveaiModeConfig: Record<string, AIModeConfigType> = null;
+    let initialWorkspace: Workspace = null;
     try {
         initGlobalTermoveEventSubs(initOpts);
         subscribeToConnEvents();
@@ -257,11 +258,15 @@ async function initTermove(initOpts: TermoveInitOpts) {
         ]);
         fullConfig = fetchedFullConfig;
         waveaiModeConfig = fetchedAiModes?.configs ?? null;
+        const activeBlockLoads = (initialTab?.blockids ?? [])
+            .filter(Boolean)
+            .map((blockId) => WOS.loadAndPinTermoveObject<Block>(WOS.makeORef("block", blockId)));
         const [ws, _layoutState] = await Promise.all([
             WOS.loadAndPinTermoveObject<Workspace>(WOS.makeORef("workspace", waveWindow.workspaceid)),
             WOS.reloadTermoveObject<LayoutState>(WOS.makeORef("layout", initialTab.layoutstate)),
+            ...activeBlockLoads,
         ]);
-        loadAllWorkspaceTabs(ws);
+        initialWorkspace = ws;
         WOS.wpsSubscribeToObject(WOS.makeORef("workspace", waveWindow.workspaceid));
         document.title = `Termove - ${initialTab.name}`; // TODO update with tab name change
     } catch (e) {
@@ -293,6 +298,9 @@ async function initTermove(initOpts: TermoveInitOpts) {
     await firstRenderPromise;
     console.log("Termove First Render Done");
     getApi().setWindowInitStatus("wave-ready");
+    if (initialWorkspace) {
+        loadAllWorkspaceTabs(initialWorkspace);
+    }
 }
 
 async function initBuilderWrap(initOpts: BuilderInitOpts) {

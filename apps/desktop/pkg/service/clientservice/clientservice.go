@@ -1,4 +1,4 @@
-// Copyright 2025, Command Line Inc.
+// Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
 package clientservice
@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/remote/conncontroller"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/remote/relayconn"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/telemetry"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/waveobj"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wconfig"
@@ -43,7 +44,12 @@ func (cs *ClientService) GetTab(tabId string) (*waveobj.Tab, error) {
 func (cs *ClientService) GetAllConnStatus(ctx context.Context) ([]wshrpc.ConnStatus, error) {
 	sshStatuses := conncontroller.GetAllConnStatus()
 	wslStatuses := wslconn.GetAllConnStatus()
-	return append(sshStatuses, wslStatuses...), nil
+	relayStatuses := relayconn.GetAllConnStatus()
+	all := make([]wshrpc.ConnStatus, 0, len(sshStatuses)+len(wslStatuses)+len(relayStatuses))
+	all = append(all, sshStatuses...)
+	all = append(all, wslStatuses...)
+	all = append(all, relayStatuses...)
+	return all, nil
 }
 
 // moves the window to the front of the windowId stack

@@ -1,4 +1,4 @@
-// Copyright 2025, Command Line Inc.
+// Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
 import { Button } from "@/app/element/button";
@@ -11,7 +11,7 @@ import { memo, useCallback } from "react";
 export const ErrorOverlay = memo(({ errorMsg, resetOverlay }: { errorMsg: ErrorMsg; resetOverlay: () => void }) => {
     const isChinese = useIsUiChinese();
     const showDismiss = errorMsg.showDismiss ?? true;
-    const buttonClassName = "outlined grey text-[11px] py-[3px] px-[7px]";
+    const buttonClassName = "outlined grey text-[11px] py-[3px] px-[7px] whitespace-normal text-left";
 
     let iconClass = "fa-solid fa-circle-exclamation text-error text-base";
     if (errorMsg.level == "warning") {
@@ -49,15 +49,15 @@ export const ErrorOverlay = memo(({ errorMsg, resetOverlay }: { errorMsg: ErrorM
                             <div>{errorMsg.text}</div>
                         </OverlayScrollbarsComponent>
                         {!!errorMsg.buttons && (
-                            <div className="flex flex-row gap-2">
-                                {errorMsg.buttons?.map((buttonDef) => (
+                            <div className="flex flex-row flex-wrap gap-1.5 pt-0.5 w-full">
+                                {errorMsg.buttons?.map((buttonDef, idx) => (
                                     <Button
                                         className={buttonClassName}
                                         onClick={() => {
                                             buttonDef.onClick();
                                             resetOverlay();
                                         }}
-                                        key={crypto.randomUUID()}
+                                        key={`${idx}-${buttonDef.text}`}
                                     >
                                         {buttonDef.text}
                                     </Button>
@@ -67,7 +67,7 @@ export const ErrorOverlay = memo(({ errorMsg, resetOverlay }: { errorMsg: ErrorM
                     </div>
 
                     {showDismiss && (
-                        <div className="flex items-start">
+                        <div className="flex items-start shrink-0">
                             <Button
                                 className={clsx(buttonClassName, "fa-xmark fa-solid")}
                                 onClick={() => {

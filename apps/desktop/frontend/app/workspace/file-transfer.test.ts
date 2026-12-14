@@ -1,12 +1,18 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { hasActiveTransfersForTab, hasUnsavedEditsForTab } from "@/app/tab/tab-lifecycle";
+import { globalStore } from "@/app/store/jotaiStore";
+import { setTermoveWindowType } from "@/app/store/windowtype";
+import * as WOS from "@/app/store/wos";
 import { arrayToBase64, base64ToArray } from "@/util/util";
 import { describe, expect, it, vi } from "vitest";
 import {
     applyTransferProgress,
     downloadFileChunks,
+    FileTransferModel,
     formatTransferDetail,
+    localizeTransferError,
     makeTransferEntry,
     uploadFileChunks,
     uploadStagedFileWithProtection,
@@ -174,5 +180,55 @@ describe("file transfer helpers", () => {
         expect(rpc.FileDeleteCommand.mock.calls[0][1].path).toMatch(
             /^wsh:\/\/winhost\/C:\/work\/\.termove-upload-.*\.part$/
         );
+    });
+
+    it("localizes 401 credential revocation and interrupted transfer errors in Chinese and English and protects active transfer tabs", () => {
+        const zh401 = localizeTransferError("device credential invalid or revoked (401)", true);
+        const en401 = localizeTransferError("device credential invalid or revoked (401)", false);
+        expect(zh401).toContain("设备凭据已失效或已被主机撤销（401）");
+        expect(zh401).not.toMatch(/[A-Za-z]/);
+        expect(en401).toContain("Device credential invalid or revoked by host (401)");
+        expect(en401).not.toMatch(/[\u4e00-\u9fff]/);
+
+        const zhDrop = localizeTransferError("read tcp: connection reset by peer (ECONNRESET)", true);
+        expect(zhDrop).toContain("传输连接已中断");
+        expect(zhDrop).not.toMatch(/[A-Za-z]/);
+
+        setTermoveWindowType("preview");
+        const model = FileTransferModel.getInstance();
+        globalStore.set(model.transfersAtom, []);
+
+        for (const tid of ["tab-transfer-1", "tab-other"]) {
+            const tabObj = { otype: "tab", oid: tid, version: 1, name: tid, blockids: [], meta: {} } as Tab;
+            WOS.mockObjectForPreview(`tab:${tid}`, tabObj);
+            WOS.updateTermoveObject({
+                updatetype: "update",
+                otype: "tab",
+                oid: tid,
+                obj: tabObj,
+            });
+        }
+
+        const running = makeTransferEntry({
+            tabId: "tab-transfer-1",
+            direction: "upload",
+            fileName: "photo.png",
+            sourcePath: "photo.png",
+            destinationPath: "~/photo.png",
+            totalBytes: 4096,
+        });
+        model.addTransfer(running);
+        expect(hasActiveTransfersForTab("tab-transfer-1")).toBe(true);
+        expect(hasUnsavedEditsForTab("tab-transfer-1")).toBe(true);
+        expect(hasUnsavedEditsForTab("tab-other")).toBe(false);
+
+        model.markTransferError(running.id, new Error("device credential invalid or revoked (401)"));
+        const afterErr = globalStore.get(model.transfersAtom).find((t) => t.id === running.id)!;
+        expect(afterErr.status).toBe("error");
+        expect(afterErr.clearAt).toBe(0);
+        expect(hasUnsavedEditsForTab("tab-transfer-1")).toBe(false);
+
+        model.removeTransfer(running.id);
+        expect(globalStore.get(model.transfersAtom)).toHaveLength(0);
     });
 });

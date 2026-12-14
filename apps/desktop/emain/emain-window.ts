@@ -843,13 +843,18 @@ ipcMain.handle("close-tab", async (event, workspaceId: string, tabId: string, co
     const tabView = ww.activeTabView;
     const contents = tabView?.webContents;
     const tabJson = JSON.stringify(tabId);
+    let hasTransfer = false;
     const dirty =
         Boolean(tabView?.hasLoadedTab(tabId)) &&
         Boolean(contents && !contents.isDestroyed()) &&
         Boolean(
-            await contents.executeJavaScript(
-                `Boolean(window.__termoveHasUnsavedTabEdits ? window.__termoveHasUnsavedTabEdits(${tabJson}) : !window.dispatchEvent(new CustomEvent("termove-check-drafts", { cancelable: true, detail: { tabId: ${tabJson} } })))`
-            )
+            await (async () => {
+                const res = await contents.executeJavaScript(
+                    `({ dirty: Boolean(window.__termoveHasUnsavedTabEdits ? window.__termoveHasUnsavedTabEdits(${tabJson}) : !window.dispatchEvent(new CustomEvent("termove-check-drafts", { cancelable: true, detail: { tabId: ${tabJson} } }))), transfer: Boolean(window.__termoveHasActiveTabTransfer && window.__termoveHasActiveTabTransfer(${tabJson})) })`
+                );
+                hasTransfer = Boolean(res?.transfer);
+                return Boolean(res?.dirty);
+            })()
         );
     if (confirmClose || dirty) {
         const choice = dialog.showMessageBoxSync(ww, {
@@ -858,9 +863,14 @@ ipcMain.handle("close-tab", async (event, workspaceId: string, tabId: string, co
             cancelId: 0,
             buttons: [emainText("Cancel", "取消"), emainText("Close Tab", "关闭标签页")],
             title: emainText("Confirm", "确认"),
-            message: dirty
-                ? emainText("Discard unsaved edits and close this tab?", "放弃未保存的编辑并关闭此标签页？")
-                : emainText("Are you sure you want to close this tab?", "确定要关闭此标签页吗？"),
+            message: hasTransfer
+                ? emainText(
+                      "Cancel active file transfers and close this tab?",
+                      "中止正在进行的文件传输并关闭此标签页？"
+                  )
+                : dirty
+                  ? emainText("Discard unsaved edits and close this tab?", "放弃未保存的编辑并关闭此标签页？")
+                  : emainText("Are you sure you want to close this tab?", "确定要关闭此标签页吗？"),
         });
         if (choice === 0) {
             return false;

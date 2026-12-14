@@ -406,14 +406,14 @@ async function appMain() {
         console.log("second-instance event, argv:", argv, "workingDirectory:", workingDirectory);
         fireAndForget(createNewTermoveWindow);
     });
+    const whenReadyPromise = electronApp.whenReady();
     try {
         await runTermoveSrv(handleWSEvent);
     } catch (e) {
         console.log(e.toString());
     }
-    const ready = await getTermoveSrvReady();
+    const [ready] = await Promise.all([getTermoveSrvReady(), whenReadyPromise]);
     console.log("wavesrv ready signal received", ready, Date.now() - startTs, "ms");
-    await electronApp.whenReady();
     configureAuthKeyRequestInjection(electron.session.defaultSession);
     initIpcHandlers();
 

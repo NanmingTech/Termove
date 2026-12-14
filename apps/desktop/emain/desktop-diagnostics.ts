@@ -5,6 +5,8 @@ import { app, ipcMain } from "electron";
 import { execFile } from "node:child_process";
 import path from "node:path";
 import { promisify } from "node:util";
+import { getWebServerEndpoint } from "../frontend/util/endpoints";
+import { AuthKey } from "./authkey";
 import { emainText } from "./emain-i18n";
 import { getTermoveTabViewByWebContentsId } from "./emain-tabview";
 import { getTermoveSrvProc } from "./emain-wavesrv";
@@ -14,6 +16,24 @@ const run = promisify(execFile);
 
 async function serverRssKiB(pid: number) {
     if (!Number.isSafeInteger(pid) || pid <= 0) return null;
+    try {
+        const endpoint = getWebServerEndpoint();
+        if (endpoint) {
+            const res = await fetch(`http://${endpoint}/wave/diagnostics-rss`, {
+                headers: { "X-AuthKey": AuthKey },
+                signal: AbortSignal.timeout(1500),
+            });
+            if (res.ok) {
+                const payload = (await res.json()) as { rssKiB?: number };
+                const rss = Number(payload?.rssKiB);
+                if (rss > 0 && Number.isFinite(rss)) {
+                    return Math.round(rss);
+                }
+            }
+        }
+    } catch {
+        // Fall through to OS process query if HTTP endpoint is unreachable.
+    }
     try {
         const windows = process.platform === "win32";
         const executable = windows

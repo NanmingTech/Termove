@@ -61,6 +61,7 @@ export function DesktopDiagnostics() {
     const [message, setMessage] = useState("");
     const [confirmDelete, setConfirmDelete] = useState<"templates" | "commands" | null>(null);
     const alive = useRef(true);
+    const refreshInFlightRef = useRef<Promise<void> | null>(null);
     useEffect(() => {
         alive.current = true;
         void refresh();
@@ -70,15 +71,28 @@ export function DesktopDiagnostics() {
     }, []);
 
     async function refresh() {
+        const task = (async () => {
+            try {
+                const next = await getApi().desktopDiagnostics();
+                if (alive.current) setStats(next);
+            } catch {
+                if (alive.current) setMessage(t("Process measurements are unavailable.", "暂时无法读取进程测量信息。"));
+            }
+        })();
+        refreshInFlightRef.current = task;
         try {
-            const next = await getApi().desktopDiagnostics();
-            if (alive.current) setStats(next);
-        } catch {
-            if (alive.current) setMessage(t("Process measurements are unavailable.", "暂时无法读取进程测量信息。"));
+            await task;
+        } finally {
+            if (refreshInFlightRef.current === task) {
+                refreshInFlightRef.current = null;
+            }
         }
     }
 
     async function sampleScroll() {
+        if (refreshInFlightRef.current) {
+            await refreshInFlightRef.current;
+        }
         const { getAllBasicTermModels } = await import("@/app/view/term/term-model");
         const term = getAllBasicTermModels()
             .map((m) => m.termRef.current?.terminal)

@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 )
 
 type RelayDevice struct {
@@ -76,12 +77,128 @@ func EnrollRelayDevice(name string) (RelayDevice, string, error) {
 	}
 	return device, device.ID + "." + key, nil
 }
+var relayUploadsMu sync.Mutex
+
+func deviceUploadsDir() (string, error) {
+	root, err := rootDir()
+	if err != nil {
+		return "", err
+	}
+	dir := filepath.Join(root, "relay-uploads")
+	if err = makePrivateDir(dir); err != nil {
+		return "", err
+	}
+	return dir, checkPrivate(dir, true)
+}
+
+func deviceUploadsFile(id string) (string, error) {
+	parsed, err := uuid.Parse(id)
+	if err != nil || parsed.String() != id {
+		return "", fmt.Errorf("invalid device ID")
+	}
+	dir, err := deviceUploadsDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, id+".json"), nil
+}
+
+func IsRelayDeviceEnrolled(id string) bool {
+	if id == "" {
+		return false
+	}
+	r, err := readRelayDevice(id)
+	return err == nil && r.ID == id
+}
+
+func RegisterRelayDeviceUpload(id, partPath string) {
+	if id == "" || partPath == "" {
+		return
+	}
+	relayUploadsMu.Lock()
+	defer relayUploadsMu.Unlock()
+	file, err := deviceUploadsFile(id)
+	if err != nil {
+		return
+	}
+	var paths []string
+	if data, rErr := os.ReadFile(file); rErr == nil {
+		_ = json.Unmarshal(data, &paths)
+	}
+	for _, existing := range paths {
+		if existing == partPath {
+			return
+		}
+	}
+	paths = append(paths, partPath)
+	if raw, mErr := json.Marshal(paths); mErr == nil {
+		_ = os.WriteFile(file, raw, 0600)
+	}
+}
+
+func UnregisterRelayDeviceUpload(id, partPath string) {
+	if id == "" || partPath == "" {
+		return
+	}
+	relayUploadsMu.Lock()
+	defer relayUploadsMu.Unlock()
+	file, err := deviceUploadsFile(id)
+	if err != nil {
+		return
+	}
+	var paths []string
+	if data, rErr := os.ReadFile(file); rErr == nil {
+		_ = json.Unmarshal(data, &paths)
+	}
+	if len(paths) == 0 {
+		return
+	}
+	kept := paths[:0]
+	for _, p := range paths {
+		if p != partPath {
+			kept = append(kept, p)
+		}
+	}
+	if len(kept) == 0 {
+		_ = os.Remove(file)
+		return
+	}
+	if raw, mErr := json.Marshal(kept); mErr == nil {
+		_ = os.WriteFile(file, raw, 0600)
+	}
+}
+
+func CleanupRelayDeviceUploads(id string) {
+	if id == "" {
+		return
+	}
+	relayUploadsMu.Lock()
+	defer relayUploadsMu.Unlock()
+	file, err := deviceUploadsFile(id)
+	if err != nil {
+		return
+	}
+	var paths []string
+	if data, rErr := os.ReadFile(file); rErr == nil {
+		_ = json.Unmarshal(data, &paths)
+	}
+	for _, p := range paths {
+		base := filepath.Base(p)
+		if strings.HasPrefix(base, ".termove-upload-") && strings.HasSuffix(base, ".part") {
+			_ = os.Remove(p)
+		}
+	}
+	_ = os.Remove(file)
+}
+
 func RevokeRelayDevice(id string) error {
 	file, err := deviceFile(id)
 	if err != nil {
 		return err
 	}
-	return os.Remove(file)
+	removeErr := os.Remove(file)
+	CleanupRelayDeviceUploads(id)
+	return removeErr
 }
 func readRelayDevice(id string) (relayCredential, error) {
 	var record relayCredential

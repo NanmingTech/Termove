@@ -267,13 +267,17 @@ func startupActivityUpdate(firstLaunch bool) {
 	defer func() {
 		panichandler.PanicHandler("startupActivityUpdate", recover())
 	}()
-	ctx, cancelFn := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancelFn()
+	initCtx, initCancel := context.WithTimeout(context.Background(), 5*time.Second)
 	activity := wshrpc.ActivityUpdate{Startup: 1}
-	err := telemetry.UpdateActivity(ctx, activity) // set at least one record into activity (don't use go routine wrap here)
+	err := telemetry.UpdateActivity(initCtx, activity) // set at least one record into activity (don't use go routine wrap here)
+	initCancel()
 	if err != nil {
 		log.Printf("error updating startup activity: %v\n", err)
 	}
+	// Defer shell version subprocess probing so initial window & ConPTY restore have zero contention.
+	time.Sleep(4 * time.Second)
+	ctx, cancelFn := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancelFn()
 	autoUpdateChannel := telemetry.AutoUpdateChannel()
 	autoUpdateEnabled := telemetry.IsAutoUpdateEnabled()
 	shellType, shellVersion, shellErr := shellutil.DetectShellTypeAndVersion()
@@ -559,6 +563,7 @@ func main() {
 		defer func() {
 			panichandler.PanicHandler("GetSystemSummary", recover())
 		}()
+		time.Sleep(5 * time.Second)
 		wavebase.GetSystemSummary()
 	}()
 

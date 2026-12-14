@@ -3,11 +3,11 @@
 
 import { CenteredDiv } from "@/app/element/quickelems";
 import { globalStore } from "@/app/store/jotaiStore";
-import { uiText, useUiText } from "@/app/store/ui-language";
+import { isUiChinese, uiText, useUiText } from "@/app/store/ui-language";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { BlockHeaderSuggestionControl } from "@/app/suggestion/suggestion";
 import { useTermoveEnv } from "@/app/waveenv/waveenv";
-import { FileTransferModel } from "@/app/workspace/file-transfer";
+import { FileTransferModel, localizeTransferError } from "@/app/workspace/file-transfer";
 import { copyFileInfoNativePath, insertFilePathIntoActiveTabTerminal } from "@/util/previewutil";
 import { fireAndForget, isBlank, makeConnRoute } from "@/util/util";
 import { formatRemoteUri } from "@/util/waveutil";
@@ -97,6 +97,7 @@ function UnsupportedFilePreview({ model }: SpecializedViewProps) {
                                 fireAndForget(async () => {
                                     const remoteUri = formatRemoteUri(fileInfo.path, conn);
                                     await FileTransferModel.getInstance().startDownloadFile({
+                                        tabId: model.tabModel?.tabId,
                                         rpc: env.rpc,
                                         electron: env.electron,
                                         sourcePath: remoteUri,
@@ -106,7 +107,7 @@ function UnsupportedFilePreview({ model }: SpecializedViewProps) {
                                         onError: (err) =>
                                             setErrorMsg({
                                                 status: uiText("Download Failed", "下载失败"),
-                                                text: err.message,
+                                                text: localizeTransferError(err.message, isUiChinese()),
                                                 level: "error",
                                             }),
                                     });
@@ -313,7 +314,7 @@ function PreviewView({
             return;
         }
         setErrorMsg(null);
-    }, [connection, fileInfo]);
+    }, [connection, fileInfo?.path]);
 
     if (connStatus?.status != "connected") {
         return null;
@@ -345,7 +346,7 @@ function PreviewView({
         <>
             <div
                 key="fullpreview"
-                className="flex h-full min-h-0 w-full flex-col overflow-hidden scrollbar-hide-until-hover"
+                className="relative flex h-full min-h-0 w-full flex-col overflow-hidden scrollbar-hide-until-hover"
             >
                 {errorMsg && <ErrorOverlay errorMsg={errorMsg} resetOverlay={() => setErrorMsg(null)} />}
                 <div ref={contentRef} className="min-h-0 flex-grow overflow-hidden">

@@ -95,11 +95,14 @@ func relayHandler() http.Handler {
 		}
 		device, ok := sh.AuthenticateRelayDevice(auth)
 		if !ok {
+			if revokedID, _, hasDot := strings.Cut(auth, "."); hasDot {
+				sh.CleanupRelayDeviceUploads(revokedID)
+			}
 			http.Error(w, "device credential invalid or revoked", 401)
 			return
 		}
 		if r.URL.Path == "/v1/files" && filesRequest {
-			relayFiles(w, r, "")
+			relayFiles(w, r, "", device.ID)
 			return
 		}
 		if r.URL.Path == "/v1/sessions" {
@@ -123,7 +126,7 @@ func relayHandler() http.Handler {
 			return
 		}
 		if filesRequest && parts[3] == "files" {
-			relayFiles(w, r, id)
+			relayFiles(w, r, id, device.ID)
 			return
 		}
 		if parts[3] == "preview" {

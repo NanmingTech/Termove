@@ -1,4 +1,4 @@
-// Copyright 2025, Command Line Inc.
+// Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
 package wshremote
@@ -12,6 +12,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/shirou/gopsutil/v4/cpu"
@@ -43,6 +44,21 @@ type sysInfoCollector struct {
 	prevNetBytesRecv uint64
 	prevNetBytesSent uint64
 	prevNetTs        time.Time
+	tickCount        uint64
+	cachedHeavy      map[string]float64
+}
+
+var (
+	cachedNvidiaSmiOnce sync.Once
+	cachedNvidiaSmiPath string
+	cachedNvidiaSmiOk   bool
+)
+
+func getCachedNvidiaSmiPath() (string, bool) {
+	cachedNvidiaSmiOnce.Do(func() {
+		cachedNvidiaSmiPath, cachedNvidiaSmiOk = resolveNvidiaSmiPath(exec.LookPath, pathExists)
+	})
+	return cachedNvidiaSmiPath, cachedNvidiaSmiOk
 }
 
 func getCpuData(values map[string]float64) {
@@ -257,18 +273,20 @@ func parseNvidiaGPUData(output string, values map[string]float64) bool {
 }
 
 func getNvidiaGpuData(values map[string]float64) {
-	nvidiaSmiPath, ok := resolveNvidiaSmiPath(exec.LookPath, pathExists)
+	nvidiaSmiPath, ok := getCachedNvidiaSmiPath()
 	if !ok {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), nvidiaSmiTimeout)
 	defer cancel()
-	output, err := exec.CommandContext(
+	cmd := exec.CommandContext(
 		ctx,
 		nvidiaSmiPath,
 		"--query-gpu=utilization.gpu,memory.used,memory.total",
 		"--format=csv,noheader,nounits",
-	).Output()
+	)
+	configureSysInfoCmd(cmd)
+	output, err := cmd.Output()
 	if err != nil {
 		return
 	}
@@ -287,13 +305,21 @@ func (collector *sysInfoCollector) generateSingleServerData(client *wshutil.WshR
 	values := make(map[string]float64)
 	getCpuData(values)
 	getMemData(values)
-	getDiskData(values)
 	collector.getNetworkData(values, now)
 	getLoadData(values)
-	getProcessData(values)
-	getTemperatureData(values)
 	getUptimeData(values)
-	getGpuData(values)
+	if collector.cachedHeavy == nil || collector.tickCount%5 == 0 {
+		heavy := make(map[string]float64)
+		getDiskData(heavy)
+		getProcessData(heavy)
+		getTemperatureData(heavy)
+		getGpuData(heavy)
+		collector.cachedHeavy = heavy
+	}
+	collector.tickCount++
+	for k, v := range collector.cachedHeavy {
+		values[k] = v
+	}
 	tsData := wshrpc.TimeSeriesData{Ts: now.UnixMilli(), Values: values}
 	event := wps.TermoveEvent{
 		Event:   wps.Event_SysInfo,
@@ -308,6 +334,9 @@ func RunSysInfoLoop(client *wshutil.WshRpc, connName string) {
 	defer func() {
 		log.Printf("sysinfo loop ended conn:%s\n", connName)
 	}()
+	if connName == wshrpc.LocalConnName {
+		time.Sleep(2 * time.Second)
+	}
 	collector := &sysInfoCollector{}
 	for {
 		collector.generateSingleServerData(client, connName)

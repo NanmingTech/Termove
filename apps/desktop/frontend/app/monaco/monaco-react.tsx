@@ -1,4 +1,4 @@
-// Copyright 2025, Command Line Inc.
+// Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
 import { loadMonaco } from "@/app/monaco/monaco-env";
@@ -39,6 +39,8 @@ export function MonacoCodeEditor({ text, readonly, language, onChange, onMount, 
     const editorRef = useRef<MonacoTypes.editor.IStandaloneCodeEditor | null>(null);
     const onUnmountRef = useRef<(() => void) | null>(null);
     const applyingFromProps = useRef(false);
+    const onChangeRef = useRef(onChange);
+    onChangeRef.current = onChange;
 
     useEffect(() => {
         loadMonaco();
@@ -58,7 +60,7 @@ export function MonacoCodeEditor({ text, readonly, language, onChange, onMount, 
 
         const sub = model.onDidChangeContent(() => {
             if (applyingFromProps.current) return;
-            onChange?.(model.getValue());
+            onChangeRef.current?.(model.getValue());
         });
 
         if (onMount) {

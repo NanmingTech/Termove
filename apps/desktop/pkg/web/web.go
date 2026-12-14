@@ -1,4 +1,4 @@
-// Copyright 2025, Command Line Inc.
+// Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
 package web
@@ -20,6 +20,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/gorilla/mux"
+	"github.com/shirou/gopsutil/v4/process"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/aiusechat"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/authkey"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/filestore"
@@ -102,6 +103,17 @@ func (rw *notFoundBlockingResponseWriter) Write(b []byte) (int, error) {
 		rw.WriteHeader(http.StatusOK)
 	}
 	return rw.w.Write(b)
+}
+
+func handleDiagnosticsRss(w http.ResponseWriter, r *http.Request) {
+	var rssKiB uint64
+	if proc, err := process.NewProcess(int32(os.Getpid())); err == nil {
+		if memInfo, mErr := proc.MemoryInfo(); mErr == nil && memInfo != nil {
+			rssKiB = memInfo.RSS / 1024
+		}
+	}
+	w.Header().Set(ContentTypeHeaderKey, ContentTypeJson)
+	_ = json.NewEncoder(w).Encode(map[string]uint64{"rssKiB": rssKiB})
 }
 
 func handleService(w http.ResponseWriter, r *http.Request) {
@@ -457,6 +469,7 @@ func RunWebServer(listener net.Listener) {
 	waveRouter := mux.NewRouter()
 	waveRouter.HandleFunc("/wave/file", WebFnWrap(WebFnOpts{AllowCaching: false}, handleTermoveFile))
 	waveRouter.HandleFunc("/wave/service", WebFnWrap(WebFnOpts{JsonErrors: true}, handleService))
+	waveRouter.HandleFunc("/wave/diagnostics-rss", WebFnWrap(WebFnOpts{JsonErrors: true, AllowCaching: false}, handleDiagnosticsRss))
 	waveRouter.HandleFunc("/wave/aichat", WebFnWrap(WebFnOpts{JsonErrors: true, AllowCaching: false}, aiusechat.TermoveAIGetChatHandler))
 
 	vdomRouter := mux.NewRouter()

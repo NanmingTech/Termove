@@ -14,6 +14,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -302,10 +303,11 @@ func (impl *ServerImpl) RemoteListEntriesCommand(ctx context.Context, data wshrp
 func statToFileInfo(fullPath string, finfo fs.FileInfo, extended bool) *wshrpc.FileInfo {
 	targetInfo := finfo
 	isSymlink := finfo.Mode()&os.ModeSymlink != 0
-	if isSymlink {
+	if isSymlink || (runtime.GOOS == "windows" && finfo.Mode()&os.ModeIrregular != 0) {
 		resolvedInfo, err := os.Stat(fullPath)
 		if err == nil {
 			targetInfo = resolvedInfo
+			isSymlink = true
 		}
 	}
 	mimeType := fileutil.DetectMimeType(fullPath, targetInfo, extended)
