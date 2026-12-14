@@ -36,9 +36,25 @@ func ShellDirectory(pid int, fallback string) string {
 func (s *Server) workspaceDirectory() string {
 	s.lock.Lock()
 	path := s.screen.cwd
+	cached := s.cachedCwd
+	cachedAt := s.cachedCwdAt
 	s.lock.Unlock()
 	if path != "" {
 		return path
 	}
-	return s.callbacks.Directory()
+	if s.callbacks.Directory == nil {
+		return ""
+	}
+	now := time.Now()
+	if cached != "" && now.Sub(cachedAt) < 1500*time.Millisecond {
+		return cached
+	}
+	resolved := s.callbacks.Directory()
+	if resolved != "" {
+		s.lock.Lock()
+		s.cachedCwd = resolved
+		s.cachedCwdAt = now
+		s.lock.Unlock()
+	}
+	return resolved
 }

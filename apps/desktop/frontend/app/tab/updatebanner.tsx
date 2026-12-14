@@ -1,6 +1,7 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { useIsUiChinese, useUiText } from "@/app/store/ui-language";
 import { Tooltip } from "@/element/tooltip";
 import { TermoveEnv, TermoveEnvSubset, useTermoveEnv } from "@/app/waveenv/waveenv";
 import { useAtomValue } from "jotai";
@@ -15,21 +16,23 @@ type UpdateBannerEnv = TermoveEnvSubset<{
     };
 }>;
 
-export function getUpdateStatusMessage(status: UpdaterStatus): string {
+export function getUpdateStatusMessage(status: UpdaterStatus, isChinese = false): string {
     switch (status) {
         case "ready":
-            return "Update";
+            return isChinese ? "更新" : "Update";
         case "installing":
-            return "Installing";
+            return isChinese ? "正在安装" : "Installing";
         default:
             return null;
     }
 }
 
 const UpdateStatusBannerComponent = () => {
+    const t = useUiText();
+    const isChinese = useIsUiChinese();
     const env = useTermoveEnv<UpdateBannerEnv>();
     const appUpdateStatus = useAtomValue(env.atoms.updaterStatusAtom);
-    const updateStatusMessage = getUpdateStatusMessage(appUpdateStatus);
+    const updateStatusMessage = getUpdateStatusMessage(appUpdateStatus, isChinese);
 
     const onClick = useCallback(() => {
         env.electron.installAppUpdate();
@@ -40,7 +43,7 @@ const UpdateStatusBannerComponent = () => {
     }
 
     const isReady = appUpdateStatus === "ready";
-    const tooltipContent = isReady ? "Click to Install Update" : updateStatusMessage;
+    const tooltipContent = isReady ? t("Click to Install Update", "点击安装更新") : updateStatusMessage;
 
     return (
         <Tooltip

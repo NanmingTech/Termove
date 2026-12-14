@@ -35,6 +35,7 @@ import (
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/remote"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/remote/conncontroller"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/remote/fileshare/wshfs"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/remote/relayconn"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/secretstore"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/suggestion"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/telemetry"
@@ -558,6 +559,7 @@ func (ws *WshServer) SetConfigCommand(ctx context.Context, data wshrpc.MetaSetti
 func (ws *WshServer) SetConnectionsConfigCommand(ctx context.Context, data wshrpc.ConnConfigRequest) error {
 	var err error
 	if data.Remove {
+		_ = relayconn.Disconnect(data.Host)
 		err = wconfig.RemoveSavedConnection(data.Host)
 	} else {
 		err = wconfig.SetConnectionsConfigValue(data.Host, data.MetaMapType)
@@ -582,6 +584,7 @@ func (ws *WshServer) GetTermoveAIModeConfigCommand(ctx context.Context) (wconfig
 
 func (ws *WshServer) ConnStatusCommand(ctx context.Context) ([]wshrpc.ConnStatus, error) {
 	rtn := conncontroller.GetAllConnStatus()
+	rtn = append(rtn, relayconn.GetAllConnStatus()...)
 	return rtn, nil
 }
 
@@ -610,6 +613,9 @@ func (ws *WshServer) ConnEnsureCommand(ctx context.Context, data wshrpc.ConnExtD
 	ctx = genconn.ContextWithConnData(ctx, data.LogBlockId)
 	ctx = termCtxWithLogBlockId(ctx, data.LogBlockId)
 	ctx = connCommandContext(ctx)
+	if _, isRelay := relayconn.IsRelayConn(data.ConnName); isRelay {
+		return relayconn.EnsureConnection(ctx, data.ConnName)
+	}
 	if strings.HasPrefix(data.ConnName, "wsl://") {
 		distroName := strings.TrimPrefix(data.ConnName, "wsl://")
 		return wslconn.EnsureConnection(ctx, distroName)
@@ -620,6 +626,9 @@ func (ws *WshServer) ConnEnsureCommand(ctx context.Context, data wshrpc.ConnExtD
 func (ws *WshServer) ConnDisconnectCommand(ctx context.Context, connName string) error {
 	if conncontroller.IsLocalConnName(connName) {
 		return nil
+	}
+	if _, isRelay := relayconn.IsRelayConn(connName); isRelay {
+		return relayconn.Disconnect(connName)
 	}
 	if strings.HasPrefix(connName, "wsl://") {
 		distroName := strings.TrimPrefix(connName, "wsl://")
@@ -648,6 +657,9 @@ func (ws *WshServer) ConnConnectCommand(ctx context.Context, connRequest wshrpc.
 	ctx = termCtxWithLogBlockId(ctx, connRequest.LogBlockId)
 	ctx = connCommandContext(ctx)
 	connName := connRequest.Host
+	if _, isRelay := relayconn.IsRelayConn(connName); isRelay {
+		return relayconn.Connect(ctx, connName)
+	}
 	if strings.HasPrefix(connName, "wsl://") {
 		distroName := strings.TrimPrefix(connName, "wsl://")
 		conn := wslconn.GetWslConn(distroName)
@@ -772,6 +784,9 @@ func (ws *WshServer) WslDefaultDistroCommand(ctx context.Context) (string, error
  * Dismisses the WshFail Command in runtime memory on the backend
  */
 func (ws *WshServer) DismissWshFailCommand(ctx context.Context, connName string) error {
+	if _, isRelay := relayconn.IsRelayConn(connName); isRelay {
+		return nil
+	}
 	if strings.HasPrefix(connName, "wsl://") {
 		distroName := strings.TrimPrefix(connName, "wsl://")
 		conn := wslconn.GetWslConn(distroName)

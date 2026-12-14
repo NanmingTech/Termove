@@ -1,22 +1,29 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { useIsUiChinese } from "@/app/store/ui-language";
 import { cn } from "@/util/util";
 import { useAtomValue } from "jotai";
 import * as React from "react";
 import { FileTransferEntry, FileTransferModel, formatTransferDetail } from "./file-transfer";
 
-function getTransferLabel(transfer: FileTransferEntry): string {
+function getTransferLabel(transfer: FileTransferEntry, isChinese: boolean): string {
     if (transfer.status === "done") {
-        return transfer.direction === "upload" ? "Uploaded" : "Downloaded";
+        return transfer.direction === "upload"
+            ? isChinese
+                ? "上传完成"
+                : "Uploaded"
+            : isChinese
+              ? "下载完成"
+              : "Downloaded";
     }
     if (transfer.status === "cancelled") {
-        return "Cancelled";
+        return isChinese ? "已取消" : "Cancelled";
     }
     if (transfer.status === "error") {
-        return "Transfer failed";
+        return isChinese ? "传输失败" : "Transfer failed";
     }
-    return transfer.direction === "upload" ? "Uploading" : "Downloading";
+    return transfer.direction === "upload" ? (isChinese ? "正在上传" : "Uploading") : isChinese ? "正在下载" : "Downloading";
 }
 
 function getTransferIcon(transfer: FileTransferEntry): string {
@@ -32,15 +39,16 @@ function getTransferIcon(transfer: FileTransferEntry): string {
     return transfer.direction === "upload" ? "fa-arrow-up" : "fa-arrow-down";
 }
 
-function getTransferDetail(transfer: FileTransferEntry): string {
+function getTransferDetail(transfer: FileTransferEntry, isChinese: boolean): string {
     if (transfer.status === "error" && transfer.error != null) {
         return transfer.error;
     }
-    return formatTransferDetail(transfer);
+    return formatTransferDetail(transfer, isChinese);
 }
 
 function WorkspaceFileTransferStatus() {
     const model = FileTransferModel.getInstance();
+    const isChinese = useIsUiChinese();
     const transfers = useAtomValue(model.transfersAtom);
     const [expanded, setExpanded] = React.useState(false);
     const activeTransfers = transfers.filter((transfer) => transfer.status === "running" || transfer.clearAt > 0);
@@ -64,7 +72,17 @@ function WorkspaceFileTransferStatus() {
 
     return (
         <div className="max-h-48 overflow-auto shrink-0 border-t border-border bg-background/95 text-[11px] text-primary shadow-[0_-2px_10px_rgba(0,0,0,0.18)] backdrop-blur-sm">
-            {activeTransfers.length > 3 && <button onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>{expanded ? "Show fewer transfers" : `Show all ${activeTransfers.length} transfers`}</button>}
+            {activeTransfers.length > 3 && (
+                <button onClick={() => setExpanded(!expanded)} aria-expanded={expanded}>
+                    {expanded
+                        ? isChinese
+                            ? "收起传输列表"
+                            : "Show fewer transfers"
+                        : isChinese
+                          ? `展开全部 ${activeTransfers.length} 项传输`
+                          : `Show all ${activeTransfers.length} transfers`}
+                </button>
+            )}
             {visibleTransfers.map((transfer) => (
                 <div key={transfer.id} className="relative h-7 overflow-hidden">
                     <div className="absolute inset-x-0 bottom-0 h-0.5 bg-foreground/10">
@@ -82,14 +100,18 @@ function WorkspaceFileTransferStatus() {
                     </div>
                     <div className="flex h-full min-w-0 items-center gap-2 px-3">
                         <i className={cn("fa-solid fa-fw", getTransferIcon(transfer))} />
-                        <span className="font-medium">{getTransferLabel(transfer)}</span>
+                        <span className="font-medium">{getTransferLabel(transfer, isChinese)}</span>
                         <span className="min-w-0 truncate text-secondary">{transfer.fileName}</span>
-                        <span className="ml-auto whitespace-nowrap tabular-nums text-secondary">{getTransferDetail(transfer)}</span>
+                        <span className="ml-auto whitespace-nowrap tabular-nums text-secondary">
+                            {getTransferDetail(transfer, isChinese)}
+                        </span>
                         {transfer.status === "running" && (
                             <button
                                 type="button"
                                 className="flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded hover:bg-hoverbg"
-                                aria-label={`Cancel ${transfer.fileName} transfer`}
+                                aria-label={
+                                    isChinese ? `取消 ${transfer.fileName} 的传输` : `Cancel ${transfer.fileName} transfer`
+                                }
                                 onClick={() => model.cancelTransfer(transfer.id)}
                             >
                                 <i className="fa-solid fa-xmark" />

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { Tooltip } from "@/app/element/tooltip";
-import { useUiText } from "@/app/store/ui-language";
+import { useIsUiChinese, useUiText } from "@/app/store/ui-language";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { useTermoveEnv } from "@/app/waveenv/waveenv";
 import { WorkspaceLayoutModel } from "@/app/workspace/workspace-layout-model";
@@ -118,6 +118,7 @@ function strArrayIsEqual(a: string[], b: string[]) {
 
 const TabBar = memo(({ workspace, noTabs }: TabBarProps) => {
     const text = useUiText();
+    const isChinese = useIsUiChinese();
     const env = useTermoveEnv<TabBarEnv>();
     const [tabIds, setTabIds] = useState<string[]>([]);
     const [dragStartPositions, setDragStartPositions] = useState<number[]>([]);
@@ -288,8 +289,15 @@ const TabBar = memo(({ workspace, noTabs }: TabBarProps) => {
     // update layout on resize
     useEffect(() => {
         window.addEventListener("resize", handleResizeTabs);
+        const switcherEl = workspaceSwitcherRef.current;
+        let ro: ResizeObserver | null = null;
+        if (switcherEl && typeof ResizeObserver !== "undefined") {
+            ro = new ResizeObserver(() => handleResizeTabs());
+            ro.observe(switcherEl);
+        }
         return () => {
             window.removeEventListener("resize", handleResizeTabs);
+            ro?.disconnect();
         };
     }, [handleResizeTabs]);
 
@@ -314,6 +322,8 @@ const TabBar = memo(({ workspace, noTabs }: TabBarProps) => {
         appVersion,
         zoomFactor,
         showMenuBar,
+        workspace?.name,
+        isChinese,
     ]);
 
     const getDragDirection = (currentX: number) => {
@@ -638,7 +648,7 @@ const TabBar = memo(({ workspace, noTabs }: TabBarProps) => {
                 </button>
             )}
             <Tooltip
-                content="Workspace Switcher"
+                content={text("Switch workspace", "切换工作区")}
                 placement="bottom"
                 hideOnClick
                 divRef={workspaceSwitcherRef}
@@ -680,7 +690,8 @@ const TabBar = memo(({ workspace, noTabs }: TabBarProps) => {
             </div>
             <button
                 ref={addBtnRef}
-                title="Add Tab"
+                title={text("Add Tab", "新建标签页")}
+                aria-label={text("Add Tab", "新建标签页")}
                 className={`flex h-[22px] px-2 mb-1 mx-1 items-center rounded-md box-border cursor-pointer hover:bg-hoverbg transition-colors text-[12px] text-secondary hover:text-primary${noTabs ? " invisible" : ""}`}
                 style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
                 onClick={handleAddTab}

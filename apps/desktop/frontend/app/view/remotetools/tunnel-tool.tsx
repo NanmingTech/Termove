@@ -199,7 +199,17 @@ export function TunnelTool({
                                             </button>
                                         </div>
                                         <div className="text-[11px] text-muted">
-                                            {hostLabel} · {t.status} ·{" "}
+                                            {hostLabel} ·{" "}
+                                            {t.status === "Connecting"
+                                                ? ui("Connecting", "连接中")
+                                                : t.status === "Open"
+                                                  ? ui("Open", "已接通")
+                                                  : t.status === "Closed"
+                                                    ? ui("Closed", "已关闭")
+                                                    : t.status.startsWith("SSH ended (")
+                                                      ? ui(t.status, t.status.replace("SSH ended (", "SSH 已结束（").replace(/\)$/, "）"))
+                                                      : t.status}{" "}
+                                            ·{" "}
                                             {t.own === false
                                                 ? ui("Another workspace tab", "其他工作区标签")
                                                 : ui("This tab", "当前标签")}

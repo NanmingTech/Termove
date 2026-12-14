@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { recordTEvent } from "@/app/store/global";
+import { useIsUiChinese } from "@/app/store/ui-language";
 import { TermViewModel } from "@/app/view/term/term-model";
 import { useTermoveEnv } from "@/app/waveenv/waveenv";
 import * as util from "@/util/util";
@@ -27,12 +28,13 @@ function isTermViewModel(viewModel: ViewModel): viewModel is TermViewModel {
 
 function LearnMoreButton() {
     const waveEnv = useTermoveEnv<BlockEnv>();
+    const isChinese = useIsUiChinese();
     return (
         <button
             className="text-muted text-xs hover:underline cursor-pointer text-left"
             onClick={() => waveEnv.electron.openExternal("https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/durable-sessions.mdx")}
         >
-            Learn More
+            {isChinese ? "了解更多" : "Learn More"}
         </button>
     );
 }
@@ -43,6 +45,7 @@ interface StandardSessionContentProps {
 }
 
 function StandardSessionContent({ viewModel, onClose }: StandardSessionContentProps) {
+    const isChinese = useIsUiChinese();
     const handleRestartAsDurable = () => {
         recordTEvent("action:termdurable", { "action:type": "restartdurable" });
         onClose();
@@ -53,18 +56,19 @@ function StandardSessionContent({ viewModel, onClose }: StandardSessionContentPr
         <div className="flex flex-col gap-2 max-w-[280px]">
             <div className="font-semibold text-sm flex items-center gap-2 text-secondary">
                 <i className="fa-sharp fa-regular fa-shield text-muted" />
-                Standard SSH Session
+                {isChinese ? "标准 SSH 会话" : "Standard SSH Session"}
             </div>
             <div className="text-xs text-secondary leading-relaxed">
-                Standard SSH sessions end when the connection drops. Durable sessions keep your shell state, running
-                programs, and history alive through network changes, computer sleep, and Termove restarts.
+                {isChinese
+                    ? "标准 SSH 会话在连接断开时就会终止。持久会话可在网络切换、电脑休眠和 Termove 重启期间保持终端状态、正在运行的程序和历史记录。"
+                    : "Standard SSH sessions end when the connection drops. Durable sessions keep your shell state, running programs, and history alive through network changes, computer sleep, and Termove restarts."}
             </div>
             <button
                 className="bg-zinc-700 text-foreground rounded px-3 py-1.5 text-xs font-medium hover:bg-zinc-600 transition-colors cursor-pointer flex items-center justify-center gap-2 mt-1"
                 onClick={handleRestartAsDurable}
             >
                 <i className="fa-solid fa-shield text-sky-500" />
-                Restart as Durable
+                {isChinese ? "切换为持久会话重启" : "Restart as Durable"}
             </button>
             <LearnMoreButton />
         </div>
@@ -76,15 +80,17 @@ interface DurableAttachedContentProps {
 }
 
 function DurableAttachedContent({ onClose }: DurableAttachedContentProps) {
+    const isChinese = useIsUiChinese();
     return (
         <div className="flex flex-col gap-2 max-w-[280px]">
             <div className="font-semibold text-sm flex items-center gap-2 text-secondary">
                 <i className="fa-sharp fa-solid fa-shield text-sky-500" />
-                Durable Session (Attached)
+                {isChinese ? "持久会话（已附着）" : "Durable Session (Attached)"}
             </div>
             <div className="text-xs text-secondary leading-relaxed">
-                Your shell state, running programs, and history are protected. This session will survive network
-                disconnects.
+                {isChinese
+                    ? "您的 Shell 状态、运行中的程序和命令历史均受保护，网络断开后会话依然会在远端保持运行。"
+                    : "Your shell state, running programs, and history are protected. This session will survive network disconnects."}
             </div>
             <LearnMoreButton />
         </div>
@@ -96,15 +102,17 @@ interface DurableDetachedContentProps {
 }
 
 function DurableDetachedContent({ onClose }: DurableDetachedContentProps) {
+    const isChinese = useIsUiChinese();
     return (
         <div className="flex flex-col gap-2 max-w-[280px]">
             <div className="font-semibold text-sm flex items-center gap-2 text-secondary">
                 <i className="fa-sharp fa-solid fa-shield text-sky-300" />
-                Durable Session (Detached)
+                {isChinese ? "持久会话（已分离）" : "Durable Session (Detached)"}
             </div>
             <div className="text-xs text-secondary leading-relaxed">
-                Connection lost, but your session is still running on the remote server. Termove will automatically
-                reconnect when the connection is restored.
+                {isChinese
+                    ? "网络连接已中断，但会话仍在远端服务器继续运行。网络恢复后 Termove 将自动重新连接。"
+                    : "Connection lost, but your session is still running on the remote server. Termove will automatically reconnect when the connection is restored."}
             </div>
             <LearnMoreButton />
         </div>
@@ -118,6 +126,7 @@ interface DurableAwaitingStartProps {
 }
 
 function DurableAwaitingStart({ connected, viewModel, onClose }: DurableAwaitingStartProps) {
+    const isChinese = useIsUiChinese();
     const handleStartSession = () => {
         onClose();
         util.fireAndForget(() => viewModel.forceRestartController());
@@ -128,10 +137,12 @@ function DurableAwaitingStart({ connected, viewModel, onClose }: DurableAwaiting
             <div className="flex flex-col gap-2 max-w-[280px]">
                 <div className="font-semibold text-sm flex items-center gap-2 text-secondary whitespace-nowrap">
                     <i className="fa-sharp fa-solid fa-shield text-muted" />
-                    Durable Session (Awaiting Connection)
+                    {isChinese ? "持久会话（等待连接）" : "Durable Session (Awaiting Connection)"}
                 </div>
                 <div className="text-xs text-secondary leading-relaxed">
-                    Configured for a durable session. The session will start when the connection is established.
+                    {isChinese
+                        ? "已配置为持久会话，连接建立后会话将自动启动。"
+                        : "Configured for a durable session. The session will start when the connection is established."}
                 </div>
                 <LearnMoreButton />
             </div>
@@ -142,17 +153,19 @@ function DurableAwaitingStart({ connected, viewModel, onClose }: DurableAwaiting
         <div className="flex flex-col gap-2 max-w-[280px]">
             <div className="font-semibold text-sm flex items-center gap-2 text-secondary whitespace-nowrap">
                 <i className="fa-sharp fa-solid fa-shield text-muted" />
-                Durable Session (Awaiting Start)
+                {isChinese ? "持久会话（等待启动）" : "Durable Session (Awaiting Start)"}
             </div>
             <div className="text-xs text-secondary leading-relaxed">
-                Configured for a durable session, but session hasn't started yet. Click below to start it manually.
+                {isChinese
+                    ? "已配置为持久会话，但尚未启动。点击下方按钮手动启动会话。"
+                    : "Configured for a durable session, but session hasn't started yet. Click below to start it manually."}
             </div>
             <button
                 className="bg-zinc-700 text-foreground rounded px-3 py-1.5 text-xs font-medium hover:bg-zinc-600 transition-colors cursor-pointer flex items-center justify-center gap-2 mt-1"
                 onClick={handleStartSession}
             >
                 <i className="fa-solid fa-shield text-sky-500" />
-                Start Session
+                {isChinese ? "启动会话" : "Start Session"}
             </button>
             <LearnMoreButton />
         </div>
@@ -164,13 +177,16 @@ interface DurableStartingContentProps {
 }
 
 function DurableStartingContent({ onClose }: DurableStartingContentProps) {
+    const isChinese = useIsUiChinese();
     return (
         <div className="flex flex-col gap-2 max-w-[280px]">
             <div className="font-semibold text-sm flex items-center gap-2 text-secondary">
                 <i className="fa-sharp fa-solid fa-shield text-sky-300" />
-                Durable Session (Starting)
+                {isChinese ? "持久会话（正在启动）" : "Durable Session (Starting)"}
             </div>
-            <div className="text-xs text-secondary leading-relaxed">The durable session is starting.</div>
+            <div className="text-xs text-secondary leading-relaxed">
+                {isChinese ? "持久会话正在启动中。" : "The durable session is starting."}
+            </div>
             <LearnMoreButton />
         </div>
     );
@@ -184,6 +200,7 @@ interface DurableEndedContentProps {
 }
 
 function DurableEndedContent({ doneReason, startupError, viewModel, onClose }: DurableEndedContentProps) {
+    const isChinese = useIsUiChinese();
     const handleRestartSession = () => {
         onClose();
         util.fireAndForget(() => viewModel.forceRestartController());
@@ -194,21 +211,25 @@ function DurableEndedContent({ doneReason, startupError, viewModel, onClose }: D
         util.fireAndForget(() => viewModel.restartSessionWithDurability(false));
     };
 
-    let titleText = "Durable Session (Ended)";
-    let descriptionText = "The durable session has ended. This block is still configured for durable sessions.";
+    let titleText = isChinese ? "持久会话（已结束）" : "Durable Session (Ended)";
+    let descriptionText = isChinese
+        ? "持久会话已结束。当前面板仍配置为持久会话模式。"
+        : "The durable session has ended. This block is still configured for durable sessions.";
     const showRestartButton = true;
 
     if (doneReason === "terminated") {
-        titleText = "Durable Session (Ended, Exited)";
-        descriptionText =
-            "The shell was terminated and is no longer running. This block is still configured for durable sessions.";
+        titleText = isChinese ? "持久会话（已退出）" : "Durable Session (Ended, Exited)";
+        descriptionText = isChinese
+            ? "Shell 已终止运行。当前面板仍配置为持久会话模式。"
+            : "The shell was terminated and is no longer running. This block is still configured for durable sessions.";
     } else if (doneReason === "gone") {
-        titleText = "Durable Session (Ended, Lost)";
-        descriptionText =
-            "The session was lost or not found on the remote server. This may have occurred due to a system reboot or the session being manually terminated.";
+        titleText = isChinese ? "持久会话（已丢失）" : "Durable Session (Ended, Lost)";
+        descriptionText = isChinese
+            ? "未能在远端服务器找到该会话，可能是远端系统重启或会话被手动终止。"
+            : "The session was lost or not found on the remote server. This may have occurred due to a system reboot or the session being manually terminated.";
     } else if (doneReason === "startuperror") {
-        titleText = "Durable Session (Failed to Start)";
-        descriptionText = "The durable session failed to start.";
+        titleText = isChinese ? "持久会话（启动失败）" : "Durable Session (Failed to Start)";
+        descriptionText = isChinese ? "持久会话启动失败。" : "The durable session failed to start.";
         return (
             <div className="flex flex-col gap-2 max-w-[280px]">
                 <div className="font-semibold text-sm flex items-center gap-2 text-secondary">
@@ -226,14 +247,14 @@ function DurableEndedContent({ doneReason, startupError, viewModel, onClose }: D
                     onClick={handleRestartSession}
                 >
                     <i className="fa-solid fa-shield text-sky-500" />
-                    Restart Session
+                    {isChinese ? "重启会话" : "Restart Session"}
                 </button>
                 <button
                     className="bg-zinc-700 text-foreground rounded px-3 py-1.5 text-xs font-medium hover:bg-zinc-600 transition-colors cursor-pointer flex items-center justify-center gap-2"
                     onClick={handleRestartAsStandard}
                 >
                     <i className="fa-sharp fa-regular fa-shield text-muted" />
-                    Restart as Standard
+                    {isChinese ? "切换为标准会话重启" : "Restart as Standard"}
                 </button>
                 <LearnMoreButton />
             </div>
@@ -253,7 +274,7 @@ function DurableEndedContent({ doneReason, startupError, viewModel, onClose }: D
                     onClick={handleRestartSession}
                 >
                     <i className="fa-solid fa-shield text-sky-500" />
-                    Restart Session
+                    {isChinese ? "重启会话" : "Restart Session"}
                 </button>
             )}
             <LearnMoreButton />

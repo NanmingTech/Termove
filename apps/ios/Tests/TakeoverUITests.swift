@@ -66,11 +66,64 @@ final class TakeoverUITests: XCTestCase {
     app.buttons["connect-host"].tap()
     let item = app.buttons["session-" + sessionID]
     XCTAssertTrue(item.waitForExistence(timeout: 20), "The enrolled host did not return its session.")
+    XCTAssertTrue(app.buttons["host-files"].exists, "Connected host card did not expose Browse host files.")
     item.tap()
+    if !app.staticTexts["preview-heading"].waitForExistence(timeout: 4), item.isHittable {
+      item.tap()
+    }
     XCTAssertTrue(
       app.staticTexts["preview-heading"].waitForExistence(timeout: 10), "Preview did not open.")
-    app.buttons["session-git"].tap()
     let chinese = environment["TERMOVE_TEST_LANGUAGE"] == "zh-Hans"
+    let sessionFiles = app.buttons["session-files"]
+    let sessionGit = app.buttons["session-git"]
+    XCTAssertTrue(sessionFiles.waitForExistence(timeout: 10), "Preview did not expose Files action.")
+    XCTAssertLessThan(sessionFiles.frame.minX, sessionGit.frame.minX, "Files should appear side-by-side next to Git.")
+    sessionFiles.tap()
+    if !app.buttons["close-files"].waitForExistence(timeout: 4), sessionFiles.isHittable {
+      sessionFiles.tap()
+    }
+    XCTAssertTrue(app.buttons["close-files"].waitForExistence(timeout: 10), "Files workspace cover did not present.")
+    func captureFiles(_ state: String) {
+      let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+      shot.name = "files-" + state
+      shot.lifetime = .keepAlways
+      add(shot)
+    }
+    let readmePred = NSPredicate(format: "label CONTAINS %@", "README.md")
+    let readmeRow = app.webViews.buttons.matching(readmePred).firstMatch
+    XCTAssertTrue(readmeRow.waitForExistence(timeout: 25), "Files workspace did not list README.md in session cwd")
+    captureFiles("list")
+    if UIDevice.current.userInterfaceIdiom == .pad {
+      XCUIDevice.shared.orientation = .landscapeLeft
+      let landReady = NSPredicate { _, _ in
+        let frame = app.frame
+        return frame.width > frame.height && readmeRow.isHittable && readmeRow.frame.maxX < frame.width * 0.65
+      }
+      XCTAssertEqual(
+        XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: landReady, object: nil)], timeout: 15),
+        .completed,
+        "iPad landscape Files workspace did not settle"
+      )
+    }
+    readmeRow.tap()
+    let rawToggle = app.webViews.buttons[chinese ? "原始文本" : "Raw"]
+    if !rawToggle.waitForExistence(timeout: 4), readmeRow.isHittable {
+      readmeRow.tap()
+    }
+    XCTAssertTrue(rawToggle.waitForExistence(timeout: 15), "Files workspace did not open Markdown preview")
+    if UIDevice.current.userInterfaceIdiom == .pad {
+      XCTAssertLessThan(readmeRow.frame.maxX, rawToggle.frame.minX, "iPad landscape should show left list and right preview side-by-side")
+    } else {
+      XCTAssertFalse(readmeRow.isHittable, "iPhone should display full-width detail preview")
+    }
+    captureFiles("preview")
+    XCUIDevice.shared.orientation = .portrait
+    app.buttons["close-files"].tap()
+    XCTAssertTrue(app.staticTexts["preview-heading"].waitForExistence(timeout: 10), "Closing Files should return to session preview without taking over.")
+    sessionGit.tap()
+    if !app.buttons["close-git"].waitForExistence(timeout: 4), sessionGit.isHittable {
+      sessionGit.tap()
+    }
     let initialize = app.webViews.buttons[chinese ? "初始化仓库" : "Initialize repository"]
     XCTAssertTrue(initialize.waitForExistence(timeout: 25), "Git did not display the localized empty-state action")
     initialize.tap()
@@ -127,6 +180,7 @@ final class TakeoverUITests: XCTestCase {
     app.buttons["close-git"].tap()
     confirm(in: app, trigger: "request-takeover", action: "confirm-takeover", labels: ["Take control", "接管"])
     XCTAssertTrue(app.staticTexts["terminal-connected"].waitForExistence(timeout: 30), "The live terminal did not confirm a connection.")
+    XCTAssertTrue(app.buttons["terminal-files"].exists, "Fullscreen terminal toolbar did not expose Files action.")
     app.buttons["terminal-key-Ctrl-C"].tap()
     app.buttons["open-composer"].tap()
     let draft = app.textViews["terminal-draft"]

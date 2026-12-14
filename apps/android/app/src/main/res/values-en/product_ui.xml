@@ -375,4 +375,11 @@
     <string name="mobile_target_host">Target host</string>
     <string name="git_import">Import a writable copy into Termove before opening Git.</string>
     <string name="git_clear">Clear GitHub credential</string>
+    <string name="mobile_open_remote_files">Open remote host files</string>
+    <string name="mobile_remote_hosts">Remote hosts</string>
+    <string name="mobile_remote_host_files">Remote files</string>
+    <string name="mobile_browse_host_files">Browse host files</string>
+    <string name="mobile_ssh_host">SSH host</string>
+    <string name="mobile_personal_relay">Personal relay</string>
+    <string name="mobile_back_to_session">Back to session</string>
 </resources>

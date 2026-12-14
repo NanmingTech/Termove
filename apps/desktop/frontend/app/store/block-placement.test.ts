@@ -39,6 +39,20 @@ describe("makeCreateBlockPlacementAction", () => {
         expect(action.rebalanceRootRow.fixedNodes.reduce((sum, child) => sum + child.size, 0)).toBeCloseTo(100);
     });
 
+    it("preserves readable Files width when opening Git Diff alongside Files, Terminal, and Git", () => {
+        const files = newLayoutNode(undefined, 20, undefined, { blockId: "files" });
+        const terminal = newLayoutNode(undefined, 50, undefined, { blockId: "terminal" });
+        const git = newLayoutNode(undefined, 30, undefined, { blockId: "git" });
+        const root = newLayoutNode(FlexDirection.Row, undefined, [files, terminal, git]);
+        const diff = newLayoutNode(undefined, undefined, undefined, { blockId: "diff" });
+        const placement = getPlacementForBlockDef({ meta: { view: "gitdiff" } });
+        const action = makeCreateBlockPlacementAction(root, diff, placement, getBlockMeta, 1280) as LayoutTreeSplitHorizontalAction;
+        const filesFixed = action.rebalanceRootRow?.fixedNodes.find((entry) => entry.nodeId === files.id);
+        expect(filesFixed?.size).toBeGreaterThanOrEqual(20);
+        expect(action.targetNodeSize).toBeGreaterThanOrEqual(20);
+        expect(diff.size).toBeGreaterThanOrEqual(25);
+    });
+
     it("places the first files block as a left sidebar", () => {
         const terminalNode = newLayoutNode(undefined, undefined, undefined, { blockId: "terminal" });
         const filesNode = newLayoutNode(undefined, undefined, undefined, { blockId: "new-files" });
@@ -563,6 +577,49 @@ describe("applyInheritedBlockLocation", () => {
         expect(inherited.meta).toMatchObject({
             file: "/tmp/manual",
             connection: "ssh:manual",
+        });
+    });
+
+    it("resolves an edited file preview path to its parent directory when opening Git", () => {
+        const editorNode = newLayoutNode(undefined, undefined, undefined, { blockId: "editedNote" });
+        const metaLookup = (id: string): MetaType =>
+            id === "editedNote"
+                ? { view: "preview", file: "/Users/dev/project/docs/notes.md", edit: true }
+                : undefined;
+
+        const inherited = applyInheritedBlockLocation(
+            { meta: { view: "git" } },
+            editorNode,
+            editorNode.id,
+            "git",
+            metaLookup,
+            [editorNode.id]
+        );
+
+        expect(inherited.meta).toMatchObject({
+            view: "git",
+            "cmd:cwd": "/Users/dev/project/docs",
+        });
+    });
+
+    it("does not strip a second directory segment when getBlockMeta already resolved info.dir", () => {
+        const editorNode = newLayoutNode(undefined, undefined, undefined, { blockId: "editor" });
+        const metaLookup = (id: string) =>
+            id === "editor"
+                ? { view: "preview", file: "C:\\Users\\dev\\demo-repo", edit: false }
+                : undefined;
+        const inherited = applyInheritedBlockLocation(
+            { meta: { view: "git" } },
+            editorNode,
+            editorNode.id,
+            "git",
+            metaLookup,
+            [editorNode.id]
+        );
+
+        expect(inherited.meta).toMatchObject({
+            view: "git",
+            "cmd:cwd": "C:\\Users\\dev\\demo-repo",
         });
     });
 });

@@ -1,13 +1,15 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { globalStore } from "@/app/store/jotaiStore";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { arrayToBase64, base64ToArray } from "@/util/util";
 import { atom } from "jotai";
-import { globalStore } from "@/app/store/jotaiStore";
 
 const DefaultChunkSize = 1024 * 1024;
 const TransferClearDelayMs = 2500;
+const UploadPartPrefix = ".termove-upload-";
+const UploadPartSuffix = ".part";
 
 export type FileTransferDirection = "upload" | "download";
 export type FileTransferStatus = "running" | "done" | "error" | "cancelled";
@@ -30,12 +32,32 @@ export type FileTransferEntry = {
     clearAt: number;
 };
 
-type TransferRpc = {
+export type DuplicateUploadPromptInfo = {
+    fileName: string;
+    destinationPath: string;
+    existing: FileInfo;
+    suggestedName: string;
+};
+
+export type DuplicateUploadDecision =
+    | { action: "skip" }
+    | { action: "overwrite" }
+    | { action: "rename"; newName: string };
+
+export type UploadCompletedInfo = {
+    fileName: string;
+    destinationPath: string;
+    remotePlatform?: string;
+    homeDir?: string;
+};
+
+export type TransferRpc = {
     FileWriteCommand?: (client: unknown, data: FileData, opts?: RpcOpts) => Promise<void>;
     FileAppendCommand?: (client: unknown, data: FileData, opts?: RpcOpts) => Promise<void>;
     FileReadCommand?: (client: unknown, data: FileData, opts?: RpcOpts) => Promise<FileData>;
     FileInfoCommand?: (client: unknown, data: FileData, opts?: RpcOpts) => Promise<FileInfo>;
     FileDeleteCommand?: (client: unknown, data: CommandDeleteFileData, opts?: RpcOpts) => Promise<void>;
+    FileMoveCommand?: (client: unknown, data: CommandFileCopyData, opts?: RpcOpts) => Promise<void>;
 };
 
 type TransferElectronApi = Pick<ElectronApi, "showSaveFileDialog" | "writeLocalFileChunk" | "deleteLocalPath">;
@@ -66,7 +88,8 @@ type StartUploadOpts = {
     file: File;
     destinationDir: string;
     formatRemotePath: (path: string) => Promise<string>;
-    onComplete?: () => void;
+    onDuplicate?: (info: DuplicateUploadPromptInfo) => Promise<DuplicateUploadDecision>;
+    onComplete?: (result?: UploadCompletedInfo) => void;
     onError?: (error: Error) => void;
 };
 
@@ -83,11 +106,43 @@ function makeTransferId(): string {
     return globalThis.crypto?.randomUUID?.() ?? `transfer-${Date.now()}-${Math.random().toString(16).slice(2)}`;
 }
 
-function joinRemotePath(dir: string, name: string): string {
+function makeUploadPartName(): string {
+    const id = (
+        globalThis.crypto?.randomUUID?.() ??
+        "00000000-0000-4000-8000-" + Math.random().toString(16).slice(2).padEnd(12, "0").slice(0, 12)
+    ).toLowerCase();
+    return `${UploadPartPrefix}${id}${UploadPartSuffix}`;
+}
+
+export function joinRemotePath(dir: string, name: string): string {
     if (dir == null || dir === "" || dir === "/") {
         return `/${name}`;
     }
     return `${dir.replace(/\/+$/, "")}/${name}`;
+}
+
+async function suggestRemoteNonCollidingName(
+    rpc: TransferRpc,
+    client: unknown,
+    destinationDir: string,
+    baseName: string,
+    formatRemotePath: (path: string) => Promise<string>
+): Promise<string> {
+    const dot = baseName.lastIndexOf(".");
+    const stem = dot > 0 ? baseName.slice(0, dot) : baseName;
+    const ext = dot > 0 ? baseName.slice(dot) : "";
+    for (let i = 1; i <= 100; i++) {
+        const candidate = `${stem} (${i})${ext}`;
+        if (!rpc.FileInfoCommand) {
+            return candidate;
+        }
+        const remoteUri = await formatRemotePath(joinRemotePath(destinationDir, candidate));
+        const info = await rpc.FileInfoCommand(client, { info: { path: remoteUri } }, null);
+        if (info?.notfound) {
+            return candidate;
+        }
+    }
+    return `${baseName}.copy`;
 }
 
 function throwIfAborted(signal?: AbortSignal) {
@@ -117,20 +172,20 @@ function formatBytes(bytes: number): string {
     return `${(bytes / gib).toFixed(1)} GiB`;
 }
 
-function formatEta(seconds: number): string {
+function formatEta(seconds: number, isChinese = false): string {
     if (!Number.isFinite(seconds) || seconds <= 0) {
         return "";
     }
     if (seconds < 60) {
-        return `${seconds}s`;
+        return isChinese ? `${seconds} 秒` : `${seconds}s`;
     }
     const minutes = Math.floor(seconds / 60);
     const remainingSeconds = seconds % 60;
     if (minutes < 60) {
-        return `${minutes}m ${remainingSeconds}s`;
+        return isChinese ? `${minutes} 分 ${remainingSeconds} 秒` : `${minutes}m ${remainingSeconds}s`;
     }
     const hours = Math.floor(minutes / 60);
-    return `${hours}h ${minutes % 60}m`;
+    return isChinese ? `${hours} 小时 ${minutes % 60} 分` : `${hours}h ${minutes % 60}m`;
 }
 
 export function makeTransferEntry({
@@ -187,9 +242,10 @@ export function applyTransferProgress(
     };
 }
 
-export function formatTransferDetail(transfer: FileTransferEntry): string {
-    const eta = formatEta(transfer.etaSeconds);
-    const etaSuffix = eta === "" || transfer.status !== "running" ? "" : ` · ETA ${eta}`;
+export function formatTransferDetail(transfer: FileTransferEntry, isChinese = false): string {
+    const eta = formatEta(transfer.etaSeconds, isChinese);
+    const etaSuffix =
+        eta === "" || transfer.status !== "running" ? "" : isChinese ? ` · 预计剩余 ${eta}` : ` · ETA ${eta}`;
     return `${transfer.percent}% · ${formatBytes(transfer.transferredBytes)} / ${formatBytes(transfer.totalBytes)} · ${formatBytes(
         transfer.speedBytesPerSecond
     )}/s${etaSuffix}`;
@@ -230,6 +286,124 @@ export async function uploadFileChunks({
         }
         throwIfAborted(signal);
         onProgress?.(end);
+    }
+}
+
+export async function uploadStagedFileWithProtection({
+    client,
+    rpc,
+    file,
+    destinationDir,
+    formatRemotePath,
+    onDuplicate,
+    chunkSize = DefaultChunkSize,
+    signal,
+    onProgress,
+}: {
+    client: unknown;
+    rpc: TransferRpc;
+    file: File;
+    destinationDir: string;
+    formatRemotePath: (path: string) => Promise<string>;
+    onDuplicate?: (info: DuplicateUploadPromptInfo) => Promise<DuplicateUploadDecision>;
+    chunkSize?: number;
+    signal?: AbortSignal;
+    onProgress?: (transferredBytes: number, finalName: string, finalDestPath: string) => void;
+}): Promise<UploadCompletedInfo | null> {
+    let targetName = file.name;
+    let destinationPath = joinRemotePath(destinationDir, targetName);
+    let remoteDestinationUri = await formatRemotePath(destinationPath);
+    let allowOverwrite = false;
+    let remotePlatform: string | undefined;
+    let homeDir: string | undefined;
+
+    if (rpc.FileInfoCommand != null) {
+        const existing = await rpc.FileInfoCommand(client, { info: { path: remoteDestinationUri } }, null);
+        remotePlatform = existing?.remoteplatform;
+        homeDir = existing?.homedir;
+        if (existing && !existing.notfound) {
+            if (existing.isdir) {
+                throw new Error(`A folder named "${targetName}" already exists in this directory.`);
+            }
+            const suggestedName = await suggestRemoteNonCollidingName(
+                rpc,
+                client,
+                destinationDir,
+                targetName,
+                formatRemotePath
+            );
+            const decision: DuplicateUploadDecision = onDuplicate
+                ? await onDuplicate({
+                      fileName: targetName,
+                      destinationPath,
+                      existing,
+                      suggestedName,
+                  })
+                : { action: "rename", newName: suggestedName };
+            if (decision.action === "skip") {
+                return null;
+            }
+            if (decision.action === "overwrite") {
+                allowOverwrite = true;
+            } else {
+                const cleaned = decision.newName?.trim();
+                if (!cleaned || cleaned === "." || cleaned === ".." || /[\\/]/.test(cleaned)) {
+                    throw new Error("Invalid upload target file name.");
+                }
+                targetName = cleaned;
+                destinationPath = joinRemotePath(destinationDir, targetName);
+                remoteDestinationUri = await formatRemotePath(destinationPath);
+                const renamedExisting = await rpc.FileInfoCommand(
+                    client,
+                    { info: { path: remoteDestinationUri } },
+                    null
+                );
+                if (renamedExisting && !renamedExisting.notfound) {
+                    throw new Error(`"${targetName}" already exists in this directory.`);
+                }
+            }
+        }
+    }
+
+    if (rpc.FileMoveCommand == null) {
+        await uploadFileChunks({
+            client,
+            rpc,
+            file,
+            destinationPath: remoteDestinationUri,
+            chunkSize,
+            signal,
+            onProgress: (bytes) => onProgress?.(bytes, targetName, destinationPath),
+        });
+        return { fileName: targetName, destinationPath, remotePlatform, homeDir };
+    }
+
+    const stagingPath = joinRemotePath(destinationDir, makeUploadPartName());
+    const remoteStagingUri = await formatRemotePath(stagingPath);
+    try {
+        await uploadFileChunks({
+            client,
+            rpc,
+            file,
+            destinationPath: remoteStagingUri,
+            chunkSize,
+            signal,
+            onProgress: (bytes) => onProgress?.(bytes, targetName, destinationPath),
+        });
+        throwIfAborted(signal);
+        await rpc.FileMoveCommand(
+            client,
+            {
+                srcuri: remoteStagingUri,
+                desturi: remoteDestinationUri,
+                opts: { overwrite: allowOverwrite },
+            },
+            null
+        );
+        return { fileName: targetName, destinationPath, remotePlatform, homeDir };
+    } catch (error) {
+        await rpc.FileDeleteCommand?.(client, { path: remoteStagingUri, recursive: false }, null).catch(() => {});
+        throw error;
     }
 }
 
@@ -304,6 +478,11 @@ export class FileTransferModel {
         globalStore.set(this.transfersAtom, (current) => [transfer, ...current]);
     }
 
+    removeTransfer(id: string) {
+        this.abortControllers.delete(id);
+        globalStore.set(this.transfersAtom, (current) => current.filter((t) => t.id !== id));
+    }
+
     markTransferDone(id: string) {
         this.abortControllers.delete(id);
         this.setTransfer(id, (transfer) => ({
@@ -325,8 +504,12 @@ export class FileTransferModel {
         }));
     }
 
-    updateTransferProgress(id: string, transferredBytes: number) {
-        this.setTransfer(id, (transfer) => applyTransferProgress(transfer, transferredBytes));
+    updateTransferProgress(id: string, transferredBytes: number, finalName?: string, finalDestinationPath?: string) {
+        this.setTransfer(id, (transfer) => ({
+            ...applyTransferProgress(transfer, transferredBytes),
+            ...(finalName ? { fileName: finalName } : {}),
+            ...(finalDestinationPath ? { destinationPath: finalDestinationPath } : {}),
+        }));
     }
 
     cancelTransfer(id: string) {
@@ -345,36 +528,43 @@ export class FileTransferModel {
         file,
         destinationDir,
         formatRemotePath,
+        onDuplicate,
         onComplete,
         onError,
     }: StartUploadOpts): Promise<string> {
-        const destinationPath = joinRemotePath(destinationDir, file.name);
-        const remoteDestinationPath = await formatRemotePath(destinationPath);
+        const initialDestinationPath = joinRemotePath(destinationDir, file.name);
         const transfer = makeTransferEntry({
             direction: "upload",
             fileName: file.name,
             sourcePath: file.name,
-            destinationPath,
+            destinationPath: initialDestinationPath,
             totalBytes: file.size,
         });
         const controller = new AbortController();
         this.abortControllers.set(transfer.id, controller);
         this.addTransfer(transfer);
-        uploadFileChunks({
+        uploadStagedFileWithProtection({
             client: TabRpcClient,
             rpc,
             file,
-            destinationPath: remoteDestinationPath,
+            destinationDir,
+            formatRemotePath,
+            onDuplicate,
             signal: controller.signal,
-            onProgress: (bytes) => this.updateTransferProgress(transfer.id, bytes),
+            onProgress: (bytes, finalName, finalDestPath) =>
+                this.updateTransferProgress(transfer.id, bytes, finalName, finalDestPath),
         })
-            .then(() => {
+            .then((result) => {
+                if (result == null) {
+                    this.removeTransfer(transfer.id);
+                    return;
+                }
+                this.updateTransferProgress(transfer.id, file.size, result.fileName, result.destinationPath);
                 this.markTransferDone(transfer.id);
-                onComplete?.();
+                onComplete?.(result);
             })
             .catch((error) => {
                 if (isAbortError(error)) {
-                    rpc.FileDeleteCommand?.(TabRpcClient, { path: remoteDestinationPath, recursive: false }, null).catch(() => {});
                     this.markTransferError(transfer.id, error, "cancelled");
                     return;
                 }
@@ -384,7 +574,14 @@ export class FileTransferModel {
         return transfer.id;
     }
 
-    async startDownloadFile({ rpc, electron, sourcePath, fileInfo, onComplete, onError }: StartDownloadOpts): Promise<string> {
+    async startDownloadFile({
+        rpc,
+        electron,
+        sourcePath,
+        fileInfo,
+        onComplete,
+        onError,
+    }: StartDownloadOpts): Promise<string> {
         const fileName = fileInfo?.name ?? sourcePath.split("/").pop() ?? "download";
         const localPath = await electron.showSaveFileDialog(fileName);
         if (localPath == null || localPath === "") {

@@ -71,18 +71,23 @@ class WorkspaceLayoutModel {
             const savedVisible = globalStore.get(this.getPanelOpenAtom());
             const savedAIWidth = globalStore.get(this.getPanelWidthAtom());
             const savedVTabWidth = globalStore.get(this.getVTabBarWidthAtom());
-            if (savedVisible != null) {
-                globalStore.set(this.panelVisibleAtom, savedVisible);
-            }
-            if (savedAIWidth != null) {
-                this.aiPanelWidth = savedAIWidth;
-            }
+            globalStore.set(this.panelVisibleAtom, Boolean(savedVisible));
+            this.aiPanelWidth = savedAIWidth ?? null;
             if (savedVTabWidth != null && savedVTabWidth > 0) {
                 this.vtabWidth = savedVTabWidth;
             }
         } catch (e) {
             console.warn("Failed to initialize from tab meta:", e);
         }
+    }
+
+    syncFromActiveTabMeta(): void {
+        if (this.focusTimeoutRef != null) {
+            clearTimeout(this.focusTimeoutRef);
+            this.focusTimeoutRef = null;
+        }
+        this.initializeFromMeta();
+        getApi().setTermoveAIOpen(this.getAIPanelVisible());
     }
 
     getPanelLimits(width: number, showTabs: boolean, showAI: boolean) {
@@ -97,9 +102,15 @@ class WorkspaceLayoutModel {
 
     getPanelLayout(width: number, showTabs: boolean, showAI: boolean): number[] {
         const limits = this.getPanelLimits(width, showTabs, showAI);
-        const desiredAI = this.aiPanelWidth ?? Math.max(AIPanel_DefaultWidth, width * AIPanel_DefaultWidthRatio);
-        const tabs = Math.min(limits.maxTabs, Math.max(limits.minTabs, this.vtabWidth / width * 100));
-        const ai = Math.min(limits.maxAI, Math.max(limits.minAI, desiredAI / width * 100));
+        const activeLayoutModel = getLayoutModelForStaticTab();
+        const openLeafCount = activeLayoutModel ? globalStore.get(activeLayoutModel.numLeafs) : 0;
+        const autoAIWidth =
+            openLeafCount >= 3
+                ? Math.min(360, Math.max(AIPanel_DefaultWidth, width * 0.25))
+                : Math.max(AIPanel_DefaultWidth, width * AIPanel_DefaultWidthRatio);
+        const desiredAI = this.aiPanelWidth ?? autoAIWidth;
+        const tabs = Math.min(limits.maxTabs, Math.max(limits.minTabs, (this.vtabWidth / width) * 100));
+        const ai = Math.min(limits.maxAI, Math.max(limits.minAI, (desiredAI / width) * 100));
         return [tabs, 100 - tabs - ai, ai];
     }
 

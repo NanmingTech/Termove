@@ -39,6 +39,7 @@ class RelaySessionController(context: Context) {
     var message by mutableStateOf("")
     var history by mutableStateOf<String?>(null)
     var forget by mutableStateOf(false)
+    var showFiles by mutableStateOf(false)
     var pasteText by mutableStateOf<String?>(null)
     var pasteExpanded by mutableStateOf(false)
 
@@ -87,6 +88,7 @@ class RelaySessionController(context: Context) {
         preview = null
         history = null
         forget = false
+        showFiles = false
         message = ""
     }
 
@@ -98,6 +100,7 @@ class RelaySessionController(context: Context) {
         pasteText = null
         pasteExpanded = false
         history = null
+        showFiles = false
         frame = ""
         command = ""
         busy = false

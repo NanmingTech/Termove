@@ -10,15 +10,18 @@ import { RpcResponseHelper, WshClient } from "@/app/store/wshclient";
 import { RpcApi } from "@/app/store/wshclientapi";
 import { makeFeBlockRouteId } from "@/app/store/wshrouter";
 import { DefaultRouter, TabRpcClient } from "@/app/store/wshrpcutil";
-import { VDomView } from "@/app/view/vdom/vdom";
 import { applyCanvasOp, mergeBackendUpdates, restoreVDomElems } from "@/app/view/vdom/vdom-utils";
+import { makeDebugLog } from "@/util/dlog";
 import { getWebServerEndpoint } from "@/util/endpoints";
 import { adaptFromReactOrNativeKeyEvent, checkKeyPressed } from "@/util/keyutil";
 import { PLATFORM, PlatformMacOS } from "@/util/platformutil";
-import debug from "debug";
 import * as jotai from "jotai";
+import { lazy } from "react";
 
-const dlog = debug("wave:vdom");
+const dlog = makeDebugLog("wave:vdom");
+const VDomView = lazy(() =>
+    import("@/app/view/vdom/vdom").then((m) => ({ default: m.VDomView }))
+) as unknown as ViewComponent;
 
 type AtomContainer = {
     val: any;

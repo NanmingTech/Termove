@@ -1,13 +1,13 @@
 // Copyright 2025, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { makeDebugLog } from "@/util/dlog";
 import { type WebSocket, newWebSocket } from "@/util/wsutil";
-import debug from "debug";
 import { sprintf } from "sprintf-js";
 
 const AuthKeyHeader = "X-AuthKey";
 
-const dlog = debug("wave:ws");
+const dlog = makeDebugLog("wave:ws");
 
 const WarnWebSocketSendSize = 1024 * 1024; // 1MB
 const MaxWebSocketSendSize = 5 * 1024 * 1024; // 5MB
@@ -158,17 +158,10 @@ class WSControl {
     }
 
     runMsgQueue() {
-        if (!this.open) {
-            return;
+        while (this.open && this.msgQueue.length > 0) {
+            const msg = this.msgQueue.shift();
+            this.sendMessage(msg);
         }
-        if (this.msgQueue.length == 0) {
-            return;
-        }
-        const msg = this.msgQueue.shift();
-        this.sendMessage(msg);
-        setTimeout(() => {
-            this.runMsgQueue();
-        }, 100);
     }
 
     onmessage(event: MessageEvent) {

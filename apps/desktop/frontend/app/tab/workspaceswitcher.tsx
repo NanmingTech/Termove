@@ -1,6 +1,7 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { useIsUiChinese, useUiText } from "@/app/store/ui-language";
 import { useTermoveEnv, TermoveEnv, TermoveEnvSubset } from "@/app/waveenv/waveenv";
 import {
     ExpandableMenu,
@@ -24,6 +25,24 @@ import { makeORef } from "../store/wos";
 import { waveEventSubscribeSingle } from "../store/wps";
 import { WorkspaceEditor } from "./workspaceeditor";
 import "./workspaceswitcher.scss";
+
+export function formatWorkspaceDisplayName(rawName: string | undefined | null, isChinese: boolean): string {
+    const trimmed = rawName?.trim() ?? "";
+    if (!trimmed) {
+        return isChinese ? "临时工作区" : "Unsaved workspace";
+    }
+    if (!isChinese) {
+        return trimmed;
+    }
+    if (trimmed === "Starter workspace") {
+        return "默认工作区";
+    }
+    const newWsMatch = /^New Workspace \(([0-9a-z]+)\)$/i.exec(trimmed);
+    if (newWsMatch) {
+        return `新建工作区 (${newWsMatch[1]})`;
+    }
+    return trimmed;
+}
 
 export type WorkspaceSwitcherEnv = TermoveEnvSubset<{
     electron: {
@@ -50,6 +69,8 @@ const workspaceMapAtom = atom<WorkspaceList>([]);
 const workspaceSplitAtom = splitAtom(workspaceMapAtom);
 const editingWorkspaceAtom = atom<string>();
 const WorkspaceSwitcher = forwardRef<HTMLDivElement>((_, ref) => {
+    const t = useUiText();
+    const isChinese = useIsUiChinese();
     const env = useTermoveEnv<WorkspaceSwitcherEnv>();
     const setWorkspaceList = useSetAtom(workspaceMapAtom);
     const activeWorkspace = useAtomValueSafe(env.atoms.workspace);
@@ -63,7 +84,6 @@ const WorkspaceSwitcher = forwardRef<HTMLDivElement>((_, ref) => {
         }
         const newList: WorkspaceList = [];
         for (const entry of workspaceList) {
-            // This just ensures that the atom exists for easier setting of the object
             globalStore.get(env.wos.getTermoveObjectAtom(makeORef("workspace", entry.workspaceid)));
             newList.push({
                 windowId: entry.windowid,
@@ -90,7 +110,8 @@ const WorkspaceSwitcher = forwardRef<HTMLDivElement>((_, ref) => {
         env.electron.deleteWorkspace(workspaceId);
     }, []);
 
-    const isActiveWorkspaceSaved = !!(activeWorkspace.name && activeWorkspace.icon);
+    const isActiveWorkspaceSaved = !!(activeWorkspace?.name && activeWorkspace?.icon);
+    const activeDisplayName = formatWorkspaceDisplayName(activeWorkspace?.name, isChinese);
 
     const workspaceIcon = isActiveWorkspaceSaved ? (
         <i className={makeIconClass(activeWorkspace.icon, false)} style={{ color: activeWorkspace.color }}></i>
@@ -99,6 +120,9 @@ const WorkspaceSwitcher = forwardRef<HTMLDivElement>((_, ref) => {
     );
 
     const saveWorkspace = () => {
+        if (!activeWorkspace?.oid) {
+            return;
+        }
         fireAndForget(async () => {
             await env.services.workspace.UpdateWorkspace(activeWorkspace.oid, "", "", "", true);
             await updateWorkspaceList();
@@ -114,16 +138,24 @@ const WorkspaceSwitcher = forwardRef<HTMLDivElement>((_, ref) => {
             ref={ref}
         >
             <PopoverButton
-                className="workspace-switcher-button grey"
+                className="workspace-switcher-button grey cursor-pointer"
                 as="div"
+                role="button"
+                aria-label={t(`Current workspace: ${activeDisplayName}`, `当前工作区：${activeDisplayName}`)}
                 onClick={() => {
                     fireAndForget(updateWorkspaceList);
                 }}
             >
                 <span className="workspace-icon">{workspaceIcon}</span>
+                <span className="workspace-name">{activeDisplayName}</span>
+                <i className="fa-solid fa-angle-down workspace-chevron" aria-hidden="true" />
             </PopoverButton>
             <PopoverContent className="workspace-switcher-content">
-                <div className="title">{isActiveWorkspaceSaved ? "Switch workspace" : "Open workspace"}</div>
+                <div className="title">
+                    {isActiveWorkspaceSaved
+                        ? t("Switch workspace", "切换工作区")
+                        : t("Open workspace", "打开工作区")}
+                </div>
                 <OverlayScrollbarsComponent className={"scrollable"} options={{ scrollbars: { autoHide: "leave" } }}>
                     <ExpandableMenu noIndent singleOpen>
                         {workspaceList.map((entry, i) => (
@@ -133,18 +165,23 @@ const WorkspaceSwitcher = forwardRef<HTMLDivElement>((_, ref) => {
                 </OverlayScrollbarsComponent>
 
                 <div className="actions">
-                        <ExpandableMenuItem onClick={() => env.electron.createWorkspace()}>
-                            <ExpandableMenuItemLeftElement>
-                                <i className="fa-sharp fa-solid fa-plus"></i>
-                            </ExpandableMenuItemLeftElement>
-                            <div className="content">Create new workspace</div>
-                        </ExpandableMenuItem>
+                    <ExpandableMenuItem
+                        onClick={() => {
+                            env.electron.createWorkspace();
+                            document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+                        }}
+                    >
+                        <ExpandableMenuItemLeftElement>
+                            <i className="fa-sharp fa-solid fa-plus"></i>
+                        </ExpandableMenuItemLeftElement>
+                        <div className="content">{t("Create new workspace", "新建工作区")}</div>
+                    </ExpandableMenuItem>
                     {!isActiveWorkspaceSaved && (
                         <ExpandableMenuItem onClick={() => saveWorkspace()}>
                             <ExpandableMenuItemLeftElement>
                                 <i className="fa-sharp fa-solid fa-floppy-disk"></i>
                             </ExpandableMenuItemLeftElement>
-                            <div className="content">Save workspace</div>
+                            <div className="content">{t("Save workspace", "保存当前工作区")}</div>
                         </ExpandableMenuItem>
                     )}
                 </div>
@@ -160,6 +197,8 @@ const WorkspaceSwitcherItem = ({
     entryAtom: PrimitiveAtom<WorkspaceListEntry>;
     onDeleteWorkspace: (workspaceId: string) => void;
 }) => {
+    const t = useUiText();
+    const isChinese = useIsUiChinese();
     const env = useTermoveEnv<WorkspaceSwitcherEnv>();
     const activeWorkspace = useAtomValueSafe(env.atoms.workspace);
     const [workspaceEntry, setWorkspaceEntry] = useAtom(entryAtom);
@@ -167,29 +206,33 @@ const WorkspaceSwitcherItem = ({
 
     const workspace = workspaceEntry.workspace;
     const [previous, setPrevious] = useState<Workspace>(null);
-    const isCurrentWorkspace = activeWorkspace.oid === workspace.oid;
+    const isCurrentWorkspace = activeWorkspace?.oid === workspace.oid;
+    const displayName = formatWorkspaceDisplayName(workspace.name, isChinese);
 
-    const setWorkspace = useCallback((newWorkspace: Workspace) => {
-        setWorkspaceEntry({ ...workspaceEntry, workspace: newWorkspace });
-        if (newWorkspace.name != "") {
-            fireAndForget(() =>
-                env.services.workspace.UpdateWorkspace(
-                    workspace.oid,
-                    newWorkspace.name,
-                    newWorkspace.icon,
-                    newWorkspace.color,
-                    false
-                )
-            );
-        }
-    }, [workspaceEntry, workspace.oid, env]);
+    const setWorkspace = useCallback(
+        (newWorkspace: Workspace) => {
+            setWorkspaceEntry({ ...workspaceEntry, workspace: newWorkspace });
+            if (newWorkspace.name != "") {
+                fireAndForget(() =>
+                    env.services.workspace.UpdateWorkspace(
+                        workspace.oid,
+                        newWorkspace.name,
+                        newWorkspace.icon,
+                        newWorkspace.color,
+                        false
+                    )
+                );
+            }
+        },
+        [workspaceEntry, workspace.oid, env]
+    );
 
     const isActive = !!workspaceEntry.windowId;
     const editIconDecl: IconButtonDecl = {
         elemtype: "iconbutton",
         className: "edit",
         icon: "pencil",
-        title: "Edit workspace",
+        title: t("Edit workspace", "编辑工作区"),
         click: (e) => {
             e.stopPropagation();
             if (editingWorkspace === workspace.oid) {
@@ -204,7 +247,9 @@ const WorkspaceSwitcherItem = ({
         className: "window",
         noAction: true,
         icon: isCurrentWorkspace ? "check" : "window",
-        title: isCurrentWorkspace ? "This is your current workspace" : "This workspace is open",
+        title: isCurrentWorkspace
+            ? t("This is your current workspace", "当前所在工作区")
+            : t("This workspace is open", "此工作区已在另一窗口打开"),
     };
 
     const isEditing = editingWorkspace === workspace.oid;
@@ -218,7 +263,6 @@ const WorkspaceSwitcherItem = ({
             <ExpandableMenuItemGroupTitle
                 onClick={() => {
                     env.electron.switchWorkspace(workspace.oid);
-                    // Create a fake escape key event to close the popover
                     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
                 }}
             >
@@ -236,7 +280,7 @@ const WorkspaceSwitcherItem = ({
                             style={{ color: workspace.color }}
                         />
                     </ExpandableMenuItemLeftElement>
-                    <div className="label">{workspace.name}</div>
+                    <div className="label">{displayName}</div>
                     <ExpandableMenuItemRightElement>
                         <div className="icons">
                             <IconButton decl={editIconDecl} />
@@ -247,15 +291,30 @@ const WorkspaceSwitcherItem = ({
             </ExpandableMenuItemGroupTitle>
             <ExpandableMenuItem>
                 <WorkspaceEditor
-                    title={workspace.name}
+                    title={displayName}
                     icon={workspace.icon}
                     color={workspace.color}
                     focusInput={isEditing}
-                    onSave={(name, color, icon) => { setPrevious(workspace); setWorkspace({ ...workspace, name, color, icon }); setEditingWorkspace(null); }}
+                    onSave={(name, color, icon) => {
+                        setPrevious(workspace);
+                        setWorkspace({ ...workspace, name, color, icon });
+                        setEditingWorkspace(null);
+                    }}
                     onCancel={() => setEditingWorkspace(null)}
                     onDeleteWorkspace={() => onDeleteWorkspace(workspace.oid)}
                 />
-                {previous && <button onClick={() => { setWorkspace(previous); setPrevious(null); setEditingWorkspace(null); }}>Undo last workspace edit</button>}
+                {previous && (
+                    <button
+                        className="cursor-pointer text-xs text-secondary hover:text-primary mt-1"
+                        onClick={() => {
+                            setWorkspace(previous);
+                            setPrevious(null);
+                            setEditingWorkspace(null);
+                        }}
+                    >
+                        {t("Undo last workspace edit", "撤销上次工作区修改")}
+                    </button>
+                )}
             </ExpandableMenuItem>
         </ExpandableMenuItemGroup>
     );

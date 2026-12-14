@@ -10,6 +10,7 @@ import { RpcApi } from "../frontend/app/store/wshclientapi";
 import { isDev } from "../frontend/util/isdev";
 import { fireAndForget } from "../frontend/util/util";
 import { setUserConfirmedQuit } from "./emain-activity";
+import { emainText } from "./emain-i18n";
 import { delay } from "./emain-util";
 import { focusedTermoveWindow, getAllTermoveWindows } from "./emain-window";
 import { ElectronWshClient } from "./emain-wsh";
@@ -94,7 +95,7 @@ export class Updater {
             this.status = "ready";
             const updateNotification = new Notification({
                 title: "Termove",
-                body: "A new version of Termove is ready to install.",
+                body: emainText("A new version of Termove is ready to install.", "Termove 新版本已就绪，可立即安装。"),
             });
             updateNotification.on("click", () => {
                 fireAndForget(this.promptToInstallUpdate.bind(this));
@@ -163,7 +164,7 @@ export class Updater {
             if (userInput && !result.downloadPromise) {
                 const dialogOpts: Electron.MessageBoxOptions = {
                     type: "info",
-                    message: "There are currently no updates available.",
+                    message: emainText("There are currently no updates available.", "当前已是最新版本，暂无可用更新。"),
                 };
                 if (focusedTermoveWindow) {
                     dialog.showMessageBox(focusedTermoveWindow, dialogOpts);
@@ -181,10 +182,13 @@ export class Updater {
     async promptToInstallUpdate() {
         const dialogOpts: Electron.MessageBoxOptions = {
             type: "info",
-            buttons: ["Restart", "Later"],
-            title: "Application Update",
+            buttons: [emainText("Restart", "重启并更新"), emainText("Later", "稍后")],
+            title: emainText("Application Update", "应用更新"),
             message: process.platform === "win32" ? this.availableUpdateReleaseNotes : this.availableUpdateReleaseName,
-            detail: "A new version has been downloaded. Restart the application to apply the updates.",
+            detail: emainText(
+                "A new version has been downloaded. Restart the application to apply the updates.",
+                "新版本已下载完成，重启应用即可完成更新。"
+            ),
         };
 
         const allWindows = getAllTermoveWindows();

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { refocusNode } from "@/app/store/global";
+import { useUiText } from "@/app/store/ui-language";
 import { validateCssColor } from "@/util/color-validator";
 import { cn } from "@/util/util";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -52,6 +53,7 @@ export function VTab({
     onHoverChanged,
     renameRef,
 }: VTabProps) {
+    const t = useUiText();
     const [originalName, setOriginalName] = useState(tab.name);
     const [isEditable, setIsEditable] = useState(false);
     const editableRef = useRef<HTMLDivElement>(null);
@@ -196,7 +198,7 @@ export function VTab({
                 )}
                 contentEditable={isEditable}
                 role="textbox"
-                aria-label="Tab name"
+                aria-label={t("Tab name", "标签页名称")}
                 aria-readonly={!isEditable}
                 onBlur={handleBlur}
                 onKeyDown={handleKeyDown}
@@ -215,7 +217,7 @@ export function VTab({
                         event.stopPropagation();
                         onClose();
                     }}
-                    aria-label="Close tab"
+                    aria-label={t("Close tab", "关闭标签页")}
                 >
                     <i className="fa fa-solid fa-xmark" />
                 </button>

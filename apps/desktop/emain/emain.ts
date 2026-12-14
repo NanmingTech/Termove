@@ -9,7 +9,7 @@ import { globalEvents } from "emain/emain-events";
 import { sprintf } from "sprintf-js";
 import * as services from "../frontend/app/store/services";
 import { initElectronWshrpc, shutdownWshrpc } from "../frontend/app/store/wshrpcutil-base";
-import { fireAndForget, sleep } from "../frontend/util/util";
+import { fireAndForget } from "../frontend/util/util";
 import { AuthKey, configureAuthKeyRequestInjection } from "./authkey";
 import {
     getActivityState,
@@ -27,6 +27,7 @@ import {
     setWasActive,
     setWasInFg,
 } from "./emain-activity";
+import { emainText } from "./emain-i18n";
 import { initIpcHandlers } from "./emain-ipc";
 import { log } from "./emain-log";
 import { initMenuEventSubscriptions, makeAndSetAppMenu, makeDockTaskbar } from "./emain-menu";
@@ -40,7 +41,7 @@ import {
     unameArch,
     unamePlatform,
 } from "./emain-platform";
-import { ensureHotSpareTab, setMaxTabCacheSize } from "./emain-tabview";
+import { setMaxTabCacheSize } from "./emain-tabview";
 import { getIsTermoveSrvDead, getTermoveSrvProc, getTermoveSrvReady, runTermoveSrv } from "./emain-wavesrv";
 import {
     createBrowserWindow,
@@ -278,9 +279,9 @@ electronApp.on("before-quit", (e) => {
         e.preventDefault();
         const choice = electron.dialog.showMessageBoxSync(null, {
             type: "question",
-            buttons: ["Cancel", "Quit"],
-            title: "Confirm Quit",
-            message: "Are you sure you want to quit Termove?",
+            buttons: [emainText("Cancel", "取消"), emainText("Quit", "退出")],
+            title: emainText("Confirm Quit", "确认退出"),
+            message: emainText("Are you sure you want to quit Termove?", "确定要退出 Termove 吗？"),
             defaultId: 0,
             cancelId: 0,
         });
@@ -390,7 +391,13 @@ async function appMain() {
     try {
         await migrateEncryptedSettings(getTermoveConfigDir());
     } catch {
-        electron.dialog.showErrorBox("Termove · Encrypted settings", "Unlock the previous desktop keyring and allow access, then restart Termove to retry. Your encrypted settings have been preserved.");
+        electron.dialog.showErrorBox(
+            emainText("Termove · Encrypted settings", "Termove · 加密配置"),
+            emainText(
+                "Unlock the previous desktop keyring and allow access, then restart Termove to retry. Your encrypted settings have been preserved.",
+                "请解锁系统密钥环并允许访问，然后重启 Termove 重试。您的加密配置已安全保留。"
+            )
+        );
         setUserConfirmedQuit(true);
         electronApp.quit();
         return;
@@ -410,7 +417,6 @@ async function appMain() {
     configureAuthKeyRequestInjection(electron.session.defaultSession);
     initIpcHandlers();
 
-    await sleep(10); // wait a bit for wavesrv to be ready
     try {
         initElectronWshClient();
         initElectronWshrpc(ElectronWshClient, { authKey: AuthKey });
@@ -423,7 +429,6 @@ async function appMain() {
     if (fullConfig?.settings?.["app:confirmquit"] != null) {
         confirmQuit = fullConfig.settings["app:confirmquit"];
     }
-    ensureHotSpareTab(fullConfig);
     await relaunchBrowserWindows();
     setTimeout(runActiveTimer, 5000); // start active timer, wait 5s just to be safe
     setTimeout(sendDisplaysTDataEvent, 5000);

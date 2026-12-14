@@ -375,4 +375,11 @@
     <string name="mobile_target_host">目标主机</string>
     <string name="git_import">请先将可写副本导入 Termove，再打开 Git。</string>
     <string name="git_clear">清除 GitHub 凭据</string>
+    <string name="mobile_open_remote_files">打开远端主机文件</string>
+    <string name="mobile_remote_hosts">远程主机</string>
+    <string name="mobile_remote_host_files">远端文件</string>
+    <string name="mobile_browse_host_files">浏览主机文件</string>
+    <string name="mobile_ssh_host">SSH 主机</string>
+    <string name="mobile_personal_relay">个人中继</string>
+    <string name="mobile_back_to_session">返回当前会话</string>
 </resources>

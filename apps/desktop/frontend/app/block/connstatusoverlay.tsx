@@ -4,6 +4,7 @@
 import { Button } from "@/app/element/button";
 import { CopyButton } from "@/app/element/copybutton";
 import { useDimensionsWithCallbackRef } from "@/app/hook/useDimensions";
+import { useIsUiChinese } from "@/app/store/ui-language";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { useTermoveEnv } from "@/app/waveenv/waveenv";
 import { NodeModel } from "@/layout/index";
@@ -15,7 +16,99 @@ import * as React from "react";
 import { BlockEnv } from "./blockenv";
 import { makeWshReconnect } from "./connstatusreconnect";
 
-function formatElapsedTime(elapsedMs: number): string {
+export function translateBackendConnError(rawError: string | null | undefined, isChinese: boolean): string {
+    if (!rawError) {
+        return "";
+    }
+    if (!isChinese) {
+        return rawError;
+    }
+    let text = rawError;
+    text = text.replace(
+        /^Connecting from (.+?) to (.+?) \(jump number (\d+)\), Error: /i,
+        "从 $1 跳转连接至 $2（第 $3 跳）失败："
+    );
+    text = text.replace(/^Connecting to (.+?), Error: /i, "连接 $1 失败：");
+    text = text.replace(/\[([a-z-]+(?::[a-z-]+)?)\]\s*/gi, (_, code: string) => {
+        const lower = code.toLowerCase();
+        const codeMap: Record<string, string> = {
+            "config-parse": "SSH 配置解析错误",
+            "config-default": "默认 SSH 配置错误",
+            "proxy-depth": "跳板机层数超限",
+            "proxy-parse": "跳板机配置解析错误",
+            "secret-error": "密钥库读取错误",
+            "secret-notfound": "未找到密码密钥",
+            "knownhosts-none": "缺少 known_hosts 文件",
+            "knownhosts-format": "known_hosts 格式错误",
+            "dial-error": "网络连接失败",
+            "dial-error:dns": "域名解析失败",
+            "dial-error:refused": "目标拒绝连接",
+            "dial-error:timeout": "连接超时",
+            "dial-error:context-canceled": "连接已取消或超时",
+            "dial-error:no-route": "无法路由到目标主机",
+            "dial-error:host-unreachable": "目标主机不可达",
+            "dial-error:net-unreachable": "网络不可达",
+            "dial-error:conn-reset": "连接被重置",
+            "dial-error:perm-denied": "网络权限被拒绝",
+            "dial-error:other": "网络拨号错误",
+            "dial-proxy-jump": "跳板机连接失败",
+            "hostkey-revoked": "主机密钥已被吊销",
+            "hostkey-changed": "远程主机密钥已变更",
+            "hostkey-verify": "主机密钥校验失败",
+            "user-cancelled": "已取消操作",
+            "user-timeout": "等待输入超时",
+            "auth-failed": "身份认证失败",
+        };
+        return codeMap[lower] ? `【${codeMap[lower]}】` : "";
+    });
+    text = text.replace(/invalid format of user@host argument/gi, "连接地址格式无效（请使用“用户名@主机[:端口]”格式）");
+    text = text.replace(/invalid IPv6 address/gi, "IPv6 地址格式无效");
+    text = text.replace(/invalid SSH port/gi, "SSH 端口号无效");
+    text = text.replace(/error parsing connection name:\s*/gi, "解析连接名称失败：");
+    text = text.replace(/error parsing connection:\s*/gi, "解析连接失败：");
+    text = text.replace(/connection not found:\s*/gi, "未找到连接：");
+    text = text.replace(/ssh:passwordsecretname "([^"]+)" not found in secret store/gi, "密钥库中未找到密码密钥“$1”");
+    text = text.replace(/error retrieving ssh:passwordsecretname "([^"]+)":\s*/gi, "读取密码密钥“$1”失败：");
+    text = text.replace(/no identity files remaining/gi, "未找到可用的 SSH 私钥文件");
+    text = text.replace(
+        /ssh: handshake failed: ssh: unable to authenticate, attempted methods \[([^\]]*)\], no supported methods remain/gi,
+        "SSH 握手与身份认证失败（已尝试认证方式：[$1]，没有可用的认证方式）"
+    );
+    text = text.replace(/ssh: handshake failed:\s*/gi, "SSH 握手失败：");
+    text = text.replace(/ssh: unable to authenticate/gi, "SSH 身份认证失败");
+    text = text.replace(/remote host identification has changed/gi, "远程主机密钥指纹已发生变化，请检查 known_hosts");
+    text = text.replace(/canceled by the user/gi, "用户已取消");
+    text = text.replace(/user selected no/gi, "用户选择了否");
+    text = text.replace(/dial tcp ([^:]+:\d+):\s*/gi, "连接 TCP $1：");
+    text = text.replace(/dial tcp:\s*/gi, "TCP 连接错误：");
+    text = text.replace(/lookup ([^\s:]+)([^:]*): no such host/gi, "无法解析主机域名 $1");
+    text = text.replace(/no such host/gi, "找不到该主机（域名解析失败）");
+    text = text.replace(
+        /connectex: No connection could be made because the target machine actively refused it\.?/gi,
+        "目标主机拒绝了连接请求"
+    );
+    text = text.replace(
+        /connectex: A connection attempt failed because the connected party did not properly respond after a period of time[^.]*\.?/gi,
+        "连接超时，目标主机未响应"
+    );
+    text = text.replace(/connect: connection refused/gi, "连接被拒绝");
+    text = text.replace(/connection refused/gi, "连接被拒绝");
+    text = text.replace(/i\/o timeout/gi, "网络读写超时");
+    text = text.replace(/context deadline exceeded/gi, "操作超时");
+    text = text.replace(/context canceled/gi, "操作已取消");
+    text = text.replace(/context timeout/gi, "连接超时");
+    text = text.replace(/network is unreachable/gi, "网络不可达");
+    text = text.replace(/no route to host/gi, "无法路由到目标主机");
+    text = text.replace(/host is unreachable/gi, "目标主机不可达");
+    text = text.replace(/connection reset by peer/gi, "连接被远端重置");
+    text = text.replace(/ssh client is not connected/gi, "SSH 客户端未连接");
+    text = text.replace(/timeout waiting for connserver to register/gi, "等待远端辅助服务响应超时");
+    text = text.replace(/error installing wsh to remote:\s*/gi, "向远端安装 wsh 扩展失败：");
+    text = text.replace(/error installing wsh:\s*/gi, "安装 wsh 扩展失败：");
+    return text;
+}
+
+function formatElapsedTime(elapsedMs: number, isChinese: boolean): string {
     if (elapsedMs <= 0) {
         return "";
     }
@@ -23,12 +116,12 @@ function formatElapsedTime(elapsedMs: number): string {
     const elapsedSeconds = Math.floor(elapsedMs / 1000);
 
     if (elapsedSeconds < 60) {
-        return `${elapsedSeconds}s`;
+        return isChinese ? `${elapsedSeconds} 秒` : `${elapsedSeconds}s`;
     }
 
     const elapsedMinutes = Math.floor(elapsedSeconds / 60);
     if (elapsedMinutes < 60) {
-        return `${elapsedMinutes}m`;
+        return isChinese ? `${elapsedMinutes} 分钟` : `${elapsedMinutes}m`;
     }
 
     const elapsedHours = Math.floor(elapsedMinutes / 60);
@@ -36,12 +129,12 @@ function formatElapsedTime(elapsedMs: number): string {
 
     if (elapsedHours < 24) {
         if (remainingMinutes === 0) {
-            return `${elapsedHours}h`;
+            return isChinese ? `${elapsedHours} 小时` : `${elapsedHours}h`;
         }
-        return `${elapsedHours}h${remainingMinutes}m`;
+        return isChinese ? `${elapsedHours} 小时 ${remainingMinutes} 分钟` : `${elapsedHours}h${remainingMinutes}m`;
     }
 
-    return "more than a day";
+    return isChinese ? "超过一天" : "more than a day";
 }
 
 const StalledOverlay = React.memo(
@@ -59,6 +152,7 @@ const StalledOverlay = React.memo(
         overlayRefCallback: (el: HTMLDivElement | null) => void;
     }) => {
         const [elapsedTime, setElapsedTime] = React.useState<string>("");
+        const isChinese = useIsUiChinese();
 
         const waveEnv = useTermoveEnv<BlockEnv>();
         const handleDisconnect = React.useCallback(() => {
@@ -75,14 +169,14 @@ const StalledOverlay = React.memo(
                 const now = Date.now();
                 const lastActivity = connStatus.lastactivitybeforestalledtime!;
                 const elapsed = now - lastActivity;
-                setElapsedTime(formatElapsedTime(elapsed));
+                setElapsedTime(formatElapsedTime(elapsed, isChinese));
             };
 
             updateElapsed();
             const interval = setInterval(updateElapsed, 1000);
 
             return () => clearInterval(interval);
-        }, [connStatus.lastactivitybeforestalledtime]);
+        }, [connStatus.lastactivitybeforestalledtime, isChinese]);
 
         const buttonClassName =
             "outlined grey text-[11px] py-[3px] px-[7px] @max-w350:text-[12px] @max-w350:py-[5px] @max-w350:px-[6px]";
@@ -95,27 +189,31 @@ const StalledOverlay = React.memo(
                 <div className="flex items-center gap-3 w-full pt-2.5 pb-2.5 pr-2 pl-3">
                     <i
                         className="fa-solid fa-triangle-exclamation text-warning text-base shrink-0"
-                        title="Connection Stalled"
+                        title={isChinese ? "连接响应停滞" : "Connection Stalled"}
                     ></i>
                     <div className="text-[11px] font-semibold leading-4 tracking-[0.11px] text-white min-w-0 flex-1 break-words @max-xxs:hidden">
-                        Connection to "{displayName || connName}" is stalled
-                        {elapsedTime && ` (no activity for ${elapsedTime})`}
+                        {isChinese
+                            ? `到“${displayName || connName}”的连接无响应${elapsedTime ? `（已持续 ${elapsedTime} 无活动）` : ""}`
+                            : `Connection to "${displayName || connName}" is stalled${elapsedTime ? ` (no activity for ${elapsedTime})` : ""}`}
                     </div>
                     <div className="flex-1 hidden @max-xxs:block"></div>
-                    <Button
-                        className={buttonClassName}
-                        onClick={onReconnect}
-                        title="Reconnect"
-                    >
-                        <span className="@max-w350:hidden!">Reconnect</span>
-                        <i className="fa-sharp fa-solid fa-rotate-right hidden! @max-w350:inline!"></i>
-                    </Button>
+                    {isChinese ? (
+                        <Button className={buttonClassName} onClick={onReconnect} title="重新连接">
+                            <span className="@max-w350:hidden!">重新连接</span>
+                            <i className="fa-sharp fa-solid fa-rotate-right hidden! @max-w350:inline!"></i>
+                        </Button>
+                    ) : (
+                        <Button className={buttonClassName} onClick={onReconnect} title="Reconnect">
+                            <span className="@max-w350:hidden!">Reconnect</span>
+                            <i className="fa-sharp fa-solid fa-rotate-right hidden! @max-w350:inline!"></i>
+                        </Button>
+                    )}
                     <Button
                         className={buttonClassName}
                         onClick={handleDisconnect}
-                        title="Disconnect"
+                        title={isChinese ? "断开连接" : "Disconnect"}
                     >
-                        <span className="@max-w350:hidden!">Disconnect</span>
+                        <span className="@max-w350:hidden!">{isChinese ? "断开连接" : "Disconnect"}</span>
                         <i className="fa-solid fa-link-slash hidden! @max-w350:inline!"></i>
                     </Button>
                 </div>
@@ -136,6 +234,7 @@ export const ConnStatusOverlay = React.memo(
         changeConnModalAtom: jotai.PrimitiveAtom<boolean>;
     }) => {
         const waveEnv = useTermoveEnv<BlockEnv>();
+        const isChinese = useIsUiChinese();
         const connName = jotai.useAtomValue(waveEnv.getBlockMetaKeyAtom(nodeModel.blockId, "connection"));
         const [connModalOpen] = jotai.useAtom(changeConnModalAtom);
         const connStatus = jotai.useAtomValue(waveEnv.getConnStatusAtom(connName));
@@ -147,7 +246,9 @@ export const ConnStatusOverlay = React.memo(
             jotai.useAtomValue(waveEnv.getConnConfigKeyAtom(connName, "conn:wshenabled")) ?? true;
         const configuredDisplayName = jotai.useAtomValue(waveEnv.getConnConfigKeyAtom(connName, "display:name"));
         const configuredHost = jotai.useAtomValue(waveEnv.getConnConfigKeyAtom(connName, "ssh:hostname"));
-        const connDisplayName = configuredDisplayName?.trim() || configuredHost?.trim() || connName;
+        const configuredRelay = jotai.useAtomValue(waveEnv.getConnConfigKeyAtom(connName, "relay:endpoint"));
+        const connDisplayName =
+            configuredDisplayName?.trim() || configuredHost?.trim() || configuredRelay?.trim() || connName;
         const [showWshError, setShowWshError] = React.useState(false);
         const [isReconnecting, setIsReconnecting] = React.useState(false);
 
@@ -217,17 +318,17 @@ export const ConnStatusOverlay = React.memo(
             }
         }, [connName, waveEnv]);
 
-        let statusText = `Disconnected from "${connDisplayName}"`;
+        let statusText = isChinese ? `已断开与“${connDisplayName}”的连接` : `Disconnected from "${connDisplayName}"`;
         let showReconnect = true;
         if (connStatus.status == "connecting") {
-            statusText = `Connecting to "${connDisplayName}"...`;
+            statusText = isChinese ? `正在连接“${connDisplayName}”...` : `Connecting to "${connDisplayName}"...`;
             showReconnect = false;
         }
         if (connStatus.status == "connected") {
             showReconnect = false;
         }
         if (showWshError) {
-            statusText = `Remote helper error on "${connDisplayName}"`;
+            statusText = isChinese ? `“${connDisplayName}”远程辅助程序出错` : `Remote helper error on "${connDisplayName}"`;
         }
         let reconDisplay = null;
         let reconClassName = "outlined grey";
@@ -235,34 +336,41 @@ export const ConnStatusOverlay = React.memo(
             reconDisplay = <i className="fa-sharp fa-solid fa-rotate-right"></i>;
             reconClassName = clsx(reconClassName, "text-[12px] py-[5px] px-[6px]");
         } else {
-            reconDisplay = "Reconnect";
+            reconDisplay = isChinese ? "重新连接" : "Reconnect";
             reconClassName = clsx(reconClassName, "text-[11px] py-[3px] px-[7px]");
         }
         const showIcon = connStatus.status != "connecting";
+        const localizedErrorText = translateBackendConnError(connStatus.error, isChinese);
+        const localizedWshErrorText = translateBackendConnError(connStatus.wsherror, isChinese);
+        const wshReconnectEn = isReconnecting ? "Reconnecting..." : "Reconnect";
+        const wshReconnectLabel = isChinese ? (isReconnecting ? "正在重新连接..." : "重新连接") : wshReconnectEn;
 
         React.useEffect(() => {
             const showWshErrorTemp =
+                viewModel?.viewType !== "preview" &&
                 connStatus.status == "connected" &&
                 connStatus.wsherror &&
                 connStatus.wsherror != "" &&
                 wshConfigEnabled;
 
             setShowWshError(showWshErrorTemp);
-        }, [connStatus, wshConfigEnabled]);
+        }, [connStatus, wshConfigEnabled, viewModel?.viewType]);
 
         const handleCopy = React.useCallback(
             async (e: React.MouseEvent) => {
                 const errTexts = [];
                 if (showError) {
-                    errTexts.push(`error: ${connStatus.error}`);
+                    errTexts.push(isChinese ? `错误：${localizedErrorText}` : `error: ${connStatus.error}`);
                 }
                 if (showWshError) {
-                    errTexts.push(`unable to use wsh: ${connStatus.wsherror}`);
+                    errTexts.push(
+                        isChinese ? `无法使用 wsh：${localizedWshErrorText}` : `unable to use wsh: ${connStatus.wsherror}`
+                    );
                 }
                 const textToCopy = errTexts.join("\n");
                 await navigator.clipboard.writeText(textToCopy);
             },
-            [showError, showWshError, connStatus.error, connStatus.wsherror]
+            [showError, showWshError, connStatus.error, connStatus.wsherror, isChinese, localizedErrorText, localizedWshErrorText]
         );
 
         const showStalled = connStatus.status == "connected" && connStatus.connhealthstatus == "stalled";
@@ -294,14 +402,26 @@ export const ConnStatusOverlay = React.memo(
                                     className="connstatus-error"
                                     options={{ scrollbars: { autoHide: "leave" } }}
                                 >
-                                    <CopyButton className="copy-button" onClick={handleCopy} title="Copy" />
-                                    {showError ? <div>error: {connStatus.error}</div> : null}
-                                    {showWshError ? <div>unable to use wsh: {connStatus.wsherror}</div> : null}
+                                    <CopyButton
+                                        className="copy-button"
+                                        onClick={handleCopy}
+                                        title={isChinese ? "复制" : "Copy"}
+                                    />
+                                    {showError ? (
+                                        <div>{isChinese ? `错误：${localizedErrorText}` : `error: ${connStatus.error}`}</div>
+                                    ) : null}
+                                    {showWshError ? (
+                                        <div>
+                                            {isChinese
+                                                ? `无法使用 wsh：${localizedWshErrorText}`
+                                                : `unable to use wsh: ${connStatus.wsherror}`}
+                                        </div>
+                                    ) : null}
                                 </OverlayScrollbarsComponent>
                             )}
                             {showWshError && (
                                 <Button className={reconClassName} onClick={handleReconnectWsh} disabled={isReconnecting}>
-                                    {isReconnecting ? "Reconnecting..." : "Reconnect"}
+                                    {wshReconnectLabel}
                                 </Button>
                             )}
                         </div>

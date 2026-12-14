@@ -71,7 +71,12 @@ export function RelayDevices({
                 setEnrolled(r.enrolledid);
                 setShow(false);
                 setName("");
-                setMessage("Device enrolled. Give this device its credential separately.");
+                setMessage(
+                    ui(
+                        "Device enrolled. Give this device its credential separately.",
+                        "设备已登记，请将该设备的访问凭据通过私密渠道单独交付。"
+                    )
+                );
             }
             if (action === "revoke" && deviceId === enrolled) {
                 setCredential("");
@@ -127,8 +132,8 @@ export function RelayDevices({
                         className={btn}
                         onClick={() =>
                             navigator.clipboard.writeText(credential).then(
-                                () => setMessage("Credential copied."),
-                                () => setMessage("Select Show to read the credential.")
+                                () => setMessage(ui("Credential copied.", "凭据已复制。")),
+                                () => setMessage(ui("Select Show to read the credential.", "请点击「显示」查看凭据内容。"))
                             )
                         }
                     >{ui("Copy credential", "复制凭据")}</button>
@@ -183,7 +188,7 @@ export function RelayDevices({
             </form>
             {link && (
                 <div>
-                    <img src={qr} width={228} height={228} alt="Scan to import your relay address" />
+                    <img src={qr} width={228} height={228} alt={ui("Scan to import your relay address", "扫码导入个人中继地址")} />
                     <label>{ui("Public relay link", "公开中继链接")}{" "}
                         <input
                             className={field + " w-full"}

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { Button } from "@/app/element/button";
+import { uiText, useIsUiChinese } from "@/app/store/ui-language";
 import { MetaKeyAtomFnType, TermoveEnv, TermoveEnvSubset } from "@/app/waveenv/waveenv";
 import { IconButton, ToggleIconButton } from "@/element/iconbutton";
 import { MagnifyIcon } from "@/element/magnify";
@@ -52,34 +53,46 @@ export function blockViewToIcon(view: string): string {
 
 export function blockViewToName(view: string): string {
     if (util.isBlank(view)) {
-        return "(No View)";
+        return uiText("(No View)", "（无视图）");
     }
     if (view == "term") {
-        return "Terminal";
+        return uiText("Terminal", "终端");
     }
     if (view == "preview") {
-        return "Preview";
+        return uiText("Preview", "预览");
     }
     if (view == "web") {
-        return "Web";
+        return uiText("Web", "网页");
     }
     if (view == "waveai") {
-        return "TermoveAI";
+        return uiText("TermoveAI", "AI 助手");
     }
     if (view == "help") {
-        return "Help";
+        return uiText("Help", "帮助");
     }
     if (view == "tips") {
-        return "Tips";
+        return uiText("Tips", "操作提示");
     }
     if (view == "processviewer") {
-        return "Processes";
+        return uiText("Processes", "进程");
     }
     if (view == "git") {
         return "Git";
     }
     if (view == "gitdiff") {
-        return "Git Diff";
+        return uiText("Git Diff", "Git 差异");
+    }
+    if (view == "waveconfig") {
+        return uiText("Settings", "设置");
+    }
+    if (view == "sessions") {
+        return uiText("Sessions", "会话");
+    }
+    if (view == "remotetools") {
+        return uiText("Remote Ops", "远程运维");
+    }
+    if (view == "sysinfo") {
+        return uiText("SysInfo", "系统监控");
     }
     return view;
 }
@@ -242,10 +255,17 @@ export const Input = React.memo(
 
 export const OptMagnifyButton = React.memo(
     ({ magnified, toggleMagnify, disabled }: { magnified: boolean; toggleMagnify: () => void; disabled: boolean }) => {
+        const isChinese = useIsUiChinese();
         const magnifyDecl: IconButtonDecl = {
             elemtype: "iconbutton",
             icon: <MagnifyIcon enabled={magnified} />,
-            title: magnified ? "Minimize" : "Magnify",
+            title: magnified
+                ? isChinese
+                    ? "还原大小"
+                    : "Minimize"
+                : isChinese
+                  ? "放大面板"
+                  : "Magnify",
             click: toggleMagnify,
             disabled,
         };

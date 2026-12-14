@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { Markdown } from "@/app/element/markdown";
-import { VDomModel } from "@/app/view/vdom/vdom-model";
+import type { VDomModel } from "@/app/view/vdom/vdom-model";
+import { makeDebugLog } from "@/util/dlog";
 import { adaptFromReactOrNativeKeyEvent, checkKeyPressed } from "@/util/keyutil";
 import clsx from "clsx";
-import debug from "debug";
 import * as jotai from "jotai";
 import * as React from "react";
 
@@ -27,7 +27,7 @@ const VDomObjType_Ref = "ref";
 const VDomObjType_Binding = "binding";
 const VDomObjType_Func = "func";
 
-const dlog = debug("wave:vdom");
+const dlog = makeDebugLog("wave:vdom");
 
 type VDomReactTagType = (props: { elem: VDomElem; model: VDomModel }) => React.ReactElement;
 

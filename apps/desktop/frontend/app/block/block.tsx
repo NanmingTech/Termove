@@ -9,6 +9,7 @@ import {
     SubBlockProps,
 } from "@/app/block/blocktypes";
 import { useTabModel } from "@/app/store/tab-model";
+import { uiText, useIsUiChinese } from "@/app/store/ui-language";
 import { useTermoveEnv } from "@/app/waveenv/waveenv";
 import { ErrorBoundary } from "@/element/errorboundary";
 import { CenteredDiv } from "@/element/quickelems";
@@ -34,10 +35,10 @@ function getViewElem(
     viewModel: ViewModel
 ): React.ReactElement {
     if (isBlank(blockView)) {
-        return <CenteredDiv>No View</CenteredDiv>;
+        return <CenteredDiv>{uiText("No View", "无视图")}</CenteredDiv>;
     }
     if (viewModel.viewComponent == null) {
-        return <CenteredDiv>No View Component</CenteredDiv>;
+        return <CenteredDiv>{uiText("No View Component", "无视图组件")}</CenteredDiv>;
     }
     const VC = viewModel.viewComponent;
     return <VC key={blockId} blockId={blockId} blockRef={blockRef} contentRef={contentRef} model={viewModel} />;
@@ -62,13 +63,14 @@ const BlockPreview = memo(({ nodeModel, viewModel }: FullBlockProps) => {
 
 const BlockSubBlock = memo(({ nodeModel, viewModel }: FullSubBlockProps) => {
     const waveEnv = useTermoveEnv<BlockEnv>();
+    const isChinese = useIsUiChinese();
     const blockIsNull = useAtomValue(waveEnv.wos.isTermoveObjectNullAtom(makeORef("block", nodeModel.blockId)));
     const blockView = useAtomValue(waveEnv.getBlockMetaKeyAtom(nodeModel.blockId, "view")) ?? "";
     const blockRef = useRef<HTMLDivElement>(null);
     const contentRef = useRef<HTMLDivElement>(null);
     const viewElem = useMemo(
         () => getViewElem(nodeModel.blockId, blockRef, contentRef, blockView, viewModel),
-        [nodeModel.blockId, blockView, viewModel]
+        [nodeModel.blockId, blockView, viewModel, isChinese]
     );
     const noPadding = useAtomValueSafe(viewModel.noPadding);
     if (blockIsNull) {
@@ -77,7 +79,7 @@ const BlockSubBlock = memo(({ nodeModel, viewModel }: FullSubBlockProps) => {
     return (
         <div key="content" className={clsx("block-content", { "block-no-padding": noPadding })} ref={contentRef}>
             <ErrorBoundary>
-                <Suspense fallback={<CenteredDiv>Loading...</CenteredDiv>}>{viewElem}</Suspense>
+                <Suspense fallback={<CenteredDiv>{isChinese ? "加载中..." : "Loading..."}</CenteredDiv>}>{viewElem}</Suspense>
             </ErrorBoundary>
         </div>
     );
@@ -86,9 +88,11 @@ const BlockSubBlock = memo(({ nodeModel, viewModel }: FullSubBlockProps) => {
 const BlockFull = memo(({ nodeModel, viewModel }: FullBlockProps) => {
     counterInc("render-BlockFull");
     const waveEnv = useTermoveEnv<BlockEnv>();
+    const isChinese = useIsUiChinese();
     const focusElemRef = useRef<HTMLInputElement>(null);
     const blockRef = useRef<HTMLDivElement>(null);
     const contentRef = useRef<HTMLDivElement>(null);
+    const contentElemRef = useRef<HTMLDivElement>(null);
     const pendingFocusRafRef = useRef<number | null>(null);
     const [blockClicked, setBlockClicked] = useState(false);
     const blockView = useAtomValue(waveEnv.getBlockMetaKeyAtom(nodeModel.blockId, "view")) ?? "";
@@ -133,19 +137,45 @@ const BlockFull = memo(({ nodeModel, viewModel }: FullBlockProps) => {
     }, []);
 
     const [blockContentOffset, setBlockContentOffset] = useState<Dimensions>();
+    const bindContentElemRef = useCallback((node: HTMLDivElement | null) => {
+        contentElemRef.current = node;
+        contentRef.current = node;
+    }, []);
 
     useEffect(() => {
-        if (blockRef.current && contentRef.current) {
+        const blockElem = blockRef.current;
+        const contentElem = contentElemRef.current;
+        if (!blockElem || !contentElem) {
+            return;
+        }
+        const measureOffset = () => {
+            if (!blockRef.current || !contentElemRef.current) {
+                return false;
+            }
             const blockRect = blockRef.current.getBoundingClientRect();
-            const contentRect = contentRef.current.getBoundingClientRect();
+            const contentRect = contentElemRef.current.getBoundingClientRect();
+            if (blockRect.width <= 0 || blockRect.height <= 0 || contentRect.width <= 0 || contentRect.height <= 0) {
+                return false;
+            }
             setBlockContentOffset({
                 top: 0,
                 left: 0,
-                width: blockRect.width - contentRect.width,
-                height: blockRect.height - contentRect.height,
+                width: Math.max(0, Math.min(blockRect.width - contentRect.width, 16)),
+                height: Math.max(0, Math.min(blockRect.height - contentRect.height, 80)),
             });
+            return true;
+        };
+        if (measureOffset()) {
+            return;
         }
-    }, [blockRef, contentRef]);
+        const observer = new ResizeObserver(() => {
+            if (measureOffset()) {
+                observer.disconnect();
+            }
+        });
+        observer.observe(blockElem);
+        return () => observer.disconnect();
+    }, []);
 
     const blockContentStyle = useMemo<React.CSSProperties>(() => {
         const retVal: React.CSSProperties = {
@@ -160,7 +190,7 @@ const BlockFull = memo(({ nodeModel, viewModel }: FullBlockProps) => {
 
     const viewElem = useMemo(
         () => getViewElem(nodeModel.blockId, blockRef, contentRef, blockView, viewModel),
-        [nodeModel.blockId, blockView, viewModel]
+        [nodeModel.blockId, blockView, viewModel, isChinese]
     );
 
     const handleChildFocus = useCallback(
@@ -255,11 +285,11 @@ const BlockFull = memo(({ nodeModel, viewModel }: FullBlockProps) => {
             <div
                 key="content"
                 className={clsx("block-content", { "block-no-padding": noPadding })}
-                ref={contentRef}
+                ref={bindContentElemRef}
                 style={blockContentStyle}
             >
                 <ErrorBoundary>
-                    <Suspense fallback={<CenteredDiv>Loading...</CenteredDiv>}>{viewElem}</Suspense>
+                    <Suspense fallback={<CenteredDiv>{isChinese ? "加载中..." : "Loading..."}</CenteredDiv>}>{viewElem}</Suspense>
                 </ErrorBoundary>
             </div>
         </BlockFrame>
@@ -276,7 +306,7 @@ const BlockInner = memo((props: BlockProps & { viewType: string }) => {
     if (viewModel == null) {
         // viewModel gets the full waveEnv
         viewModel = makeViewModel(props.nodeModel.blockId, props.viewType, props.nodeModel, tabModel, waveEnv);
-        registerBlockComponentModel(props.nodeModel.blockId, { viewModel });
+        registerBlockComponentModel(props.nodeModel.blockId, { viewModel, tabId: tabModel?.tabId });
     }
     useEffect(() => {
         return () => {
@@ -311,7 +341,7 @@ const SubBlockInner = memo((props: SubBlockProps & { viewType: string }) => {
     if (viewModel == null) {
         // viewModel gets the full waveEnv
         viewModel = makeViewModel(props.nodeModel.blockId, props.viewType, props.nodeModel, tabModel, waveEnv);
-        registerBlockComponentModel(props.nodeModel.blockId, { viewModel });
+        registerBlockComponentModel(props.nodeModel.blockId, { viewModel, tabId: tabModel?.tabId });
     }
     useEffect(() => {
         return () => {

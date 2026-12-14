@@ -7,6 +7,7 @@ import { existsSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
+import { emainText } from "./emain-i18n";
 import { getTermoveTabViewByWebContentsId } from "./emain-tabview";
 import { getTermoveWindowById } from "./emain-window";
 
@@ -28,7 +29,12 @@ function launchCodex() {
                 });
         }
     }
-    throw new Error("Install Codex CLI and make it available on PATH, then reconnect.");
+    throw new Error(
+        emainText(
+            "Install Codex CLI and make it available on PATH, then reconnect.",
+            "请先安装 Codex CLI 并将其加入系统 PATH 环境变量，然后再重新连接。"
+        )
+    );
 }
 
 export type CodexPendingReview = {
@@ -178,13 +184,24 @@ class PanelSession {
             try {
                 this.receive(JSON.parse(line));
             } catch {
-                this.close("Codex sent an unreadable response. Reconnect to continue.");
+                this.close(
+                    emainText(
+                        "Codex sent an unreadable response. Reconnect to continue.",
+                        "Codex 返回了无法识别的响应，请重新连接以继续。"
+                    )
+                );
             }
         });
         this.child.stderr.resume();
-        this.child.once("exit", () => this.close("Codex exited. Reconnect to continue."));
-        this.child.once("error", () => this.close("Could not start Codex CLI."));
-        this.child.stdin.on("error", () => this.close("The connection to Codex closed."));
+        this.child.once("exit", () =>
+            this.close(emainText("Codex exited. Reconnect to continue.", "Codex 已退出，请重新连接以继续。"))
+        );
+        this.child.once("error", () =>
+            this.close(emainText("Could not start Codex CLI.", "无法启动 Codex CLI。"))
+        );
+        this.child.stdin.on("error", () =>
+            this.close(emainText("The connection to Codex closed.", "与 Codex 的连接已断开。"))
+        );
     }
 
     notify() {
@@ -218,7 +235,7 @@ class PanelSession {
     }
 
     write(data: object) {
-        if (this.closed) throw new Error("Reconnect to Codex to continue.");
+        if (this.closed) throw new Error(emainText("Reconnect to Codex to continue.", "请重新连接 Codex 以继续。"));
         this.child.stdin.write(JSON.stringify(data) + "\n");
     }
 
@@ -228,7 +245,16 @@ class PanelSession {
         try {
             return await new Promise((resolve, reject) => {
                 this.requests.set(id, { resolve, reject });
-                timer = setTimeout(() => this.close("Codex stopped responding. Reconnect to continue."), 45000);
+                timer = setTimeout(
+                    () =>
+                        this.close(
+                            emainText(
+                                "Codex stopped responding. Reconnect to continue.",
+                                "Codex 停止响应，请重新连接以继续。"
+                            )
+                        ),
+                    45000
+                );
                 this.write({ id, method, params });
             });
         } finally {
@@ -249,7 +275,9 @@ class PanelSession {
 
     async account() {
         const { account } = await this.call("account/read", { refreshToken: false });
-        const identity = account?.email || (account?.type === "apiKey" ? "Personal API key" : account?.type || "");
+        const identity =
+            account?.email ||
+            (account?.type === "apiKey" ? emainText("Personal API key", "个人 API 密钥") : account?.type || "");
         if (this.state.account && this.state.account !== identity) {
             if (this.state.busy) await this.interrupt();
             this.thread = "";
@@ -279,7 +307,8 @@ class PanelSession {
     receive(msg: any) {
         if (!msg.method) {
             const wait = this.requests.get(msg.id);
-            if (msg.error) wait?.reject(new Error(msg.error.message || "Codex request failed."));
+            if (msg.error)
+                wait?.reject(new Error(msg.error.message || emainText("Codex request failed.", "Codex 请求失败。")));
             else wait?.resolve(msg.result);
             return;
         }
@@ -335,11 +364,16 @@ class PanelSession {
                     kind,
                     title:
                         kind === "command"
-                            ? "Run command?"
+                            ? emainText("Run command?", "是否允许执行此命令？")
                             : kind === "file"
-                              ? "Allow file changes?"
-                              : "Grant additional permissions?",
-                    detail: detail || "Codex did not supply a command or file preview.",
+                              ? emainText("Allow file changes?", "是否允许修改以下文件？")
+                              : emainText("Grant additional permissions?", "是否授予以下附加权限？"),
+                    detail:
+                        detail ||
+                        emainText(
+                            "Codex did not supply a command or file preview.",
+                            "Codex 未提供命令或文件变更预览。"
+                        ),
                     ...(amendment ? { amendmentRule: amendment.join(" ") } : {}),
                 });
             } else if (supported) {
@@ -347,12 +381,19 @@ class PanelSession {
                     id: msg.id,
                     result: buildCodexApprovalReply({ rpcId: msg.id, method: msg.method }, "decline"),
                 });
-            } else this.write({ id: msg.id, error: { code: -32601, message: "Unsupported interaction in Termove." } });
+            } else
+                this.write({
+                    id: msg.id,
+                    error: {
+                        code: -32601,
+                        message: emainText("Unsupported interaction in Termove.", "Termove 暂不支持该交互请求。"),
+                    },
+                });
         } else if (msg.method === "account/login/completed") {
             if (p.loginId && this.loginId && p.loginId !== this.loginId) return;
             this.loginId = "";
             this.state.loginPending = false;
-            if (!p.success) this.state.error = p.error || "Sign-in was cancelled.";
+            if (!p.success) this.state.error = p.error || emainText("Sign-in was cancelled.", "登录已取消。");
             void this.account().catch(() => {});
         } else if (msg.method === "account/updated") {
             void this.account().catch(() => {});
@@ -381,7 +422,9 @@ class PanelSession {
                 const changes = (item.changes ?? []).map((change) => `${change.path}\n${change.diff || ""}`).join("\n");
                 this.itemDetails.set(
                     item.id,
-                    changes.length > 16000 ? changes.slice(0, 16000) + "\n[preview truncated]" : changes
+                    changes.length > 16000
+                        ? changes.slice(0, 16000) + `\n${emainText("[preview truncated]", "[预览已截断]")}`
+                        : changes
                 );
             }
             return;
@@ -414,9 +457,15 @@ class PanelSession {
     async action(a: CodexPanelAction) {
         this.state.error = "";
         if (a.type === "state" || a.type === "connect") return;
-        if (!this.state.connected) throw new Error("Reconnect to Codex to continue.");
+        if (!this.state.connected)
+            throw new Error(emainText("Reconnect to Codex to continue.", "请重新连接 Codex 以继续。"));
         if (this.state.busy && !["review", "stop", "setPermissionMode"].includes(a.type))
-            throw new Error("Wait for the current response or stop it first.");
+            throw new Error(
+                emainText(
+                    "Wait for the current response or stop it first.",
+                    "请等待当前回复完成，或先点击停止。"
+                )
+            );
         switch (a.type) {
             case "login": {
                 if (this.loginId) return;
@@ -429,7 +478,7 @@ class PanelSession {
                         url.protocol !== "https:" ||
                         !["auth.openai.com", "auth0.openai.com", "chatgpt.com"].includes(url.hostname)
                     )
-                        throw new Error("Unexpected Codex sign-in address.");
+                        throw new Error(emainText("Unexpected Codex sign-in address.", "Codex 登录地址异常。"));
                     await shell.openExternal(url.href);
                 } catch (err) {
                     await this.action({ type: "cancelLogin" });
@@ -453,7 +502,8 @@ class PanelSession {
                 await this.account();
                 break;
             case "setPermissionMode": {
-                if (!ValidPermissionModes.has(a.mode)) throw new Error("Invalid Codex permission mode.");
+                if (!ValidPermissionModes.has(a.mode))
+                    throw new Error(emainText("Invalid Codex permission mode.", "无效的 Codex 权限模式。"));
                 const mustInterrupt = shouldInterruptOnPermissionChange(
                     this.state.busy,
                     this.activeTurnMode,
@@ -496,14 +546,14 @@ class PanelSession {
                 });
                 this.state.history = (result.data ?? []).map((t) => ({
                     id: t.id,
-                    label: (t.name || t.preview || "Untitled chat").slice(0, 140),
+                    label: (t.name || t.preview || emainText("Untitled chat", "未命名对话")).slice(0, 140),
                     directory: t.cwd,
                 }));
                 break;
             }
             case "resume": {
                 if (!this.state.history.some((t) => t.id === a.id))
-                    throw new Error("Choose a chat from this computer.");
+                    throw new Error(emainText("Choose a chat from this computer.", "请选择本机上的历史对话。"));
                 const perm = codexPermissionConfig(this.state.permissionMode, this.state.directory);
                 const result = await this.call("thread/resume", {
                     threadId: a.id,
@@ -533,9 +583,12 @@ class PanelSession {
                 break;
             }
             case "send": {
-                if (!this.state.account) throw new Error("Sign in to Codex first.");
+                if (!this.state.account)
+                    throw new Error(emainText("Sign in to Codex first.", "请先登录 Codex 账号。"));
                 if (typeof a.text !== "string" || !a.text.trim() || a.text.length > 100000)
-                    throw new Error("Enter a message under 100,000 characters.");
+                    throw new Error(
+                        emainText("Enter a message under 100,000 characters.", "请输入不超过 100,000 个字符的消息。")
+                    );
                 const mode = this.state.permissionMode ?? "read-only";
                 this.activeTurnMode = mode;
                 this.interrupting = false;
@@ -592,7 +645,7 @@ class PanelSession {
                 const decision: CodexApprovalDecision =
                     a.decision ?? (typeof a.allow === "boolean" ? (a.allow ? "once" : "decline") : undefined);
                 if (!review || !decision || !["once", "session", "always", "decline"].includes(decision)) {
-                    throw new Error("This approval has expired.");
+                    throw new Error(emainText("This approval has expired.", "此审批请求已过期。"));
                 }
                 this.write({ id: review.rpcId, result: buildCodexApprovalReply(review, decision) });
                 this.reviews.delete(a.id);
@@ -600,7 +653,7 @@ class PanelSession {
                 break;
             }
             default:
-                throw new Error("Unknown Codex action.");
+                throw new Error(emainText("Unknown Codex action.", "未知的 Codex 操作。"));
         }
     }
 }
@@ -610,7 +663,7 @@ export function registerCodexPanel() {
     ipcMain.handle("codex-panel-action", async (event, action: CodexPanelAction) => {
         const owner = event.sender;
         if (!getTermoveTabViewByWebContentsId(owner.id) || event.senderFrame !== owner.mainFrame)
-            throw new Error("Open Codex in a Termove workspace.");
+            throw new Error(emainText("Open Codex in a Termove workspace.", "请在 Termove 工作区中打开 Codex。"));
         let session = sessions.get(owner.id);
         if (action.type === "connect" && (!session || session.closed)) {
             const id = owner.id;
@@ -624,13 +677,16 @@ export function registerCodexPanel() {
             try {
                 await session.start();
             } catch (err) {
-                session.close("Could not initialize Codex.");
+                session.close(emainText("Could not initialize Codex.", "初始化 Codex 失败。"));
                 throw err;
             }
-        } else if (!session) throw new Error("Connect to Codex first.");
+        } else if (!session) throw new Error(emainText("Connect to Codex first.", "请先连接 Codex。"));
         else if (["state", "stop", "review", "setPermissionMode"].includes(action.type)) await session.action(action);
         else {
-            if (session.changing) throw new Error("Wait for the previous Codex action to finish.");
+            if (session.changing)
+                throw new Error(
+                    emainText("Wait for the previous Codex action to finish.", "请等待上一个 Codex 操作完成。")
+                );
             session.changing = true;
             try {
                 await session.action(action);

@@ -22,6 +22,9 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.termove.android.remote.RelayClient
+import dev.termove.android.remote.RelayProfiles
+import dev.termove.android.remote.RemoteConnection
 import dev.termove.android.terminal.ShellSession
 import dev.termove.android.terminal.TerminalWorkspace
 import kotlinx.coroutines.launch
@@ -36,9 +39,16 @@ fun TermoveScreen(
     onEnsureService: () -> Unit = {},
 ) {
     val uiResources = androidx.compose.ui.platform.LocalContext.current.resources
+    val appContext = androidx.compose.ui.platform.LocalContext.current
     var page by rememberSaveable { mutableStateOf("terminal") }
     var gitPath by rememberSaveable { mutableStateOf<String?>(null) }
     var lastWorkPage by rememberSaveable { mutableStateOf("terminal") }
+    var remoteFilesSsh by remember { mutableStateOf<RemoteConnection?>(null) }
+    var remoteFilesRelayOrigin by rememberSaveable { mutableStateOf<String?>(null) }
+    var remoteFilesFollowActive by rememberSaveable { mutableStateOf(true) }
+    var remoteFilesReturnPage by rememberSaveable { mutableStateOf("terminal") }
+    var remoteFilesHostLabel by rememberSaveable { mutableStateOf("") }
+    var remoteFilesShortPath by rememberSaveable { mutableStateOf("~") }
     var settings by rememberSaveable { mutableStateOf(false) }
     var accounts by rememberSaveable { mutableStateOf(false) }
     var aiSettings by remember { mutableStateOf(false) }
@@ -48,7 +58,7 @@ fun TermoveScreen(
     val feature = when {
         settings || accounts || aiSettings || help -> "settings"
         page == "codex" -> "ai"
-        page == "remote" || (page == "terminal" && workspace?.selected?.remote == true) -> "ssh"
+        page == "remote" || page == "remote-files" || (page == "terminal" && workspace?.selected?.remote == true) -> "ssh"
         else -> page
     }
     LaunchedEffect(feature) { dev.termove.android.UsageStats.page(feature) }
@@ -62,7 +72,7 @@ fun TermoveScreen(
     val pages = rememberSaveableStateHolder()
     fun navigate(destination: String) {
         page = destination
-        if (destination != "files") lastWorkPage = destination
+        if (destination != "files" && destination != "remote-files") lastWorkPage = destination
         scope.launch { drawer.close() }
     }
     LaunchedEffect(sessionLink, workspace) {
@@ -122,11 +132,41 @@ fun TermoveScreen(
                         Column(Modifier.fillMaxSize().statusBarsPadding()) {
                             Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(end=8.dp), verticalAlignment=Alignment.CenterVertically) {
                                 if (!expanded) ToolIcon("menu", stringResource(R.string.mobile_open_navigation)) { scope.launch { drawer.open() } }
-                                if (page != "files") ToolIcon("folder", stringResource(R.string.mobile_open_files_on_this_phone)) { navigate("files") }
+                                val activeRemoteSsh = if (page == "terminal" && workspace?.selected?.remote == true) workspace.selected?.gitHost else null
+                                val activeRelayClient = if (page == "remote") workspace?.relay?.client else null
+                                when {
+                                    page == "remote-files" -> ToolIcon("back", stringResource(R.string.mobile_back_to_session)) {
+                                        page = remoteFilesReturnPage
+                                    }
+                                    page != "files" && activeRemoteSsh != null -> ToolIcon("folder", stringResource(R.string.mobile_open_remote_files)) {
+                                        remoteFilesSsh = activeRemoteSsh
+                                        remoteFilesRelayOrigin = null
+                                        remoteFilesFollowActive = true
+                                        remoteFilesReturnPage = "terminal"
+                                        remoteFilesHostLabel = activeRemoteSsh.label
+                                        remoteFilesShortPath = "~"
+                                        page = "remote-files"
+                                    }
+                                    page != "files" && activeRelayClient != null -> ToolIcon("folder", stringResource(R.string.mobile_open_remote_files)) {
+                                        workspace?.relay?.let { it.showFiles = !it.showFiles }
+                                    }
+                                    page != "files" -> ToolIcon("folder", stringResource(R.string.mobile_open_files_on_this_phone)) { navigate("files") }
+                                }
                                 Column(Modifier.weight(1f)) {
-                                    Text(when(page) { "git" -> "Git"; "remote" -> uiResources.getString(R.string.mobile_remote_connections); "files" -> uiResources.getString(R.string.mobile_files); "codex" -> workspace?.agents?.selected?.label ?: "Codex"; else -> workspace?.selected?.label ?: uiResources.getString(R.string.mobile_terminal) },
-                                        style=MaterialTheme.typography.titleMedium, maxLines=1, overflow=TextOverflow.Ellipsis)
-                                    val path = when(page) { "files", "remote", "git" -> ""; "codex" -> workspace?.agents?.selected?.client?.displayDirectory.orEmpty(); else -> workspace?.let { shortPath(it.selected?.cwd, it.runtime.home) }.orEmpty() }
+                                    Text(when(page) {
+                                        "git" -> "Git"
+                                        "remote" -> uiResources.getString(R.string.mobile_remote_connections)
+                                        "files" -> uiResources.getString(R.string.mobile_files)
+                                        "remote-files" -> remoteFilesHostLabel.ifBlank { uiResources.getString(R.string.mobile_remote_host_files) }
+                                        "codex" -> workspace?.agents?.selected?.label ?: "Codex"
+                                        else -> workspace?.selected?.label ?: uiResources.getString(R.string.mobile_terminal)
+                                    }, style=MaterialTheme.typography.titleMedium, maxLines=1, overflow=TextOverflow.Ellipsis)
+                                    val path = when(page) {
+                                        "files", "remote", "git" -> ""
+                                        "remote-files" -> remoteFilesShortPath
+                                        "codex" -> workspace?.agents?.selected?.client?.displayDirectory.orEmpty()
+                                        else -> workspace?.let { shortPath(it.selected?.cwd, it.runtime.home) }.orEmpty()
+                                    }
                                     if (path.isNotEmpty()) Text(path, style=MaterialTheme.typography.bodySmall, color=MaterialTheme.colorScheme.onSurfaceVariant, maxLines=1, overflow=TextOverflow.Ellipsis)
                                 }
                                 if (page == "terminal") ToolIcon("git", "Git", workspace != null) { gitPath = null; navigate("git") }
@@ -138,7 +178,59 @@ fun TermoveScreen(
                                     when(page) {
                                         "git" -> if (workspace != null) GitWorkspace(workspace, gitPath ?: workspace.selected?.takeUnless { it.remote }?.cwd.orEmpty(), ssh = if (gitPath == null) workspace.selected?.gitHost else null)
                                         "remote" -> if (workspace != null) RemoteConnectionsPage(workspace, sessionLink, consumeLink, onTerminal = { navigate("terminal") }, onEnsureService = onEnsureService)
-                                        "files" -> if (workspace != null) FileBrowserScreen(workspace, onGit = { gitPath = it.path; navigate("git") }, onTerminal={ navigate("terminal") }, navigationEnabled=!drawerVisible || expanded)
+                                        "files" -> if (workspace != null) FileBrowserScreen(
+                                            workspace,
+                                            onGit = { gitPath = it.path; navigate("git") },
+                                            onTerminal = { navigate("terminal") },
+                                            navigationEnabled = !drawerVisible || expanded,
+                                            onOpenRemoteSsh = { host ->
+                                                remoteFilesSsh = host.copy(sessionId = "")
+                                                remoteFilesRelayOrigin = null
+                                                remoteFilesFollowActive = false
+                                                remoteFilesReturnPage = "files"
+                                                remoteFilesHostLabel = host.label
+                                                remoteFilesShortPath = "~"
+                                                page = "remote-files"
+                                            },
+                                            onOpenRemoteRelay = { origin ->
+                                                remoteFilesSsh = null
+                                                remoteFilesRelayOrigin = origin
+                                                remoteFilesFollowActive = false
+                                                remoteFilesReturnPage = "files"
+                                                remoteFilesHostLabel = origin.removePrefix("https://")
+                                                remoteFilesShortPath = "~"
+                                                page = "remote-files"
+                                            },
+                                        )
+                                        "remote-files" -> if (workspace != null) {
+                                            val resolvedSsh = remoteFilesSsh ?: workspace.selected?.takeIf { it.remote }?.gitHost
+                                            val resolvedRelay = remember(remoteFilesRelayOrigin) {
+                                                remoteFilesRelayOrigin?.let { origin ->
+                                                    RelayProfiles(appContext.applicationContext).read(origin)?.let { token ->
+                                                        runCatching { RelayClient(origin, token) }.getOrNull()
+                                                    }
+                                                }
+                                            }
+                                            FilesWorkspace(
+                                                workspace = workspace,
+                                                path = "",
+                                                ssh = resolvedSsh,
+                                                relay = resolvedRelay,
+                                                session = resolvedSsh?.sessionId.orEmpty(),
+                                                followActive = remoteFilesFollowActive,
+                                                onInsertPath = if (remoteFilesReturnPage == "terminal" && workspace.selected?.running == true) {
+                                                    { text ->
+                                                        workspace.selected?.terminal?.write(text)
+                                                        page = "terminal"
+                                                        true
+                                                    }
+                                                } else null,
+                                                onLocationChange = { hostLabel, short ->
+                                                    remoteFilesHostLabel = hostLabel
+                                                    remoteFilesShortPath = short
+                                                },
+                                            )
+                                        }
                                         "codex" -> workspace?.agents?.selected?.let { session ->
                                             CodexScreen(session.client, onTerminal={
                                                 if(session.origin in workspace.sessions) workspace.select(session.origin)
@@ -170,6 +262,7 @@ fun TermoveScreen(
                 } else ModalNavigationDrawer(drawerState=drawer, gesturesEnabled=drawerVisible, drawerContent={
                     ModalDrawerSheet(Modifier.width(304.dp).fillMaxHeight(), drawerContainerColor=MaterialTheme.colorScheme.surface, content=navigation)
                 }, content=body)
+                BackHandler(enabled=!drawerVisible && page=="remote-files") { page = remoteFilesReturnPage }
                 BackHandler(enabled=!drawerVisible && page=="files" && workspace?.files?.selected==null && workspace?.files?.showingLocations==true) { navigate(lastWorkPage) }
                 BackHandler(enabled=drawerVisible && !expanded) { scope.launch { drawer.close() } }
             }

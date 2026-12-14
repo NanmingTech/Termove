@@ -158,7 +158,7 @@ const AddSecretForm = memo(
                         value={newSecretName}
                         onChange={(e) => onNameChange(e.target.value)}
                         aria-label={t("Credential name", "凭据名称")}
-                        placeholder="MY_SECRET_NAME"
+                        placeholder={t("MY_SECRET_NAME", "例如：PROD_SSH_PASSWORD")}
                         disabled={isLoading}
                     />
                     <div className="text-xs text-zinc-400">
@@ -254,14 +254,17 @@ const SecretDetailView = memo(({ model }: SecretDetailViewProps) => {
                     }}
                     disabled={isLoading}
                     rows={6}
-                    placeholder={!secretShown ? "Enter new secret value..." : ""}
+                    placeholder={!secretShown ? t("Enter new secret value...", "输入新的凭据内容…") : ""}
                 />
-                {secretShown ? <button className="text-accent-500 underline" onClick={() => setShown(false)}>{t("Hide credential", "隐藏凭据")}</button> : (
+                {secretShown ? <button className="text-accent-500 underline cursor-pointer" onClick={() => setShown(false)}>{t("Hide credential", "隐藏凭据")}</button> : (
                     <div className="text-sm text-zinc-400">
-                        The current secret value is not shown by default for security purposes.{" "}
+                        {t(
+                            "The current secret value is not shown by default for security purposes.",
+                            "出于安全考虑，默认不显示当前已保存的凭据内容。"
+                        )}{" "}
                         {isLoading ? (
                             <span className="text-zinc-500">
-                                <i className="fa-sharp fa-solid fa-spinner fa-spin" /> Loading...
+                                <i className="fa-sharp fa-solid fa-spinner fa-spin" /> {t("Loading...", "加载中…")}
                             </span>
                         ) : (
                             <button

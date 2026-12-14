@@ -3,6 +3,7 @@
 
 import { recipient } from "@/app/aipanel/draft-routing";
 import { TermoveAIModel } from "@/app/aipanel/waveai-model";
+import { bumpFilesRefreshVersion } from "@/app/store/files-refresh";
 import { createBlock, getApi } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
 import { useUiText } from "@/app/store/ui-language";
@@ -62,13 +63,36 @@ export const GitView: React.FC<ViewComponentProps<GitViewModel>> = memo(({ conte
             async (q) => {
                 const opts = q.op === "generate" ? {} : makeGitRpcOpts(conn);
                 try {
-                    return JSON.parse(
+                    const parsed = JSON.parse(
                         await model.env.rpc.GitWorkCommand(
                             TabRpcClient,
                             JSON.stringify({ ...q, flag: q.op === "generate" ? zh : q.flag }),
                             { ...opts, timeout: 125000 }
                         )
                     );
+                    const normSlash = (p: string) => (p ?? "").replace(/\\/g, "/").replace(/\/+$/, "");
+                    if (
+                        q.op === "status" &&
+                        !parsed?.error &&
+                        parsed?.data?.cwd &&
+                        cwd &&
+                        cwd !== "~" &&
+                        !cwd.startsWith("~/") &&
+                        !cwd.startsWith("~\\") &&
+                        normSlash(parsed.data.cwd) !== normSlash(cwd)
+                    ) {
+                        const normalizedTarget = parsed.data.root || parsed.data.cwd;
+                        if (normalizedTarget && normSlash(normalizedTarget) !== normSlash(cwd)) {
+                            fireAndForget(() => model.setProjectCwd(normalizedTarget));
+                        }
+                    }
+                    if (
+                        !parsed?.error &&
+                        ["discard", "save", "switch", "merge", "pull", "sync", "apply", "pop"].includes(q.op)
+                    ) {
+                        bumpFilesRefreshVersion();
+                    }
+                    return parsed;
                 } catch {
                     return { error: "unavailable" };
                 }

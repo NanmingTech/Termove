@@ -32,11 +32,17 @@ export function CommandJournal({ close, insert }: { close: () => void; insert: (
     const [params, setParams] = useState<Record<string, string>>({});
     const [status, setStatus] = useState("");
     const [tab, setTab] = useState<"history" | "templates">("history");
+    const resultLabels: Record<string, string> = {
+        Succeeded: t("Succeeded", "成功"),
+        Failed: t("Failed", "失败"),
+        Interrupted: t("Interrupted", "已中断"),
+        Unknown: t("Unknown", "未知"),
+    };
     useEffect(() => {
         let alive = true;
         let revision = 0;
         const fail = () => {
-            if (alive) setStatus("Could not access local command records.");
+            if (alive) setStatus(t("Could not access local command records.", "无法访问本地命令历史记录。"));
         };
         async function load() {
             const now = ++revision;
@@ -71,17 +77,17 @@ export function CommandJournal({ close, insert }: { close: () => void; insert: (
     async function copy(text: string) {
         try {
             await navigator.clipboard.writeText(text);
-            setStatus("Copied to clipboard.");
+            setStatus(t("Copied to clipboard.", "已复制到剪贴板。"));
         } catch {
-            setStatus("Clipboard unavailable. Select and copy the text manually.");
+            setStatus(t("Clipboard unavailable. Select and copy the text manually.", "剪贴板不可用，请手动选中并复制文本。"));
         }
     }
     async function save(store: "templates" | "commands", value: string | CommandTemplate) {
         try {
             await writeJournal(store, value);
-            setStatus("Saved locally.");
+            setStatus(t("Saved locally.", "已保存到本地。"));
         } catch {
-            setStatus("Could not save the change.");
+            setStatus(t("Could not save the change.", "保存更改失败。"));
         }
     }
     function editTemplate(command: string, title: string, id: string = null) {
@@ -139,10 +145,13 @@ export function CommandJournal({ close, insert }: { close: () => void; insert: (
                                 setEnabled(e.target.checked);
                             }}
                         />{" "}
-                        Record commands and output on this computer
+                        {t("Record commands and output on this computer", "在此电脑上记录命令与输出")}
                     </label>
                     <p className="text-secondary">
-                        Keeps the latest 300 commands reported by shell integration. Output can contain private data.
+                        {t(
+                            "Keeps the latest 300 commands reported by shell integration. Output can contain private data.",
+                            "保留由 Shell 集成上报的最近 300 条命令记录。输出内容可能包含敏感信息。"
+                        )}
                     </p>
                     <input
                         className={field}
@@ -153,16 +162,32 @@ export function CommandJournal({ close, insert }: { close: () => void; insert: (
                     />
                     <select
                         className={field}
-                        aria-label="Command result"
+                        aria-label={t("Command result", "命令执行结果")}
                         value={result}
                         onChange={(e) => { setSelected(""); setResult(e.target.value); }}
                     >
                         <option value="">{t("All results", "所有结果")} </option>
                         {["Succeeded", "Failed", "Interrupted", "Unknown"].map((s) => (
-                            <option key={s}>{s}</option>
+                            <option key={s} value={s}>
+                                {resultLabels[s] ?? s}
+                            </option>
                         ))}
                     </select>
-                    {!matches.length && <p>{entries.length ? "No matches. Try a different search or result." : enabled ? "No commands recorded yet. Run a command in a shell with shell integration." : "Recording is off. Enable it above to keep future commands."}</p>}
+                    {!matches.length && (
+                        <p>
+                            {entries.length
+                                ? t("No matches. Try a different search or result.", "没有匹配的记录，请尝试其他搜索词或筛选状态。")
+                                : enabled
+                                  ? t(
+                                        "No commands recorded yet. Run a command in a shell with shell integration.",
+                                        "暂无已记录的命令。请在已启用 Shell 集成的终端中执行命令。"
+                                    )
+                                  : t(
+                                        "Recording is off. Enable it above to keep future commands.",
+                                        "命令记录已关闭。勾选上方开关即可记录后续执行的命令。"
+                                    )}
+                        </p>
+                    )}
                     {(!entry ? matches : []).map((e) => (
                         <button
                             key={e.id}
@@ -173,9 +198,9 @@ export function CommandJournal({ close, insert }: { close: () => void; insert: (
                             }}
                         >
                             <strong className="break-all">{e.command}</strong>
-                            <span className="ml-2">{commandResult(e)}</span>
+                            <span className="ml-2">{resultLabels[commandResult(e)] ?? commandResult(e)}</span>
                             <div className="text-secondary break-all">
-                                {e.host} · {e.cwd || "Folder unknown"} · {new Date(e.started).toLocaleString()}
+                                {e.host} · {e.cwd || t("Folder unknown", "目录未知")} · {new Date(e.started).toLocaleString()}
                             </div>
                         </button>
                     ))}
@@ -186,13 +211,13 @@ export function CommandJournal({ close, insert }: { close: () => void; insert: (
                             <div className="flex gap-2"><button className={button} onClick={() => void copy(entry.command)}>{t("Copy command", "复制命令")} </button>
                             <button className={button} disabled={/[\x00-\x1f\x7f]/.test(entry.command)} onClick={() => { insert(entry.command); close(); }}>{t("Insert in terminal", "填入终端")} </button></div>
                             <p>
-                                Exit {entry.exit ?? "unknown"} ·{" "}
+                                {t("Exit", "退出码")} {entry.exit ?? t("unknown", "未知")} ·{" "}
                                 {entry.ended == null
-                                    ? "Duration unknown"
+                                    ? t("Duration unknown", "耗时未知")
                                     : ((entry.ended - entry.started) / 1000).toFixed(2) + " s"}
                             </p>
                             <pre className="select-text whitespace-pre-wrap break-all">
-                                {entry.output || "No output captured."}
+                                {entry.output || t("No output captured.", "未捕获到命令输出。")}
                             </pre>
                             <div className="flex flex-wrap gap-2">
                                 <button className={button} onClick={() => editTemplate(entry.command, "")}>
@@ -211,13 +236,13 @@ export function CommandJournal({ close, insert }: { close: () => void; insert: (
                                         setPreview("");
                                     }}
                                 >
-                                    Delete record
+                                    {t("Delete record", "删除记录")}
                                 </button>
                             </div>
                             {preview && (
                                 <>
                                     <label>
-                                        Review and remove private text
+                                        {t("Review and remove private text", "检查并移除敏感文本")}
                                         <textarea
                                             className={field}
                                             rows={5}
@@ -226,7 +251,7 @@ export function CommandJournal({ close, insert }: { close: () => void; insert: (
                                         />
                                     </label>
                                     <button className={button} onClick={() => void copy(preview)}>
-                                        Copy reviewed excerpt
+                                        {t("Copy reviewed excerpt", "复制已检查的摘录")}
                                     </button>
                                 </>
                             )}

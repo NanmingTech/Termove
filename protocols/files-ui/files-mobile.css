@@ -1,0 +1,73 @@
+html,
+body,
+main {
+    height: 100%;
+    width: 100%;
+    margin: 0;
+    background: #101216;
+    -webkit-text-size-adjust: 100%;
+}
+.xfb-touch {
+    --hit: 48px;
+    --radius: 8px;
+    font-size: 14px;
+}
+.xfb-touch svg {
+    width: 20px;
+    height: 20px;
+}
+.xfb-touch :is(input, textarea) {
+    font-size: 16px;
+}
+.xfb-touch .xfb-editor {
+    font-size: 14px !important;
+}
+@media (max-width: 599px) {
+    .xfb-touch .xfb-topbar {
+        flex-wrap: wrap;
+    }
+    .xfb-touch .xfb-titlebox {
+        flex-basis: 100%;
+        padding: 4px 4px 0;
+    }
+    .xfb-touch .xfb-topbar-actions {
+        width: 100%;
+        justify-content: space-between;
+    }
+}
+@media (max-width: 839px) {
+    .xfb:not(.is-viewing) .xfb-detail {
+        display: none;
+    }
+    .xfb.is-viewing .xfb-sidebar {
+        display: none;
+    }
+}
+/* Android reserves 256dp for navigation on >= 840dp screens, leaving ~584dp for the workspace WebView. */
+@media (min-width: 560px) and (max-width: 839px) {
+    .android .xfb .xfb-sidebar {
+        display: flex !important;
+        flex: 0 0 max(272px, 43%);
+    }
+    .android .xfb .xfb-detail {
+        display: flex !important;
+        flex: 1;
+    }
+    .android .xfb .xfb-back-detail {
+        display: none !important;
+    }
+}
+@media (min-width: 840px) {
+    .xfb .xfb-sidebar {
+        display: flex !important;
+        flex: 0 0 42%;
+        max-width: 460px;
+    }
+    .xfb .xfb-detail {
+        display: flex !important;
+        flex: 1;
+    }
+    .xfb .xfb-back-detail {
+        display: none !important;
+    }
+}

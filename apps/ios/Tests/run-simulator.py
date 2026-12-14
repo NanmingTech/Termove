@@ -96,7 +96,7 @@ def main():
             args.git_screenshots.mkdir(exist_ok=True, parents=True)
             for case in json.loads((export / "manifest.json").read_text()):
                 for item in case["attachments"]:
-                    for name in ("git-list", "git-diff"):
+                    for name in ("git-list", "git-diff", "files-list", "files-preview"):
                         if item["suggestedHumanReadableName"].startswith(name):
                             (args.git_screenshots / (name + ".png")).write_bytes((export / item["exportedFileName"]).read_bytes())
         return result

@@ -1,4 +1,4 @@
-// Copyright 2025, Command Line Inc.
+// Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
 import { RpcApi } from "@/app/store/wshclientapi";
@@ -9,6 +9,7 @@ import { createNewTermoveWindow, getTermoveWindowById } from "emain/emain-window
 import path from "path";
 import { configureAuthKeyRequestInjection } from "./authkey";
 import { getGlobalIsQuitting, setWasActive } from "./emain-activity";
+import { emainText } from "./emain-i18n";
 import { getElectronAppBasePath, isDevVite, unamePlatform } from "./emain-platform";
 import {
     decreaseZoomLevel,
@@ -27,6 +28,11 @@ function handleWindowsMenuAccelerators(
     fullConfig: FullConfigType
 ): boolean {
     const waveWindow = getTermoveWindowById(tabView.waveWindowId);
+
+    if (checkKeyPressed(waveEvent, "Alt:F4")) {
+        waveWindow?.close();
+        return true;
+    }
 
     if (checkKeyPressed(waveEvent, "Ctrl:Shift:n")) {
         createNewTermoveWindow();
@@ -107,6 +113,7 @@ function computeBgColor(fullConfig: FullConfigType): string {
 }
 
 const wcIdToTermoveTabMap = new Map<number, TermoveTabView>();
+const windowIdToTermoveTabMap = new Map<string, TermoveTabView>();
 
 export function getTermoveTabViewByWebContentsId(webContentsId: number): TermoveTabView {
     if (webContentsId == null) {
@@ -116,12 +123,13 @@ export function getTermoveTabViewByWebContentsId(webContentsId: number): Termove
 }
 
 export class TermoveTabView extends WebContentsView {
-    waveWindowId: string; // this will be set for any tabviews that are initialized. (unset for the hot spare)
-    isActiveTab: boolean;
+    waveWindowId: string;
+    isActiveTab: boolean = true;
     isTermoveAIOpen: boolean;
-    private _waveTabId: string; // always set, TermoveTabViews are unique per tab
-    lastUsedTs: number; // ts milliseconds
-    createdTs: number; // ts milliseconds
+    private _waveTabId: string;
+    loadedTabIds = new Set<string>();
+    lastUsedTs: number;
+    createdTs: number;
     initPromise: Promise<void>;
     initResolve: () => void;
     savedInitOpts: TermoveInitOpts;
@@ -142,21 +150,10 @@ export class TermoveTabView extends WebContentsView {
             },
         });
         this.createdTs = Date.now();
+        this.lastUsedTs = this.createdTs;
         this.isTermoveAIOpen = false;
         this.savedInitOpts = null;
-        this.initPromise = new Promise((resolve, _) => {
-            this.initResolve = resolve;
-        });
-        this.initPromise.then(() => {
-            this.isInitialized = true;
-            console.log("tabview init", Date.now() - this.createdTs + "ms");
-        });
-        this.waveReadyPromise = new Promise((resolve, _) => {
-            this.waveReadyResolve = resolve;
-        });
-        this.waveReadyPromise.then(() => {
-            this.isTermoveReady = true;
-        });
+        this.resetInitPromises();
         const wcId = this.webContents.id;
         wcIdToTermoveTabMap.set(wcId, this);
         if (isDevVite) {
@@ -164,31 +161,65 @@ export class TermoveTabView extends WebContentsView {
         } else {
             this.webContents.loadFile(path.join(getElectronAppBasePath(), "frontend", "index.html"));
         }
+        this.webContents.on("did-start-navigation", (_event, _url, isInPlace, isMainFrame) => {
+            if (isMainFrame && !isInPlace && this.isInitialized) {
+                this.loadedTabIds = new Set(this._waveTabId ? [this._waveTabId] : []);
+            }
+        });
         let lastRecovery = 0;
         this.webContents.on("render-process-gone", async (_event, details) => {
             if (!this.waveTabId || !["killed", "crashed", "oom", "abnormal-exit"].includes(details.reason)) return;
             // Let Electron finish removing the old render frame before starting a replacement.
-            await new Promise<void>(resolve => setImmediate(resolve));
+            await new Promise<void>((resolve) => setImmediate(resolve));
             if (getGlobalIsQuitting() || this.webContents.isDestroyed()) return;
             if (Date.now() - lastRecovery < 60000) {
                 const window = getTermoveWindowById(this.waveWindowId);
                 if (!window || window.isDestroyed()) return;
                 const answer = await dialog.showMessageBox(window, {
-                    type: "warning", message: "This workspace stopped responding again.",
-                    detail: "Reload the saved workspace and reconnect to available terminals?",
-                    buttons: ["Reload workspace", "Later"], defaultId: 1, cancelId: 1,
+                    type: "warning",
+                    message: emainText("This workspace stopped responding again.", "此工作区再次停止响应。"),
+                    detail: emainText(
+                        "Reload the saved workspace and reconnect to available terminals?",
+                        "是否重新加载已保存的工作区并重连可用终端？"
+                    ),
+                    buttons: [emainText("Reload workspace", "重新加载工作区"), emainText("Later", "稍后")],
+                    defaultId: 1,
+                    cancelId: 1,
                 });
                 if (answer.response !== 0) return;
             }
             lastRecovery = Date.now();
+            this.loadedTabIds = new Set(this._waveTabId ? [this._waveTabId] : []);
+            this.resetInitPromises();
             if (!this.webContents.isDestroyed()) this.webContents.reload();
         });
         this.webContents.on("destroyed", () => {
             wcIdToTermoveTabMap.delete(wcId);
-            removeTermoveTabView(this.waveTabId);
+            if (this.waveWindowId && windowIdToTermoveTabMap.get(this.waveWindowId) === this) {
+                windowIdToTermoveTabMap.delete(this.waveWindowId);
+            }
+            this.loadedTabIds.clear();
             this.isDestroyed = true;
         });
         this.setBackgroundColor(computeBgColor(fullConfig));
+    }
+
+    private resetInitPromises() {
+        this.isInitialized = false;
+        this.isTermoveReady = false;
+        this.initPromise = new Promise((resolve) => {
+            this.initResolve = resolve;
+        });
+        this.initPromise.then(() => {
+            this.isInitialized = true;
+            console.log("tabview init", Date.now() - this.createdTs + "ms");
+        });
+        this.waveReadyPromise = new Promise((resolve) => {
+            this.waveReadyResolve = resolve;
+        });
+        this.waveReadyPromise.then(() => {
+            this.isTermoveReady = true;
+        });
     }
 
     get waveTabId(): string {
@@ -197,6 +228,27 @@ export class TermoveTabView extends WebContentsView {
 
     set waveTabId(waveTabId: string) {
         this._waveTabId = waveTabId;
+        if (waveTabId) {
+            this.loadedTabIds.add(waveTabId);
+        }
+    }
+
+    hasLoadedTab(tabId: string): boolean {
+        return Boolean(tabId && this.loadedTabIds.has(tabId));
+    }
+
+    notifyTabClosed(tabId: string) {
+        this.loadedTabIds.delete(tabId);
+        if (!this.isDestroyed && !this.webContents.isDestroyed()) {
+            this.webContents.send("wave-tab-closed", tabId);
+        }
+    }
+
+    clearInactiveLoadedTabs() {
+        this.loadedTabIds = new Set(this._waveTabId ? [this._waveTabId] : []);
+        if (!this.isDestroyed && !this.webContents.isDestroyed()) {
+            this.webContents.send("wave-clear-tab-cache", this._waveTabId);
+        }
     }
 
     setKeyboardChordMode(mode: boolean) {
@@ -244,8 +296,11 @@ export class TermoveTabView extends WebContentsView {
     }
 
     destroy() {
-        console.log("destroy tab", this.waveTabId);
-        removeTermoveTabView(this.waveTabId);
+        console.log("destroy tabview", this.waveWindowId, this.waveTabId);
+        if (this.waveWindowId && windowIdToTermoveTabMap.get(this.waveWindowId) === this) {
+            windowIdToTermoveTabMap.delete(this.waveWindowId);
+        }
+        this.loadedTabIds.clear();
         if (!this.isDestroyed) {
             this.webContents?.close();
         }
@@ -254,93 +309,75 @@ export class TermoveTabView extends WebContentsView {
 }
 
 let MaxCacheSize = 10;
-const wcvCache = new Map<string, TermoveTabView>();
 
 export function setMaxTabCacheSize(size: number) {
     console.log("setMaxTabCacheSize", size);
     MaxCacheSize = size;
 }
 
+export function getMaxTabCacheSize(): number {
+    return MaxCacheSize;
+}
+
 export function getTermoveTabView(waveTabId: string): TermoveTabView | undefined {
-    const rtn = wcvCache.get(waveTabId);
-    if (rtn) {
-        rtn.lastUsedTs = Date.now();
+    if (!waveTabId) {
+        return undefined;
     }
-    return rtn;
-}
-
-function tryEvictEntry(waveTabId: string): boolean {
-    const tabView = wcvCache.get(waveTabId);
-    if (!tabView) {
-        return false;
-    }
-    if (tabView.isActiveTab) {
-        return false;
-    }
-    const lastUsedDiff = Date.now() - tabView.lastUsedTs;
-    if (lastUsedDiff < 1000) {
-        return false;
-    }
-    const ww = getTermoveWindowById(tabView.waveWindowId);
-    if (!ww) {
-        // this shouldn't happen, but if it does, just destroy the tabview
-        console.log("[error] TermoveWindow not found for TermoveTabView", tabView.waveTabId);
-        tabView.destroy();
-        return true;
-    } else {
-        // will trigger a destroy on the tabview
-        ww.removeTabView(tabView.waveTabId, false);
-        return true;
-    }
-}
-
-function checkAndEvictCache(): void {
-    if (wcvCache.size <= MaxCacheSize) {
-        return;
-    }
-    const sorted = Array.from(wcvCache.values()).sort((a, b) => {
-        // Prioritize entries which are active
-        if (a.isActiveTab && !b.isActiveTab) {
-            return -1;
+    for (const tabView of wcIdToTermoveTabMap.values()) {
+        if (tabView.waveTabId === waveTabId || tabView.hasLoadedTab(waveTabId)) {
+            tabView.lastUsedTs = Date.now();
+            return tabView;
         }
-        // Otherwise, sort by lastUsedTs
-        return a.lastUsedTs - b.lastUsedTs;
-    });
-    for (let i = 0; i < sorted.length - MaxCacheSize; i++) {
-        tryEvictEntry(sorted[i].waveTabId);
     }
+    return undefined;
 }
 
 export function clearTabCache() {
-    const wcVals = Array.from(wcvCache.values());
-    for (let i = 0; i < wcVals.length; i++) {
-        const tabView = wcVals[i];
-        tryEvictEntry(tabView.waveTabId);
+    for (const tabView of wcIdToTermoveTabMap.values()) {
+        tabView.clearInactiveLoadedTabs();
     }
 }
 
-// returns [tabview, initialized]
+// returns [tabview, initialized] — reuses a single WebContentsView per TermoveBrowserWindow
 export async function getOrCreateWebViewForTab(waveWindowId: string, tabId: string): Promise<[TermoveTabView, boolean]> {
-    let tabView = getTermoveTabView(tabId);
-    if (tabView) {
-        return [tabView, true];
+    const existing = windowIdToTermoveTabMap.get(waveWindowId);
+    if (existing && !existing.isDestroyed && !existing.webContents.isDestroyed()) {
+        existing.lastUsedTs = Date.now();
+        existing.waveTabId = tabId;
+        if (existing.savedInitOpts) {
+            existing.savedInitOpts = {
+                ...existing.savedInitOpts,
+                tabId,
+                activate: true,
+            };
+        }
+        return [existing, existing.isInitialized];
     }
     const fullConfig = await RpcApi.GetFullConfigCommand(ElectronWshClient);
-    tabView = getSpareTab(fullConfig);
+    const tabView = new TermoveTabView(fullConfig);
     tabView.waveWindowId = waveWindowId;
     tabView.lastUsedTs = Date.now();
-    setTermoveTabView(tabId, tabView);
     tabView.waveTabId = tabId;
+    windowIdToTermoveTabMap.set(waveWindowId, tabView);
     tabView.webContents.on("will-prevent-unload", (event) => {
         const choice = dialog.showMessageBoxSync({
-            type: "warning", buttons: ["Keep editing", "Discard and continue"], defaultId: 0, cancelId: 0,
-            message: "This tab contains unsaved edits. Discard them and continue?",
+            type: "warning",
+            buttons: [
+                emainText("Keep editing", "继续编辑"),
+                emainText("Discard and continue", "放弃更改并继续"),
+            ],
+            defaultId: 0,
+            cancelId: 0,
+            message: emainText(
+                "This tab contains unsaved edits. Discard them and continue?",
+                "此标签页包含未保存的更改。放弃这些更改并继续吗？"
+            ),
         });
         if (choice === 1) event.preventDefault();
     });
     tabView.webContents.on("will-navigate", shNavHandler);
     tabView.webContents.on("will-frame-navigate", shFrameNavHandler);
-    tabView.webContents.on("did-attach-webview", (event, wc) => {
+    tabView.webContents.on("did-attach-webview", (_event, wc) => {
         wc.setWindowOpenHandler((details) => {
             if (wc == null || wc.isDestroyed() || tabView.webContents == null || tabView.webContents.isDestroyed()) {
                 return { action: "deny" };
@@ -351,7 +388,6 @@ export async function getOrCreateWebViewForTab(waveWindowId: string, tabId: stri
     });
     tabView.webContents.on("before-input-event", (e, input) => {
         const waveEvent = adaptFromElectronKeyEvent(input);
-        // console.log("WIN bie", tabView.waveTabId.substring(0, 8), waveEvent.type, waveEvent.code);
         handleCtrlShiftState(tabView.webContents, waveEvent);
         setWasActive(true);
         if (input.type == "keyDown" && tabView.keyboardChordMode) {
@@ -368,7 +404,7 @@ export async function getOrCreateWebViewForTab(waveWindowId: string, tabId: stri
             }
         }
     });
-    tabView.webContents.setWindowOpenHandler(({ url, frameName }) => {
+    tabView.webContents.setWindowOpenHandler(({ url }) => {
         if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("file://")) {
             console.log("openExternal fallback", url);
             shell.openExternal(url);
@@ -381,41 +417,4 @@ export async function getOrCreateWebViewForTab(waveWindowId: string, tabId: stri
     });
     configureAuthKeyRequestInjection(tabView.webContents.session);
     return [tabView, false];
-}
-
-export function setTermoveTabView(waveTabId: string, wcv: TermoveTabView): void {
-    if (waveTabId == null) {
-        return;
-    }
-    wcvCache.set(waveTabId, wcv);
-    checkAndEvictCache();
-}
-
-function removeTermoveTabView(waveTabId: string): void {
-    if (waveTabId == null) {
-        return;
-    }
-    wcvCache.delete(waveTabId);
-}
-
-let HotSpareTab: TermoveTabView = null;
-
-export function ensureHotSpareTab(fullConfig: FullConfigType) {
-    console.log("ensureHotSpareTab");
-    if (HotSpareTab == null) {
-        HotSpareTab = new TermoveTabView(fullConfig);
-    }
-}
-
-export function getSpareTab(fullConfig: FullConfigType): TermoveTabView {
-    setTimeout(() => ensureHotSpareTab(fullConfig), 500);
-    if (HotSpareTab != null) {
-        const rtn = HotSpareTab;
-        HotSpareTab = null;
-        console.log("getSpareTab: returning hotspare");
-        return rtn;
-    } else {
-        console.log("getSpareTab: creating new tab");
-        return new TermoveTabView(fullConfig);
-    }
 }

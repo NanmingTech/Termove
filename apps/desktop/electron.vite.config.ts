@@ -135,15 +135,36 @@ export default defineConfig({
                 },
                 output: {
                     manualChunks(id) {
+                        if (id.includes("vite/preload-helper") || id.includes("commonjsHelpers")) {
+                            return "vendor-core";
+                        }
                         const p = id.replace(/\\/g, "/");
                         if (p.includes("node_modules/monaco") || p.includes("node_modules/@monaco")) return "monaco";
-                        if (p.includes("node_modules/mermaid") || p.includes("node_modules/@mermaid")) return "mermaid";
+                        if (
+                            p.includes("node_modules/mermaid") ||
+                            p.includes("node_modules/@mermaid") ||
+                            p.includes("node_modules/cytoscape") ||
+                            p.includes("node_modules/@cytoscape")
+                        )
+                            return "mermaid";
                         if (p.includes("node_modules/katex") || p.includes("node_modules/@katex")) return "katex";
                         if (p.includes("node_modules/shiki") || p.includes("node_modules/@shiki")) {
                             return "shiki";
                         }
-                        if (p.includes("node_modules/cytoscape") || p.includes("node_modules/@cytoscape"))
-                            return "cytoscape";
+                        if (
+                            p.includes("node_modules/react/") ||
+                            p.includes("node_modules/react-dom/") ||
+                            p.includes("node_modules/scheduler/") ||
+                            p.includes("node_modules/jotai/") ||
+                            p.includes("node_modules/@xterm/") ||
+                            p.includes("node_modules/dayjs/") ||
+                            p.includes("node_modules/uuid/") ||
+                            p.includes("node_modules/semver/") ||
+                            p.includes("node_modules/clsx/") ||
+                            p.includes("node_modules/throttle-debounce/")
+                        ) {
+                            return "vendor-core";
+                        }
                         return undefined;
                     },
                 },

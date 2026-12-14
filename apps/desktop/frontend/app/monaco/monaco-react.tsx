@@ -7,8 +7,20 @@ import * as monaco from "monaco-editor";
 import { useEffect, useRef } from "react";
 import { debounce } from "throttle-debounce";
 
+let monacoInstanceSeq = 0;
+
+function makeEditorUri(prefix: string, path: string): monaco.Uri {
+    const encoded = encodeURIComponent(path);
+    const primary = monaco.Uri.parse(`wave://${prefix}/${encoded}`);
+    if (!monaco.editor.getModel(primary)) {
+        return primary;
+    }
+    monacoInstanceSeq += 1;
+    return monaco.Uri.parse(`wave://${prefix}/${monacoInstanceSeq}/${encoded}`);
+}
+
 function createModel(value: string, path: string, language?: string) {
-    const uri = monaco.Uri.parse(`wave://editor/${encodeURIComponent(path)}`);
+    const uri = makeEditorUri("editor", path);
     return monaco.editor.createModel(value, language, uri);
 }
 
@@ -71,7 +83,9 @@ export function MonacoCodeEditor({ text, readonly, language, onChange, onMount, 
         if (!editor || !el) return;
 
         const debouncedLayout = debounce(100, () => {
-            editor.layout();
+            if (el.clientWidth > 0 && el.clientHeight > 0) {
+                editor.layout();
+            }
         });
         const resizeObserver = new ResizeObserver(debouncedLayout);
         resizeObserver.observe(el);
@@ -135,8 +149,8 @@ export function MonacoDiffViewer({ original, modified, language, path, options }
         const el = divRef.current;
         if (!el) return;
 
-        const origUri = monaco.Uri.parse(`wave://diff/original/${encodeURIComponent(path)}`);
-        const modUri = monaco.Uri.parse(`wave://diff/modified/${encodeURIComponent(path)}`);
+        const origUri = makeEditorUri("diff/original", path);
+        const modUri = makeEditorUri("diff/modified", path);
 
         const originalModel = monaco.editor.createModel(original, language, origUri);
         const modifiedModel = monaco.editor.createModel(modified, language, modUri);
@@ -161,7 +175,9 @@ export function MonacoDiffViewer({ original, modified, language, path, options }
         if (!diff || !el) return;
 
         const debouncedLayout = debounce(100, () => {
-            diff.layout();
+            if (el.clientWidth > 0 && el.clientHeight > 0) {
+                diff.layout();
+            }
         });
         const resizeObserver = new ResizeObserver(debouncedLayout);
         resizeObserver.observe(el);

@@ -137,13 +137,35 @@ const FeaturesPage = () => {
         }, 10);
     };
 
-    return <section className="flex flex-col gap-4">
-        <h2 className="text-xl">{t("Getting started", "入门")} </h2>
-        <p><strong>Files</strong>{t(" is on the left. Choose a folder or connect to a saved host.", " 在左侧，可选择目录或连接已保存的主机。")} </p>
-        <p>{t("Open ", "打开")}<strong>Termove AI</strong>{t(" on the right to sign in to your own Codex, add a personal API key or choose a local model.", " 在右侧，可登录个人 Codex、添加个人 API Key 或选择本地模型。")} </p>
-        <p>{t("Open ", "打开")}<strong>Sessions</strong>{t(" to preview a persistent session and pair a phone. Taking control requires confirmation.", " 可预览持久会话并配对手机，接管前会询问。")} </p>
-        <Button onClick={handleComplete}>{t("Open terminal", "打开终端")} </Button>
-    </section>;
+    return (
+        <section className="flex flex-col gap-4">
+            <h2 className="text-xl">{t("Getting started", "入门")}</h2>
+            <p>
+                <strong>{t("Files", "文件")}</strong>
+                {t(
+                    " is on the left. Choose a folder or connect to a saved host.",
+                    " 在左侧，可选择目录或连接已保存的主机。"
+                )}
+            </p>
+            <p>
+                {t("Open ", "打开")}
+                <strong>Termove AI</strong>
+                {t(
+                    " on the right to sign in to your own Codex, add a personal API key or choose a local model.",
+                    " 在右侧，可登录个人 Codex、添加个人 API Key 或选择本地模型。"
+                )}
+            </p>
+            <p>
+                {t("Open ", "打开")}
+                <strong>{t("Sessions", "会话")}</strong>
+                {t(
+                    " to preview a persistent session and pair a phone. Taking control requires confirmation.",
+                    " 可预览持久会话并配对手机，接管前会询问。"
+                )}
+            </p>
+            <Button onClick={handleComplete}>{t("Open terminal", "打开终端")}</Button>
+        </section>
+    );
 };
 
 const NewInstallOnboardingModal = () => {

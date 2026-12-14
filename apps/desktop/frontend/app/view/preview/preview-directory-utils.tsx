@@ -1,7 +1,8 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import { uiText } from "@/app/store/ui-language";
+import { bumpFilesRefreshVersion } from "@/app/store/files-refresh";
+import { isUiChinese, uiText } from "@/app/store/ui-language";
 import { type CreateBlockPlacement } from "@/app/store/block-placement";
 import { createBlock } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
@@ -58,7 +59,7 @@ function padDay(day: number) {
     return String(day).padStart(2, " ");
 }
 
-export function getLastModifiedTime(unixMillis: number): string {
+export function getLastModifiedTime(unixMillis: number, isChinese = isUiChinese()): string {
     const file = dayjs(unixMillis);
     const now = dayjs();
 
@@ -66,6 +67,9 @@ export function getLastModifiedTime(unixMillis: number): string {
     const time = file.format("HH:mm");
 
     if (now.isSame(file, "year")) {
+        if (isChinese) {
+            return `${file.format("MM-DD")} ${time}`;
+        }
         return `${file.format("MMM")} ${day} ${time}`;
     }
 
@@ -164,6 +168,7 @@ export function handleRename(
             setErrorMsg(errorMsg);
         }
         model.refreshCallback();
+        bumpFilesRefreshVersion();
     });
 }
 
@@ -206,6 +211,7 @@ export function handleFileDelete(
             setErrorMsg(errorMsg);
         }
         model.refreshCallback();
+        bumpFilesRefreshVersion();
     });
 }
 

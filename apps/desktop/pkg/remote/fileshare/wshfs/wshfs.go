@@ -10,12 +10,16 @@ import (
 	"io"
 	"log"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/remote/connparse"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/remote/relayconn"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc/wshclient"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshutil"
+	"github.com/NanmingTech/Termove/protocols/sessionhost/filework"
+	"github.com/google/uuid"
 )
 
 const (
@@ -48,6 +52,15 @@ func Read(ctx context.Context, data wshrpc.FileData) (*wshrpc.FileData, error) {
 	conn, err := parseConnection(ctx, data.Info.Path)
 	if err != nil {
 		return nil, err
+	}
+	if _, isRelay := relayconn.IsRelayConn(conn.Host); isRelay {
+		return relayReadData(ctx, conn.Host, conn.Path, data.At)
+	}
+	if sess, useSftp, sftpErr := getDirectSftpSession(ctx, conn.Host); useSftp {
+		if sftpErr != nil {
+			return nil, sftpErr
+		}
+		return sess.readData(conn.Path, data.At)
 	}
 	broker := RpcClient.StreamBroker
 	if broker == nil {
@@ -94,6 +107,10 @@ func GetConnectionRouteId(ctx context.Context, path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	isSftp, isRelay := isDirectProviderConn(ctx, conn)
+	if (isSftp || isRelay) && RpcClientRouteId != "" {
+		return RpcClientRouteId, nil
+	}
 	return wshutil.MakeConnectionRouteId(conn.Host), nil
 }
 
@@ -105,6 +122,15 @@ func FileStream(ctx context.Context, data wshrpc.CommandFileStreamData) (*wshrpc
 	conn, err := parseConnection(ctx, data.Info.Path)
 	if err != nil {
 		return nil, err
+	}
+	if _, isRelay := relayconn.IsRelayConn(conn.Host); isRelay {
+		return relayFileStream(ctx, conn.Host, conn.Path, data.ByteRange, data.StreamMeta)
+	}
+	if sess, useSftp, sftpErr := getDirectSftpSession(ctx, conn.Host); useSftp {
+		if sftpErr != nil {
+			return nil, sftpErr
+		}
+		return sess.fileStream(ctx, conn.Path, data.ByteRange, data.StreamMeta)
 	}
 	remoteData := wshrpc.CommandRemoteFileStreamData{
 		Path:       conn.Path,
@@ -121,7 +147,7 @@ func ListEntries(ctx context.Context, path string, opts *wshrpc.FileListOpts) ([
 		return nil, err
 	}
 	var entries []*wshrpc.FileInfo
-	rtnCh := listEntriesStream(conn, opts)
+	rtnCh := listEntriesStream(ctx, conn, opts)
 	for respUnion := range rtnCh {
 		if respUnion.Error != nil {
 			return nil, respUnion.Error
@@ -138,10 +164,19 @@ func ListEntriesStream(ctx context.Context, path string, opts *wshrpc.FileListOp
 	if err != nil {
 		return wshutil.SendErrCh[wshrpc.CommandRemoteListEntriesRtnData](err)
 	}
-	return listEntriesStream(conn, opts)
+	return listEntriesStream(ctx, conn, opts)
 }
 
-func listEntriesStream(conn *connparse.Connection, opts *wshrpc.FileListOpts) <-chan wshrpc.RespOrErrorUnion[wshrpc.CommandRemoteListEntriesRtnData] {
+func listEntriesStream(ctx context.Context, conn *connparse.Connection, opts *wshrpc.FileListOpts) <-chan wshrpc.RespOrErrorUnion[wshrpc.CommandRemoteListEntriesRtnData] {
+	if _, isRelay := relayconn.IsRelayConn(conn.Host); isRelay {
+		return relayListEntriesStream(ctx, conn.Host, conn.Path, opts)
+	}
+	if sess, useSftp, sftpErr := getDirectSftpSession(ctx, conn.Host); useSftp {
+		if sftpErr != nil {
+			return wshutil.SendErrCh[wshrpc.CommandRemoteListEntriesRtnData](sftpErr)
+		}
+		return sess.listEntriesStream(ctx, conn.Path, opts)
+	}
 	return wshclient.RemoteListEntriesCommand(RpcClient, wshrpc.CommandRemoteListEntriesData{Path: conn.Path, Opts: opts}, &wshrpc.RpcOpts{Route: wshutil.MakeConnectionRouteId(conn.Host)})
 }
 
@@ -151,10 +186,19 @@ func Stat(ctx context.Context, path string) (*wshrpc.FileInfo, error) {
 	if err != nil {
 		return nil, err
 	}
-	return stat(conn)
+	return stat(ctx, conn)
 }
 
-func stat(conn *connparse.Connection) (*wshrpc.FileInfo, error) {
+func stat(ctx context.Context, conn *connparse.Connection) (*wshrpc.FileInfo, error) {
+	if _, isRelay := relayconn.IsRelayConn(conn.Host); isRelay {
+		return relayStat(ctx, conn.Host, conn.Path)
+	}
+	if sess, useSftp, sftpErr := getDirectSftpSession(ctx, conn.Host); useSftp {
+		if sftpErr != nil {
+			return nil, sftpErr
+		}
+		return sess.stat(conn.Path)
+	}
 	return wshclient.RemoteFileInfoCommand(RpcClient, conn.Path, &wshrpc.RpcOpts{Route: wshutil.MakeConnectionRouteId(conn.Host)})
 }
 
@@ -180,6 +224,15 @@ func PutFile(ctx context.Context, data wshrpc.FileData) error {
 	info.Path = conn.Path
 	info.Opts.Truncate = true
 	data.Info = info
+	if _, isRelay := relayconn.IsRelayConn(conn.Host); isRelay {
+		return relayWriteFile(ctx, conn.Host, data)
+	}
+	if sess, useSftp, sftpErr := getDirectSftpSession(ctx, conn.Host); useSftp {
+		if sftpErr != nil {
+			return sftpErr
+		}
+		return sess.writeFile(data)
+	}
 	return wshclient.RemoteWriteFileCommand(RpcClient, data, &wshrpc.RpcOpts{Route: wshutil.MakeConnectionRouteId(conn.Host)})
 }
 
@@ -205,6 +258,15 @@ func Append(ctx context.Context, data wshrpc.FileData) error {
 	info.Path = conn.Path
 	info.Opts.Append = true
 	data.Info = info
+	if _, isRelay := relayconn.IsRelayConn(conn.Host); isRelay {
+		return relayWriteFile(ctx, conn.Host, data)
+	}
+	if sess, useSftp, sftpErr := getDirectSftpSession(ctx, conn.Host); useSftp {
+		if sftpErr != nil {
+			return sftpErr
+		}
+		return sess.writeFile(data)
+	}
 	return wshclient.RemoteWriteFileCommand(RpcClient, data, &wshrpc.RpcOpts{Route: wshutil.MakeConnectionRouteId(conn.Host)})
 }
 
@@ -213,6 +275,15 @@ func Mkdir(ctx context.Context, path string) error {
 	conn, err := parseConnection(ctx, path)
 	if err != nil {
 		return err
+	}
+	if _, isRelay := relayconn.IsRelayConn(conn.Host); isRelay {
+		return relayMkdir(ctx, conn.Host, conn.Path)
+	}
+	if sess, useSftp, sftpErr := getDirectSftpSession(ctx, conn.Host); useSftp {
+		if sftpErr != nil {
+			return sftpErr
+		}
+		return sess.mkdir(conn.Path)
 	}
 	return wshclient.RemoteMkdirCommand(RpcClient, conn.Path, &wshrpc.RpcOpts{Route: wshutil.MakeConnectionRouteId(conn.Host)})
 }
@@ -231,14 +302,15 @@ func Move(ctx context.Context, data wshrpc.CommandFileCopyData) error {
 	if err != nil {
 		return fmt.Errorf("error parsing destination connection: %w", err)
 	}
+	destHasSlash := strings.HasSuffix(data.DestUri, "/")
 	if srcConn.Host != destConn.Host {
-		isDir, err := copyInternal(srcConn, destConn, opts)
+		isDir, err := copyInternal(ctx, srcConn, destConn, destHasSlash, opts)
 		if err != nil {
 			return fmt.Errorf("cannot copy %q to %q: %w", data.SrcUri, data.DestUri, err)
 		}
-		return delete_(srcConn, opts.Recursive && isDir)
+		return delete_(ctx, srcConn, opts.Recursive && isDir)
 	}
-	return moveInternal(srcConn, destConn, opts)
+	return moveInternal(ctx, srcConn, destConn, destHasSlash, opts)
 }
 
 func Copy(ctx context.Context, data wshrpc.CommandFileCopyData) error {
@@ -255,7 +327,7 @@ func Copy(ctx context.Context, data wshrpc.CommandFileCopyData) error {
 	if err != nil {
 		return fmt.Errorf("error parsing destination connection: %w", err)
 	}
-	_, err = copyInternal(srcConn, destConn, opts)
+	_, err = copyInternal(ctx, srcConn, destConn, strings.HasSuffix(data.DestUri, "/"), opts)
 	return err
 }
 
@@ -265,10 +337,19 @@ func Delete(ctx context.Context, data wshrpc.CommandDeleteFileData) error {
 	if err != nil {
 		return err
 	}
-	return delete_(conn, data.Recursive)
+	return delete_(ctx, conn, data.Recursive)
 }
 
-func delete_(conn *connparse.Connection, recursive bool) error {
+func delete_(ctx context.Context, conn *connparse.Connection, recursive bool) error {
+	if _, isRelay := relayconn.IsRelayConn(conn.Host); isRelay {
+		return relayDelete(ctx, conn.Host, conn.Path, recursive)
+	}
+	if sess, useSftp, sftpErr := getDirectSftpSession(ctx, conn.Host); useSftp {
+		if sftpErr != nil {
+			return sftpErr
+		}
+		return sess.deletePath(conn.Path, recursive)
+	}
 	return wshclient.RemoteFileDeleteCommand(RpcClient, wshrpc.CommandDeleteFileData{Path: conn.Path, Recursive: recursive}, &wshrpc.RpcOpts{Route: wshutil.MakeConnectionRouteId(conn.Host)})
 }
 
@@ -278,15 +359,33 @@ func Join(ctx context.Context, path string, parts ...string) (*wshrpc.FileInfo, 
 	if err != nil {
 		return nil, err
 	}
+	if _, isRelay := relayconn.IsRelayConn(conn.Host); isRelay {
+		return relayJoin(ctx, conn.Host, conn.Path, parts...)
+	}
+	if sess, useSftp, sftpErr := getDirectSftpSession(ctx, conn.Host); useSftp {
+		if sftpErr != nil {
+			return nil, sftpErr
+		}
+		return sess.joinPaths(conn.Path, parts...)
+	}
 	return wshclient.RemoteFileJoinCommand(RpcClient, append([]string{conn.Path}, parts...), &wshrpc.RpcOpts{Route: wshutil.MakeConnectionRouteId(conn.Host)})
 }
 
-func moveInternal(srcConn, destConn *connparse.Connection, opts *wshrpc.FileCopyOpts) error {
+func moveInternal(ctx context.Context, srcConn, destConn *connparse.Connection, destHasSlash bool, opts *wshrpc.FileCopyOpts) error {
 	if srcConn.Host != destConn.Host {
 		return fmt.Errorf("move internal, src and dest hosts do not match")
 	}
 	if opts == nil {
 		opts = &wshrpc.FileCopyOpts{}
+	}
+	if _, isRelay := relayconn.IsRelayConn(destConn.Host); isRelay {
+		return relayMoveSameHost(ctx, destConn.Host, srcConn.Path, destConn.Path, destHasSlash, opts)
+	}
+	if sess, useSftp, sftpErr := getDirectSftpSession(ctx, destConn.Host); useSftp {
+		if sftpErr != nil {
+			return sftpErr
+		}
+		return sess.moveSameHost(srcConn.Path, destConn.Path, destHasSlash, opts)
 	}
 	timeout := opts.Timeout
 	if timeout == 0 {
@@ -295,9 +394,137 @@ func moveInternal(srcConn, destConn *connparse.Connection, opts *wshrpc.FileCopy
 	return wshclient.RemoteFileMoveCommand(RpcClient, wshrpc.CommandFileCopyData{SrcUri: srcConn.GetFullURI(), DestUri: destConn.GetFullURI(), Opts: opts}, &wshrpc.RpcOpts{Route: wshutil.MakeConnectionRouteId(destConn.Host), Timeout: timeout})
 }
 
-func copyInternal(srcConn, destConn *connparse.Connection, opts *wshrpc.FileCopyOpts) (bool, error) {
+func joinUriPath(dirPath, name string) string {
+	cleanedDir := strings.TrimSuffix(strings.ReplaceAll(dirPath, `\`, "/"), "/")
+	if cleanedDir == "" || cleanedDir == "/" {
+		return "/" + name
+	}
+	return cleanedDir + "/" + name
+}
+
+func copyViaDirectProviders(ctx context.Context, srcConn, destConn *connparse.Connection, destHasSlash bool, opts *wshrpc.FileCopyOpts) (bool, error) {
+	if opts != nil && opts.Overwrite && opts.Merge {
+		return false, fmt.Errorf("cannot specify both overwrite and merge")
+	}
+	if opts != nil && opts.Recursive {
+		return false, fmt.Errorf("directory copying is not supported")
+	}
+	srcInfo, err := stat(ctx, srcConn)
+	if err != nil {
+		return false, err
+	}
+	if srcInfo == nil || srcInfo.NotFound {
+		return false, fmt.Errorf("source file %q does not exist", srcConn.GetFullURI())
+	}
+	if srcInfo.IsDir {
+		return false, fmt.Errorf("copying directories is not supported")
+	}
+	if srcInfo.Size > RemoteFileTransferSizeLimit {
+		return false, fmt.Errorf("file %q size %d exceeds transfer limit of %d bytes", srcConn.GetFullURI(), srcInfo.Size, RemoteFileTransferSizeLimit)
+	}
+
+	destInfo, err := stat(ctx, destConn)
+	if err != nil {
+		return false, err
+	}
+	finalDestPath := destConn.Path
+	destDir := destInfo.Dir
+	if (!destInfo.NotFound && destInfo.IsDir) || destHasSlash {
+		baseDir := destInfo.Path
+		if baseDir == "" {
+			baseDir = destConn.Path
+		}
+		finalDestPath = joinUriPath(baseDir, srcInfo.Name)
+		destDir = baseDir
+	}
+
+	finalDestConn := &connparse.Connection{
+		Scheme: destConn.Scheme,
+		Host:   destConn.Host,
+		Path:   finalDestPath,
+	}
+	finalInfo, err := stat(ctx, finalDestConn)
+	if err != nil {
+		return false, err
+	}
+	if !finalInfo.NotFound {
+		if finalInfo.IsDir {
+			return false, fmt.Errorf("destination is a directory")
+		}
+		if opts == nil || !opts.Overwrite {
+			return false, fmt.Errorf(OverwriteRequiredError, finalInfo.Path)
+		}
+	}
+	if destDir == "" {
+		destDir = finalInfo.Dir
+	}
+
+	stagingName := filework.UploadPartPrefix + strings.ToLower(uuid.NewString()) + filework.UploadPartSuffix
+	stagingConn := &connparse.Connection{
+		Scheme: destConn.Scheme,
+		Host:   destConn.Host,
+		Path:   joinUriPath(destDir, stagingName),
+	}
+	stagingUri := stagingConn.GetFullURI()
+	srcUri := srcConn.GetFullURI()
+	cleanupStaging := func() {
+		_ = Delete(context.Background(), wshrpc.CommandDeleteFileData{Path: stagingUri, Recursive: false})
+	}
+
+	if srcInfo.Size == 0 {
+		if err := PutFile(ctx, wshrpc.FileData{Info: &wshrpc.FileInfo{Path: stagingUri}, Data64: ""}); err != nil {
+			cleanupStaging()
+			return false, err
+		}
+	} else {
+		const copyChunkSize = 1024 * 1024
+		for offset := int64(0); offset < srcInfo.Size; offset += copyChunkSize {
+			ask := int(min(int64(copyChunkSize), srcInfo.Size-offset))
+			chunkData, readErr := Read(ctx, wshrpc.FileData{
+				Info: &wshrpc.FileInfo{Path: srcUri},
+				At:   &wshrpc.FileDataAt{Offset: offset, Size: ask},
+			})
+			if readErr != nil {
+				cleanupStaging()
+				return false, readErr
+			}
+			var writeErr error
+			if offset == 0 {
+				writeErr = PutFile(ctx, wshrpc.FileData{
+					Info:   &wshrpc.FileInfo{Path: stagingUri},
+					Data64: chunkData.Data64,
+				})
+			} else {
+				writeErr = Append(ctx, wshrpc.FileData{
+					Info:   &wshrpc.FileInfo{Path: stagingUri},
+					Data64: chunkData.Data64,
+				})
+			}
+			if writeErr != nil {
+				cleanupStaging()
+				return false, writeErr
+			}
+		}
+	}
+
+	if err := moveInternal(ctx, stagingConn, finalDestConn, false, &wshrpc.FileCopyOpts{
+		Overwrite: opts != nil && opts.Overwrite,
+		Timeout:   opts.Timeout,
+	}); err != nil {
+		cleanupStaging()
+		return false, err
+	}
+	return false, nil
+}
+
+func copyInternal(ctx context.Context, srcConn, destConn *connparse.Connection, destHasSlash bool, opts *wshrpc.FileCopyOpts) (bool, error) {
 	if opts == nil {
 		opts = &wshrpc.FileCopyOpts{}
+	}
+	srcSftp, srcRelay := isDirectProviderConn(ctx, srcConn)
+	destSftp, destRelay := isDirectProviderConn(ctx, destConn)
+	if srcSftp || srcRelay || destSftp || destRelay {
+		return copyViaDirectProviders(ctx, srcConn, destConn, destHasSlash, opts)
 	}
 	timeout := opts.Timeout
 	if timeout == 0 {

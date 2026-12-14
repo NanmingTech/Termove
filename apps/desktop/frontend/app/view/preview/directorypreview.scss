@@ -6,6 +6,7 @@
     flex-direction: column;
     position: relative;
     height: 100%;
+    container-type: inline-size;
     --min-row-width: 35rem;
 
     &.dir-native-drop-active {
@@ -432,7 +433,20 @@
                 minmax(var(--dir-tree-size-min-width), var(--dir-tree-size-width));
             grid-column: 2 / 4;
         }
+    }
 
+    @container (max-width: 390px) {
+        .dir-tree-panel {
+            --dir-tree-name-min-width: 132px;
+            --dir-tree-modified-width: 84px;
+            --dir-tree-modified-track-width: 84px;
+            --dir-tree-size-min-width: 44px;
+            --dir-tree-size-width: 46px;
+        }
+
+        .dir-tree-head-name .dir-tree-head-sort-button {
+            padding-left: 28px;
+        }
     }
 
 }

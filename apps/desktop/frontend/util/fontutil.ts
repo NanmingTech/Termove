@@ -1,19 +1,19 @@
-// Copyright 2025, Command Line Inc.
+// Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
 let isJetBrainsMonoLoaded = false;
-let isHackFontLoaded = false;
 let isHackNerdFontLoaded = false;
 let isInterFontLoaded = false;
+let primaryFontsPromise: Promise<unknown> | null = null;
 
 function addToFontFaceSet(fontFaceSet: FontFaceSet, fontFace: FontFace) {
     // any cast to work around typing issue
     (fontFaceSet as any).add(fontFace);
 }
 
-function loadJetBrainsMonoFont() {
+function loadJetBrainsMonoFont(): Promise<FontFace> | null {
     if (isJetBrainsMonoLoaded) {
-        return;
+        return null;
     }
     isJetBrainsMonoLoaded = true;
     const jbmFontNormal = new FontFace("JetBrains Mono", "url('fonts/jetbrains-mono-v13-latin-regular.woff2')", {
@@ -31,16 +31,17 @@ function loadJetBrainsMonoFont() {
     addToFontFaceSet(document.fonts, jbmFontNormal);
     addToFontFaceSet(document.fonts, jbmFont200);
     addToFontFaceSet(document.fonts, jbmFont700);
-    jbmFontNormal.load();
-    jbmFont200.load();
-    jbmFont700.load();
+    const primary = jbmFontNormal.load();
+    void jbmFont200.load();
+    void jbmFont700.load();
+    return primary;
 }
 
-function loadHackNerdFont() {
+function loadHackNerdFont(): Promise<FontFace> | null {
     if (isHackNerdFontLoaded) {
-        return;
+        return null;
     }
-    isHackFontLoaded = true;
+    isHackNerdFontLoaded = true;
     const hackRegular = new FontFace("Hack", "url('fonts/hacknerdmono-regular.ttf')", {
         style: "normal",
         weight: "400",
@@ -61,15 +62,16 @@ function loadHackNerdFont() {
     addToFontFaceSet(document.fonts, hackBold);
     addToFontFaceSet(document.fonts, hackItalic);
     addToFontFaceSet(document.fonts, hackBoldItalic);
-    hackRegular.load();
-    hackBold.load();
-    hackItalic.load();
-    hackBoldItalic.load();
+    const primary = hackRegular.load();
+    void hackBold.load();
+    void hackItalic.load();
+    void hackBoldItalic.load();
+    return primary;
 }
 
-function loadInterFont() {
+function loadInterFont(): Promise<FontFace> | null {
     if (isInterFontLoaded) {
-        return;
+        return null;
     }
     isInterFontLoaded = true;
     const interFont = new FontFace("Inter", "url('fonts/inter-variable.woff2')", {
@@ -77,13 +79,15 @@ function loadInterFont() {
         weight: "100 900",
     });
     addToFontFaceSet(document.fonts, interFont);
-    interFont.load();
+    return interFont.load();
 }
 
-function loadFonts() {
-    loadInterFont();
-    loadJetBrainsMonoFont();
-    loadHackNerdFont();
+function loadFonts(): Promise<unknown> {
+    if (primaryFontsPromise == null) {
+        const pending = [loadInterFont(), loadJetBrainsMonoFont(), loadHackNerdFont()].filter(Boolean);
+        primaryFontsPromise = Promise.allSettled(pending);
+    }
+    return primaryFontsPromise;
 }
 
 export { loadFonts };

@@ -2,6 +2,7 @@ import type { WebContents } from "electron";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
+import { emainText } from "./emain-i18n";
 
 type Waiter = { resolve: (v: unknown) => void; reject: (error: Error) => void; timer: NodeJS.Timeout };
 const sessions = new Map<string, SftpSession>();
@@ -15,7 +16,8 @@ export class SftpSession {
     constructor(
         helper: string,
         argv: string[],
-        readonly owner: WebContents
+        readonly owner: WebContents,
+        readonly ownerTabId?: string
     ) {
         this.child = spawn(helper, ["sftp-bridge", ...argv], { stdio: "pipe", windowsHide: true });
         this.ready = this.wait(0);
@@ -28,7 +30,15 @@ export class SftpSession {
         this.child.stdin.on("error", (err) => this.fail(err));
         this.child.once("error", (err) => this.fail(err));
         this.child.once("close", (code) =>
-            this.fail(Error(this.stderr.trim() || "SFTP disconnected (" + code + "). Connect again to retry."))
+            this.fail(
+                Error(
+                    this.stderr.trim() ||
+                        emainText(
+                            "SFTP disconnected (" + code + "). Connect again to retry.",
+                            "SFTP 已断开（退出码 " + code + "），请重新连接后重试。"
+                        )
+                )
+            )
         );
         createInterface({ input: this.child.stdout }).on("line", (line) => {
             try {
@@ -40,7 +50,7 @@ export class SftpSession {
                 if (reply.error) waiter.reject(Error(reply.error));
                 else waiter.resolve(reply.value);
             } catch {
-                this.fail(Error("Unexpected response from the local SFTP client."));
+                this.fail(Error(emainText("Unexpected response from the local SFTP client.", "本地 SFTP 客户端返回了异常响应。")));
                 this.child.kill();
             }
         });
@@ -48,7 +58,7 @@ export class SftpSession {
     private wait(id: number) {
         return new Promise<unknown>((resolve, reject) => {
             const timer = setTimeout(() => {
-                this.fail(Error("SFTP timed out. Reconnect and retry."));
+                this.fail(Error(emainText("SFTP timed out. Reconnect and retry.", "SFTP 操作超时，请重新连接后重试。")));
                 this.child.kill();
             }, 45000);
             this.pending.set(id, { resolve, reject, timer });
@@ -65,14 +75,14 @@ export class SftpSession {
         this.owner.removeListener("render-process-gone", this.close);
     }
     request(operation: SftpOperation) {
-        if (this.pending.size >= 20) throw Error("The SFTP connection is busy.");
+        if (this.pending.size >= 20) throw Error(emainText("The SFTP connection is busy.", "当前 SFTP 连接正忙，请稍候。"));
         const id = ++this.sequence;
         const reply = this.wait(id);
         this.child.stdin.write(JSON.stringify({ ...operation, id }) + "\n");
         return reply;
     }
     close = () => {
-        this.fail(Error("SFTP closed."));
+        this.fail(Error(emainText("SFTP closed.", "SFTP 连接已关闭。")));
         this.child.stdin.end();
         const timer = setTimeout(() => this.child.kill(), 3000);
         timer.unref();
@@ -81,6 +91,16 @@ export class SftpSession {
 }
 export function ownedSftp(id: string, owner: WebContents) {
     const session = sessions.get(id);
-    if (!session || session.owner !== owner) throw Error("SFTP disconnected. Connect again and retry.");
+    if (!session || session.owner !== owner)
+        throw Error(emainText("SFTP disconnected. Connect again and retry.", "SFTP 已断开，请重新连接后重试。"));
     return session;
+}
+
+export function closeSftpSessionsForTab(ownerId: number, tabId: string) {
+    if (!tabId) return;
+    for (const session of [...sessions.values()]) {
+        if (session.owner.id === ownerId && session.ownerTabId === tabId) {
+            session.close();
+        }
+    }
 }

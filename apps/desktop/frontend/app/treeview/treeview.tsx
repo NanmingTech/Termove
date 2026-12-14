@@ -1,6 +1,7 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { useIsUiChinese } from "@/app/store/ui-language";
 import { makeIconClass } from "@/util/util";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import clsx from "clsx";
@@ -218,7 +219,8 @@ export function buildVisibleRows(
     nodesById: Map<string, TreeNodeData>,
     rootIds: string[],
     expandedIds: Set<string>,
-    sortSpec: TreeSortSpec = DefaultSortSpec
+    sortSpec: TreeSortSpec = DefaultSortSpec,
+    isChinese = false
 ): TreeViewVisibleRow[] {
     const rows: TreeViewVisibleRow[] = [];
 
@@ -252,7 +254,7 @@ export function buildVisibleRows(
                 parentId: id,
                 depth: depth + 1,
                 kind: "loading",
-                label: "Loading…",
+                label: isChinese ? "加载中…" : "Loading…",
             });
             return;
         }
@@ -262,7 +264,13 @@ export function buildVisibleRows(
                 parentId: id,
                 depth: depth + 1,
                 kind: "error",
-                label: node.staterror ? `Error: ${node.staterror}` : "Unable to load directory",
+                label: node.staterror
+                    ? isChinese
+                        ? `错误：${node.staterror}`
+                        : `Error: ${node.staterror}`
+                    : isChinese
+                      ? "无法加载目录"
+                      : "Unable to load directory",
             });
             return;
         }
@@ -276,7 +284,7 @@ export function buildVisibleRows(
                 parentId: id,
                 depth: depth + 1,
                 kind: "capped",
-                label: `Showing first ${capMax} entries`,
+                label: isChinese ? `仅显示前 ${capMax} 项` : `Showing first ${capMax} entries`,
             });
         }
     };
@@ -359,9 +367,10 @@ export const TreeView = forwardRef<TreeViewRef, TreeViewProps>((props, ref) => {
         setNodesById((currentNodes) => mergeInitialTreeNodes(currentNodes, initialNodes));
     }, [initialNodes]);
 
+    const isChinese = useIsUiChinese();
     const visibleRows = useMemo(
-        () => buildVisibleRows(nodesById, rootIds, expandedIds, sortSpec),
-        [nodesById, rootIds, expandedIds, sortSpec]
+        () => buildVisibleRows(nodesById, rootIds, expandedIds, sortSpec, isChinese),
+        [nodesById, rootIds, expandedIds, sortSpec, isChinese]
     );
     const idToIndex = useMemo(
         () => new Map(visibleRows.map((row, index) => [row.id, index])),

@@ -1,6 +1,7 @@
 // Copyright 2025, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { useIsUiChinese } from "@/app/store/ui-language";
 import { autoUpdate, FloatingPortal, Middleware, offset, useFloating } from "@floating-ui/react";
 import clsx from "clsx";
 import { atom, useAtom, WritableAtom } from "jotai";
@@ -34,6 +35,7 @@ const SearchComponent = ({
     onNext,
     onPrev,
 }: SearchProps) => {
+    const isChinese = useIsUiChinese();
     const [isOpen, setIsOpen] = useAtom<boolean>(isOpenAtom);
     const [search, setSearch] = useAtom<string>(searchAtom);
     const [index, setIndex] = useAtom<number>(indexAtom);
@@ -129,7 +131,7 @@ const SearchComponent = ({
     const prevDecl: IconButtonDecl = {
         elemtype: "iconbutton",
         icon: "chevron-up",
-        title: "Previous Result (Shift+Enter)",
+        title: isChinese ? "上一个结果 (Shift+Enter)" : "Previous Result (Shift+Enter)",
         disabled: numResults === 0,
         click: onPrevWrapper,
     };
@@ -137,7 +139,7 @@ const SearchComponent = ({
     const nextDecl: IconButtonDecl = {
         elemtype: "iconbutton",
         icon: "chevron-down",
-        title: "Next Result (Enter)",
+        title: isChinese ? "下一个结果 (Enter)" : "Next Result (Enter)",
         disabled: numResults === 0,
         click: onNextWrapper,
     };
@@ -145,13 +147,25 @@ const SearchComponent = ({
     const closeDecl: IconButtonDecl = {
         elemtype: "iconbutton",
         icon: "xmark-large",
-        title: "Close (Esc)",
+        title: isChinese ? "关闭 (Esc)" : "Close (Esc)",
         click: () => setIsOpen(false),
     };
 
-    const regexDecl = createToggleButtonDecl(regexAtom, "custom@regex", "Regular Expression");
-    const wholeWordDecl = createToggleButtonDecl(wholeWordAtom, "custom@whole-word", "Whole Word");
-    const caseSensitiveDecl = createToggleButtonDecl(caseSensitiveAtom, "custom@case-sensitive", "Case Sensitive");
+    const regexDecl = createToggleButtonDecl(
+        regexAtom,
+        "custom@regex",
+        isChinese ? "正则表达式" : "Regular Expression"
+    );
+    const wholeWordDecl = createToggleButtonDecl(
+        wholeWordAtom,
+        "custom@whole-word",
+        isChinese ? "全词匹配" : "Whole Word"
+    );
+    const caseSensitiveDecl = createToggleButtonDecl(
+        caseSensitiveAtom,
+        "custom@case-sensitive",
+        isChinese ? "区分大小写" : "Case Sensitive"
+    );
 
     return (
         <>
@@ -160,7 +174,7 @@ const SearchComponent = ({
                     <div className="search-container" style={{ ...floatingStyles }} ref={refs.setFloating}>
                         <Input
                             ref={inputRef}
-                            placeholder="Search"
+                            placeholder={isChinese ? "搜索" : "Search"}
                             value={search}
                             onChange={setSearch}
                             onKeyDown={onKeyDown}
@@ -169,7 +183,7 @@ const SearchComponent = ({
                         <div
                             className={clsx("search-results", { hidden: numResults === 0 })}
                             aria-live="polite"
-                            aria-label="Search Results"
+                            aria-label={isChinese ? "搜索结果" : "Search Results"}
                         >
                             {index + 1}/{numResults}
                         </div>

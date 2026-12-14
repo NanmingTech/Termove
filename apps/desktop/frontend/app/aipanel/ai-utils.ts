@@ -1,6 +1,7 @@
 // Copyright 2025, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { uiText } from "@/app/store/ui-language";
 import { sortByDisplayOrder } from "@/util/util";
 
 const TextFileLimit = 200 * 1024; // 200KB
@@ -373,7 +374,11 @@ export const validateFileSizeFromInfo = (
 
 export const formatFileSizeError = (error: FileSizeError): string => {
     const typeLabel = error.fileType === "image" ? "Image" : error.fileType === "pdf" ? "PDF" : "Text file";
-    return `${typeLabel} "${error.fileName}" is too large (${formatFileSize(error.fileSize)}). Maximum size is ${formatFileSize(error.maxSize)}.`;
+    const typeLabelZh = error.fileType === "image" ? "图片" : error.fileType === "pdf" ? "PDF" : "文本文件";
+    return uiText(
+        `${typeLabel} "${error.fileName}" is too large (${formatFileSize(error.fileSize)}). Maximum size is ${formatFileSize(error.maxSize)}.`,
+        `${typeLabelZh}“${error.fileName}”体积过大（${formatFileSize(error.fileSize)}），允许的最大体积为 ${formatFileSize(error.maxSize)}。`
+    );
 };
 
 /**
@@ -591,8 +596,8 @@ export function getModeDisplayName(config: AIModeConfigType): string {
     const azureResourceName = config["ai:azureresourcename"];
 
     if (provider === "azure-legacy") {
-        return `${azureResourceName || "unknown"} (azure)`;
+        return `${azureResourceName || uiText("unknown", "未知")} (azure)`;
     }
 
-    return `${model || "unknown"} (${provider || "custom"})`;
+    return `${model || uiText("unknown", "未知")} (${provider || uiText("custom", "自定义")})`;
 }

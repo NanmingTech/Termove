@@ -154,6 +154,7 @@ type FloatingWindowPropsType = {
 };
 
 const AppsFloatingWindow = memo(({ isOpen, onClose, referenceElement }: FloatingWindowPropsType) => {
+    const t = useUiText();
     const [apps, setApps] = useState<AppInfo[]>([]);
     const [loading, setLoading] = useState(true);
     const env = useTermoveEnv<WidgetsEnv>();
@@ -220,7 +221,7 @@ const AppsFloatingWindow = memo(({ isOpen, onClose, referenceElement }: Floating
                             <i className="fa fa-solid fa-spinner fa-spin text-2xl text-muted"></i>
                         </div>
                     ) : apps.length === 0 ? (
-                        <div className="text-muted text-sm p-4 text-center">No local apps found</div>
+                        <div className="text-muted text-sm p-4 text-center">{t("No local apps found", "未找到本地应用")}</div>
                     ) : (
                         <div
                             className="grid gap-3"
@@ -269,7 +270,7 @@ const AppsFloatingWindow = memo(({ isOpen, onClose, referenceElement }: Floating
                     onClick={handleOpenBuilder}
                 >
                     <i className="fa fa-solid fa-hammer"></i>
-                    Build/Edit Apps
+                    {t("Build/Edit Apps", "构建/编辑应用")}
                 </button>
             </div>
         </FloatingPortal>
@@ -518,7 +519,7 @@ const Widgets = memo(() => {
         e.preventDefault();
         const menu: ContextMenuItem[] = [
             {
-                label: "Edit widgets.json",
+                label: t("Edit widgets.json", "编辑工具栏配置 (widgets.json)"),
                 click: () => {
                     fireAndForget(async () => {
                         const blockDef: BlockDef = {
@@ -558,7 +559,7 @@ const Widgets = memo(() => {
                                     className="flex flex-col justify-center items-center w-full py-1.5 pr-0.5 text-secondary text-sm overflow-hidden rounded-sm hover:bg-hoverbg hover:text-white cursor-pointer"
                                     onClick={() => setIsAppsOpen(!isAppsOpen)}
                                 >
-                                    <Tooltip content="Local TermoveApps" placement="left" disable={isAppsOpen}>
+                                    <Tooltip content={t("Local TermoveApps", "本机应用")} placement="left" disable={isAppsOpen}>
                                         <div>
                                             <i className={makeIconClass("cube", true)}></i>
                                         </div>
@@ -598,7 +599,7 @@ const Widgets = memo(() => {
                                 className="flex flex-col justify-center items-center w-full py-1.5 pr-0.5 text-secondary text-lg overflow-hidden rounded-sm hover:bg-hoverbg hover:text-white cursor-pointer"
                                 onClick={() => setIsAppsOpen(!isAppsOpen)}
                             >
-                                <Tooltip content="Local TermoveApps" placement="left" disable={isAppsOpen}>
+                                <Tooltip content={t("Local TermoveApps", "本机应用")} placement="left" disable={isAppsOpen}>
                                     <div className="flex flex-col items-center w-full">
                                         <div>
                                             <i className={makeIconClass("cube", true)}></i>
@@ -644,7 +645,7 @@ const Widgets = memo(() => {
                 {env.isDev() ? (
                     <div
                         className="flex justify-center items-center w-full py-1 text-accent text-[30px]"
-                        title="Running Termove Dev Build"
+                        title={t("Running Termove Dev Build", "当前正在运行 Termove 开发构建")}
                     >
                         <i className="fa fa-brands fa-dev fa-fw" />
                     </div>
@@ -697,7 +698,7 @@ const Widgets = memo(() => {
                 {env.isDev() ? (
                     <div
                         className="flex justify-center items-center w-full py-1 text-accent text-[30px]"
-                        title="Running Termove Dev Build"
+                        title={t("Running Termove Dev Build", "当前正在运行 Termove 开发构建")}
                     >
                         <i className="fa fa-brands fa-dev fa-fw" />
                     </div>

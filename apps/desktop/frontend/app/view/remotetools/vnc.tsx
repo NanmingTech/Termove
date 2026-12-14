@@ -193,7 +193,11 @@ export function VncScreen({
                 >
                     {fields.map((field) => (
                         <label key={field} className="flex flex-col gap-1 text-xs text-secondary">
-                            {field}
+                            {field === "username"
+                                ? ui("Username", "用户名")
+                                : field === "password"
+                                  ? ui("Password", "密码")
+                                  : field}
                             <input
                                 autoFocus={fields[0] === field}
                                 type={field === "password" ? "password" : "text"}

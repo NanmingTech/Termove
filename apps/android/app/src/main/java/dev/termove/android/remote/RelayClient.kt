@@ -110,6 +110,32 @@ class RelayClient(
         }
     }
 
+    fun files(id: String = "", body: JSONObject): JSONObject {
+        val path = if (id.isNotBlank()) {
+            require(RemoteConnection.sessionIdPattern.matches(id))
+            "/v1/sessions/$id/files"
+        } else {
+            "/v1/files"
+        }
+        val call = request(path).newBuilder()
+            .post(body.toString().toRequestBody("application/json".toMediaType())).build()
+        return http.newCall(call).execute().use { res ->
+            if (!res.isSuccessful) {
+                val errCode = when (res.code) {
+                    401 -> "auth"
+                    409 -> "confirm"
+                    else -> "unavailable"
+                }
+                return@use JSONObject().put("error", errCode)
+            }
+            val source = requireNotNull(res.body).source()
+            if (source.request(maxFilesFrame + 1L)) {
+                return@use JSONObject().put("error", "size")
+            }
+            JSONObject(source.readUtf8())
+        }
+    }
+
     fun sessions(): List<RelayTask> {
         val raw = fetch("/v1/sessions")
         if (raw == "null") return emptyList()
@@ -146,6 +172,7 @@ class RelayClient(
 
     companion object {
         const val maxFrame = 4 * 1024 * 1024
+        const val maxFilesFrame = 20 * 1024 * 1024
         val credentialPattern = Regex("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\\.[0-9a-f]{64}")
         private val transport =
             OkHttpClient.Builder()

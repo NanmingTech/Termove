@@ -18,7 +18,7 @@ declare global {
         settingsAtom: jotai.Atom<SettingsType>; // derrived from fullConfig
         hasCustomAIPresetsAtom: jotai.Atom<boolean>; // derived from fullConfig
         hasConfigErrors: jotai.Atom<boolean>; // derived from fullConfig
-        staticTabId: jotai.Atom<string>;
+        staticTabId: jotai.PrimitiveAtom<string>;
         isFullScreen: jotai.PrimitiveAtom<boolean>;
         zoomFactorAtom: jotai.PrimitiveAtom<number>;
         controlShiftDelayAtom: jotai.PrimitiveAtom<boolean>;
@@ -145,6 +145,8 @@ declare global {
         closeTab: (workspaceId: string, tabId: string, confirmClose: boolean) => Promise<boolean>; // close-tab
         setWindowInitStatus: (status: "ready" | "wave-ready") => void; // set-window-init-status
         onTermoveInit: (callback: (initOpts: TermoveInitOpts) => void) => void; // wave-init
+        onTabClosed: (callback: (tabId: string) => void) => void; // wave-tab-closed
+        onClearTabCache: (callback: (activeTabId: string) => void) => void; // wave-clear-tab-cache
         onBuilderInit: (callback: (initOpts: BuilderInitOpts) => void) => void; // builder-init
         sendLog: (log: string) => void; // fe-log
         onQuicklook: (filePath: string) => void; // quicklook
@@ -421,6 +423,7 @@ declare global {
     type BlockComponentModel = {
         openSwitchConnection?: () => void;
         viewModel: ViewModel;
+        tabId?: string;
     };
 
     type ConnStatusType = "connected" | "connecting" | "disconnected" | "error" | "init";

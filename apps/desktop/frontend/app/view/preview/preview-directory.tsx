@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { ContextMenuModel } from "@/app/store/contextmenu";
+import { bumpFilesRefreshVersion, filesRefreshVersionAtom } from "@/app/store/files-refresh";
 import { globalStore } from "@/app/store/jotaiStore";
-import { uiText, useUiText } from "@/app/store/ui-language";
+import { uiText, useIsUiChinese, useUiText } from "@/app/store/ui-language";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import {
     TreeView,
@@ -13,10 +14,15 @@ import {
     type TreeSortSpec,
 } from "@/app/treeview/treeview";
 import { useTermoveEnv } from "@/app/waveenv/waveenv";
-import { FileTransferModel } from "@/app/workspace/file-transfer";
+import {
+    DuplicateUploadDecision,
+    DuplicateUploadPromptInfo,
+    FileTransferModel,
+    UploadCompletedInfo,
+} from "@/app/workspace/file-transfer";
 import { checkKeyPressed, isCharacterKeyEvent } from "@/util/keyutil";
 import { PLATFORM } from "@/util/platformutil";
-import { addOpenMenuItems } from "@/util/previewutil";
+import { addOpenMenuItems, copyFileInfoNativePath, insertFilePathIntoActiveTabTerminal } from "@/util/previewutil";
 import { fireAndForget } from "@/util/util";
 import { formatRemoteUri } from "@/util/waveutil";
 import { offset, useDismiss, useFloating, useInteractions } from "@floating-ui/react";
@@ -64,6 +70,7 @@ import {
     overwriteError,
 } from "./preview-directory-utils";
 import { type PreviewModel } from "./preview-model";
+import { isWindowsPathLike, toNativeRemotePath } from "./preview-path-utils";
 import type { PreviewEnv } from "./previewenv";
 
 const DirectoryTreeMaxEntries = 500;
@@ -225,6 +232,7 @@ function DirectoryTable({
     newDirectory,
 }: DirectoryTableProps) {
     const t = useUiText();
+    const isChinese = useIsUiChinese();
     const env = useTermoveEnv<PreviewEnv>();
     const fullConfig = useAtomValue(env.atoms.fullConfigAtom);
     const defaultSort = useAtomValue(env.getSettingsKeyAtom("preview:defaultsort")) ?? "name";
@@ -275,7 +283,7 @@ function DirectoryTable({
                 sortingFn: "alphanumeric",
             }),
             columnHelper.accessor("modtime", {
-                cell: (info) => <span className="dir-table-lastmod">{getLastModifiedTime(info.getValue())}</span>,
+                cell: (info) => <span className="dir-table-lastmod">{getLastModifiedTime(info.getValue(), isChinese)}</span>,
                 header: () => <span>{t("Last Modified", "修改时间")}</span>,
                 size: 91,
                 minSize: 65,
@@ -297,7 +305,7 @@ function DirectoryTable({
             }),
             columnHelper.accessor("path", {}),
         ],
-        [fullConfig, t]
+        [fullConfig, isChinese, t]
     );
 
     const setEntryManagerProps = useSetAtom(entryManagerOverlayPropsAtom);
@@ -678,7 +686,7 @@ interface DirectoryTreeProps {
     setSearch: (_: string) => void;
     setSelectedPath: (_: string, isDir?: boolean) => void;
     dirPath: string;
-    refreshVersion: number;
+    refreshVersion: number | string;
     entryManagerOverlayPropsAtom: PrimitiveAtom<EntryManagerOverlayProps>;
     newFile: (folder?: string) => void;
     newDirectory: (folder?: string) => void;
@@ -773,12 +781,19 @@ function DirectoryTree({
             e.stopPropagation();
             const filePath = node.path ?? node.id;
             const fileName = node.label ?? filePath.split("/").pop() ?? filePath;
+            const dirInfoLoadable = globalStore.get(model.loadableFileInfo);
+            const dirInfo = dirInfoLoadable.state === "hasData" ? dirInfoLoadable.data : null;
+            const parentDir = filePath.includes("/") ? filePath.slice(0, filePath.lastIndexOf("/")) || "/" : dirPath;
+            const nativeNodePath = toNativeRemotePath(filePath, dirInfo?.remoteplatform, dirInfo?.homedir);
             const finfo: FileInfo = {
                 name: fileName,
                 path: filePath,
+                dir: parentDir,
                 isdir: node.isDirectory,
                 size: node.size,
                 mimetype: node.mimeType ?? (node.isDirectory ? "directory" : ""),
+                remoteplatform: dirInfo?.remoteplatform,
+                homedir: dirInfo?.homedir,
             };
             const onDownloadFile = (remoteUri: string, downloadInfo: FileInfo) => {
                 fireAndForget(async () => {
@@ -824,16 +839,12 @@ function DirectoryTree({
                     click: () => fireAndForget(() => navigator.clipboard.writeText(fileName)),
                 },
                 {
-                    label: uiText("Copy Full File Name", "复制完整路径"),
-                    click: () => fireAndForget(() => navigator.clipboard.writeText(filePath)),
-                },
-                {
                     label: uiText("Copy File Name (Shell Quoted)", "复制文件名（Shell 转义）"),
                     click: () => fireAndForget(() => navigator.clipboard.writeText(shellQuote([fileName]))),
                 },
                 {
-                    label: uiText("Copy Full File Name (Shell Quoted)", "复制完整路径（Shell 转义）"),
-                    click: () => fireAndForget(() => navigator.clipboard.writeText(shellQuote([filePath]))),
+                    label: uiText("Copy Full Path (Shell Quoted)", "复制完整路径（Shell 转义）"),
+                    click: () => fireAndForget(() => navigator.clipboard.writeText(shellQuote([nativeNodePath]))),
                 },
             ];
             addOpenMenuItems(menu, conn, finfo, { onDownloadFile });
@@ -1087,27 +1098,77 @@ function DirectoryTreeHeader({
     );
 }
 
-function formatTreeTime(unixMillis: number): string {
+function formatTreeTime(unixMillis: number, isChinese: boolean): string {
     if (!Number.isFinite(unixMillis) || unixMillis <= 0) {
         return "-";
     }
-    return getLastModifiedTime(unixMillis);
+    return getLastModifiedTime(unixMillis, isChinese);
 }
 
 function DirectoryTreeNodeDetails({ node }: { node: TreeNodeData }) {
-    const modified = formatTreeTime(node.modTime);
+    const isChinese = useIsUiChinese();
+    const modified = formatTreeTime(node.modTime, isChinese);
     const size = getBestUnit(node.size);
 
     return (
         <>
-            <span className="dir-tree-detail dir-tree-detail-modified" title={`Modified: ${modified}`}>
+            <span
+                className="dir-tree-detail dir-tree-detail-modified"
+                title={isChinese ? `修改时间：${modified}` : `Modified: ${modified}`}
+            >
                 <span className="dir-tree-detail-value">{modified}</span>
             </span>
-            <span className="dir-tree-detail dir-tree-detail-size" title={`Size: ${size}`}>
+            <span
+                className="dir-tree-detail dir-tree-detail-size"
+                title={isChinese ? `大小：${size}` : `Size: ${size}`}
+            >
                 <span className="dir-tree-detail-value">{size}</span>
             </span>
         </>
     );
+}
+
+function buildDirectoryBreadcrumbs(
+    dirPath: string,
+    remotePlatform?: string
+): { label: string; targetPath: string }[] {
+    if (!dirPath) {
+        return [];
+    }
+    const clean = dirPath.replace(/\\/g, "/");
+    if (isWindowsPathLike(clean, remotePlatform) && clean !== "/") {
+        const stripped = clean.startsWith("/") ? clean.slice(1) : clean;
+        const parts = stripped.split("/").filter(Boolean);
+        if (parts.length === 0) {
+            return [{ label: "/", targetPath: "/" }];
+        }
+        const drive = parts[0].toUpperCase();
+        const crumbs: { label: string; targetPath: string }[] = [{ label: drive, targetPath: `${drive}/` }];
+        let acc = drive;
+        for (let i = 1; i < parts.length; i++) {
+            acc = `${acc}/${parts[i]}`;
+            crumbs.push({ label: parts[i], targetPath: acc });
+        }
+        return crumbs;
+    }
+    if (clean === "~" || clean.startsWith("~/")) {
+        const parts = clean.split("/").filter(Boolean);
+        const crumbs: { label: string; targetPath: string }[] = [{ label: "~", targetPath: "~" }];
+        let acc = "~";
+        for (let i = 1; i < parts.length; i++) {
+            acc = `${acc}/${parts[i]}`;
+            crumbs.push({ label: parts[i], targetPath: acc });
+        }
+        return crumbs;
+    }
+    const parts = clean.split("/").filter(Boolean);
+    const crumbs: { label: string; targetPath: string }[] = [{ label: "/", targetPath: "/" }];
+    let acc = "";
+    for (const part of parts) {
+        acc = `${acc}/${part}`;
+        crumbs.push({ label: part, targetPath: acc });
+    }
+    return crumbs;
 }
 
 interface DirectoryPreviewProps {
@@ -1115,12 +1176,17 @@ interface DirectoryPreviewProps {
 }
 
 function DirectoryPreview({ model }: DirectoryPreviewProps) {
+    const t = useUiText();
+    const isChinese = useIsUiChinese();
     const env = useTermoveEnv<PreviewEnv>();
     const [searchText, setSearchText] = useState("");
     const [unfilteredData, setUnfilteredData] = useState<FileInfo[]>([]);
     const [selectedPath, setSelectedPath] = useState("");
     const [selectedPathIsDir, setSelectedPathIsDir] = useState(false);
     const [refreshVersion, setRefreshVersion] = useAtom(model.refreshVersion);
+    const globalFilesRefresh = useAtomValue(filesRefreshVersionAtom);
+    const combinedRefreshSignal = `${refreshVersion}:${globalFilesRefresh}`;
+    const [showHiddenFiles, setShowHiddenFiles] = useAtom(model.showHiddenFiles);
     const conn = useAtomValue(model.connection);
     const blockData = useAtomValue(model.blockAtom);
     const finfo = useAtomValue(model.statFile);
@@ -1128,6 +1194,43 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
     const setErrorMsg = useSetAtom(model.errorMsgAtom);
     const transferModel = FileTransferModel.getInstance();
     const [nativeDragActive, setNativeDragActive] = useState(false);
+    const uploadInputRef = useRef<HTMLInputElement>(null);
+    const [recentUpload, setRecentUpload] = useState<UploadCompletedInfo | null>(null);
+    const [uploadToast, setUploadToast] = useState("");
+    const [duplicateQueue, setDuplicateQueue] = useState<
+        {
+            info: DuplicateUploadPromptInfo;
+            resolve: (decision: DuplicateUploadDecision) => void;
+        }[]
+    >([]);
+    const [duplicateRenameInput, setDuplicateRenameInput] = useState("");
+
+    const activeDuplicate = duplicateQueue[0] ?? null;
+    useEffect(() => {
+        if (activeDuplicate) {
+            setDuplicateRenameInput(activeDuplicate.info.suggestedName);
+        }
+    }, [activeDuplicate]);
+
+    const requestDuplicateDecision = useCallback(
+        (info: DuplicateUploadPromptInfo): Promise<DuplicateUploadDecision> => {
+            return new Promise<DuplicateUploadDecision>((resolve) => {
+                setDuplicateQueue((prev) => [...prev, { info, resolve }]);
+            });
+        },
+        []
+    );
+
+    const answerDuplicateDecision = useCallback((decision: DuplicateUploadDecision) => {
+        setDuplicateQueue((prev) => {
+            if (prev.length === 0) {
+                return prev;
+            }
+            const [head, ...rest] = prev;
+            head.resolve(decision);
+            return rest;
+        });
+    }, []);
 
     const setSelectedEntry = useCallback((path: string, isDir = false) => {
         setSelectedPath(path);
@@ -1177,7 +1280,7 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                 }
                 setUnfilteredData(entries);
             }),
-        [conn, dirPath, refreshVersion]
+        [conn, dirPath, refreshVersion, globalFilesRefresh]
     );
 
     useEffect(() => {
@@ -1273,6 +1376,7 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                 setErrorMsg(errorMsg);
             }
             model.refreshCallback();
+            bumpFilesRefreshVersion();
         },
         [model.refreshCallback]
     );
@@ -1337,6 +1441,7 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                         }
                         setEntryManagerProps(undefined);
                         model.refreshCallback();
+                        bumpFilesRefreshVersion();
                     } catch (e) { setErrorMsg({ status: uiText("Could not create entry", "创建失败"), text: String(e) }); }
                 });
             },
@@ -1360,6 +1465,12 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                     label: uiText("New Folder", "新建文件夹"),
                     click: () => {
                         newDirectory();
+                    },
+                },
+                {
+                    label: uiText("Upload Files…", "上传文件…"),
+                    click: () => {
+                        uploadInputRef.current?.click();
                     },
                 },
                 {
@@ -1399,7 +1510,19 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                     file,
                     destinationDir: dirPath,
                     formatRemotePath: (path) => model.formatRemoteUri(path, globalStore.get),
-                    onComplete: model.refreshCallback,
+                    onDuplicate: requestDuplicateDecision,
+                    onComplete: (completed) => {
+                        model.refreshCallback?.();
+                        bumpFilesRefreshVersion();
+                        if (completed) {
+                            setRecentUpload({
+                                ...completed,
+                                remotePlatform: completed.remotePlatform ?? finfo?.remoteplatform,
+                                homeDir: completed.homeDir ?? finfo?.homedir,
+                            });
+                            setUploadToast("");
+                        }
+                    },
                     onError: (error) =>
                         setErrorMsg({
                             status: uiText("Upload Failed", "上传失败"),
@@ -1409,7 +1532,7 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                 });
             });
         },
-        [dirPath, env.rpc, model, setErrorMsg, transferModel]
+        [dirPath, env.rpc, finfo?.homedir, finfo?.remoteplatform, model, requestDuplicateDecision, setErrorMsg, transferModel]
     );
 
     const handleNativeDragOver = useCallback(
@@ -1446,6 +1569,22 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
         [dirPath, startUpload]
     );
 
+    const drives = finfo?.drives ?? [];
+    const isWinRemote = finfo?.remoteplatform === "windows" || isWindowsPathLike(dirPath, finfo?.remoteplatform);
+    const activeDrive = useMemo(() => {
+        if (!isWinRemote || !dirPath) {
+            return "";
+        }
+        const stripped = dirPath.startsWith("/") ? dirPath.slice(1) : dirPath;
+        const m = /^([A-Za-z]:)/.exec(stripped);
+        return m ? m[1].toUpperCase() : "";
+    }, [dirPath, isWinRemote]);
+    const breadcrumbs = useMemo(
+        () => buildDirectoryBreadcrumbs(dirPath, finfo?.remoteplatform),
+        [dirPath, finfo?.remoteplatform]
+    );
+    const canGoUp = Boolean(dirPath && dirPath !== "/" && finfo?.dir && finfo.dir !== finfo.path);
+
     return (
         <Fragment>
             <div
@@ -1456,7 +1595,10 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                 onDrop={handleNativeDrop}
                 onChangeCapture={(e) => {
                     const event = e as React.ChangeEvent<HTMLInputElement>;
-                    if (!entryManagerProps) {
+                    if (event.target?.dataset?.ignoreDirSearch === "true") {
+                        return;
+                    }
+                    if (!entryManagerProps && !activeDuplicate) {
                         setSearchText(event.target.value.toLowerCase());
                     }
                 }}
@@ -1464,6 +1606,255 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                 onContextMenu={(e) => handleFileContextMenu(e)}
                 onClick={() => setEntryManagerProps(undefined)}
             >
+                <input
+                    ref={uploadInputRef}
+                    type="file"
+                    multiple
+                    className="hidden"
+                    data-ignore-dir-search="true"
+                    onChange={(e) => {
+                        const files = Array.from(e.target.files ?? []);
+                        e.target.value = "";
+                        files.forEach((f) => startUpload(f));
+                    }}
+                />
+                <div
+                    className="flex shrink-0 flex-col gap-1 border-b border-white/10 bg-white/[0.02] px-2 py-1.5"
+                    onClick={(e) => e.stopPropagation()}
+                >
+                    <div className="flex flex-wrap items-center gap-1">
+                        <button
+                            type="button"
+                            className="cursor-pointer rounded px-1.5 py-0.5 text-xs text-secondary hover:bg-white/10 hover:text-primary disabled:opacity-40"
+                            disabled={!canGoUp}
+                            title={t("Parent Directory", "返回上级目录")}
+                            onClick={() => fireAndForget(() => model.goParentDirectory({}))}
+                        >
+                            <i className="fa-solid fa-arrow-up" />
+                        </button>
+                        <button
+                            type="button"
+                            className="cursor-pointer rounded px-1.5 py-0.5 text-xs text-secondary hover:bg-white/10 hover:text-primary"
+                            title={t("Home Directory (~)", "回到主目录 (~)")}
+                            onClick={() => fireAndForget(() => model.goHistory("~"))}
+                        >
+                            <i className="fa-solid fa-house" />
+                        </button>
+                        {isWinRemote && drives.length > 0 && (
+                            <div
+                                className="flex items-center gap-1 pl-0.5"
+                                role="group"
+                                aria-label={t("Windows Drives", "Windows 磁盘驱动器")}
+                            >
+                                {drives.map((drv) => {
+                                    const upper = drv.toUpperCase();
+                                    const isActive = upper === activeDrive;
+                                    return (
+                                        <button
+                                            key={upper}
+                                            type="button"
+                                            className={clsx(
+                                                "cursor-pointer rounded px-1.5 py-0.5 font-mono text-[11px] leading-tight transition-colors",
+                                                isActive
+                                                    ? "bg-accent/85 font-semibold text-primary"
+                                                    : "border border-white/15 text-secondary hover:bg-white/10 hover:text-primary"
+                                            )}
+                                            title={t(`Switch to drive ${upper}`, `切换到磁盘 ${upper}`)}
+                                            onClick={() => fireAndForget(() => model.goHistory(`${upper}/`))}
+                                        >
+                                            {upper}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        )}
+                        <div className="ml-auto flex items-center gap-1">
+                            <button
+                                type="button"
+                                className="cursor-pointer rounded px-1.5 py-0.5 text-xs text-secondary hover:bg-white/10 hover:text-primary"
+                                title={t("Upload Files", "上传文件到当前目录")}
+                                onClick={() => uploadInputRef.current?.click()}
+                            >
+                                <i className="fa-solid fa-upload mr-1" />
+                                <span>{t("Upload", "上传")}</span>
+                            </button>
+                            <button
+                                type="button"
+                                className="cursor-pointer rounded px-1.5 py-0.5 text-xs text-secondary hover:bg-white/10 hover:text-primary"
+                                title={
+                                    showHiddenFiles
+                                        ? t("Hide dotfiles", "隐藏隐藏文件")
+                                        : t("Show dotfiles", "显示隐藏文件")
+                                }
+                                onClick={() => {
+                                    const next = !showHiddenFiles;
+                                    setShowHiddenFiles(next);
+                                    fireAndForget(() =>
+                                        env.rpc.SetConfigCommand(TabRpcClient, { "preview:showhiddenfiles": next })
+                                    );
+                                }}
+                            >
+                                <i className={clsx("fa-solid", showHiddenFiles ? "fa-eye" : "fa-eye-slash")} />
+                            </button>
+                        </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                        {breadcrumbs.length > 0 && (
+                            <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto whitespace-nowrap text-[11px] text-secondary scrollbar-hide-until-hover">
+                                {breadcrumbs.map((crumb, idx) => (
+                                    <Fragment key={`${crumb.targetPath}-${idx}`}>
+                                        {idx > 0 && <span className="px-0.5 opacity-50">/</span>}
+                                        <button
+                                            type="button"
+                                            className={clsx(
+                                                "cursor-pointer rounded px-1 py-0.5 font-mono hover:bg-white/10 hover:text-primary",
+                                                idx === breadcrumbs.length - 1 && "font-semibold text-primary"
+                                            )}
+                                            onClick={() => fireAndForget(() => model.goHistory(crumb.targetPath))}
+                                        >
+                                            {crumb.label}
+                                        </button>
+                                    </Fragment>
+                                ))}
+                            </div>
+                        )}
+                        <div className="relative flex w-28 shrink-0 items-center">
+                            <input
+                                type="search"
+                                value={searchText}
+                                data-ignore-dir-search="true"
+                                placeholder={t("Filter…", "筛选…")}
+                                aria-label={t("Filter current directory", "筛选当前目录文件名")}
+                                className="w-full rounded border border-white/15 bg-black/20 px-2 py-0.5 text-[11px] text-primary placeholder:text-secondary/70 focus:border-accent focus:outline-none"
+                                onKeyDown={(e) => {
+                                    if (e.key === "Escape") {
+                                        setSearchText("");
+                                    }
+                                    e.stopPropagation();
+                                }}
+                                onChange={(e) => setSearchText(e.target.value)}
+                            />
+                        </div>
+                    </div>
+                </div>
+                {activeDuplicate && (
+                    <div
+                        role="dialog"
+                        aria-label={t("File already exists", "同名文件已存在")}
+                        className="flex shrink-0 flex-col gap-2 border-b border-yellow-500/40 bg-yellow-500/10 px-3 py-2 text-xs text-primary"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="font-medium">
+                            {t(
+                                `"${activeDuplicate.info.fileName}" already exists (${getBestUnit(activeDuplicate.info.existing?.size ?? 0)}).`,
+                                `当前目录已存在“${activeDuplicate.info.fileName}”（${getBestUnit(activeDuplicate.info.existing?.size ?? 0)}）。`
+                            )}
+                        </div>
+                        <label className="flex items-center gap-1.5">
+                            <span className="shrink-0 text-secondary">{t("Save as:", "另存名称：")}</span>
+                            <input
+                                type="text"
+                                value={duplicateRenameInput}
+                                data-ignore-dir-search="true"
+                                className="min-w-0 flex-1 rounded border border-white/20 bg-black/30 px-2 py-0.5 text-xs text-primary focus:border-accent focus:outline-none"
+                                onKeyDown={(e) => e.stopPropagation()}
+                                onChange={(e) => setDuplicateRenameInput(e.target.value)}
+                            />
+                        </label>
+                        <div className="flex flex-wrap gap-1.5">
+                            <button
+                                type="button"
+                                className="cursor-pointer rounded bg-accent/85 px-2.5 py-1 text-xs font-medium text-primary hover:bg-accent"
+                                onClick={() =>
+                                    answerDuplicateDecision({
+                                        action: "rename",
+                                        newName: duplicateRenameInput.trim() || activeDuplicate.info.suggestedName,
+                                    })
+                                }
+                            >
+                                {t("Rename & Upload", "改名上传")}
+                            </button>
+                            <button
+                                type="button"
+                                className="cursor-pointer rounded border border-white/20 px-2.5 py-1 text-xs text-primary hover:bg-white/10"
+                                onClick={() => answerDuplicateDecision({ action: "skip" })}
+                            >
+                                {t("Skip", "跳过")}
+                            </button>
+                            <button
+                                type="button"
+                                className="cursor-pointer rounded border border-red-400/50 bg-red-500/15 px-2.5 py-1 text-xs text-red-200 hover:bg-red-500/25"
+                                onClick={() => answerDuplicateDecision({ action: "overwrite" })}
+                            >
+                                {t("Confirm Overwrite", "确认覆盖")}
+                            </button>
+                        </div>
+                    </div>
+                )}
+                {recentUpload && (
+                    <div
+                        role="status"
+                        className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-accent/30 bg-accent/10 px-2.5 py-1.5 text-[11px] text-primary"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <span className="min-w-0 flex-1 truncate font-medium">
+                            <i className="fa-solid fa-circle-check mr-1 text-accent" />
+                            {t(`Uploaded ${recentUpload.fileName}`, `已上传 ${recentUpload.fileName}`)}
+                        </span>
+                        <button
+                            type="button"
+                            className="cursor-pointer rounded border border-white/20 px-1.5 py-0.5 hover:bg-white/10"
+                            onClick={() =>
+                                fireAndForget(async () => {
+                                    const copied = await copyFileInfoNativePath({
+                                        path: recentUpload.destinationPath,
+                                        name: recentUpload.fileName,
+                                        remoteplatform: recentUpload.remotePlatform,
+                                        homedir: recentUpload.homeDir,
+                                    });
+                                    if (copied) {
+                                        setUploadToast(t("Copied", "已复制"));
+                                    }
+                                })
+                            }
+                        >
+                            {conn ? t("Copy Remote Path", "复制远端路径") : t("Copy Path", "复制路径")}
+                        </button>
+                        <button
+                            type="button"
+                            className="cursor-pointer rounded bg-accent/85 px-1.5 py-0.5 font-medium hover:bg-accent"
+                            onClick={() =>
+                                fireAndForget(async () => {
+                                    const res = await insertFilePathIntoActiveTabTerminal(conn, {
+                                        path: recentUpload.destinationPath,
+                                        name: recentUpload.fileName,
+                                        remoteplatform: recentUpload.remotePlatform,
+                                        homedir: recentUpload.homeDir,
+                                    });
+                                    setUploadToast(
+                                        res.inserted
+                                            ? t("Inserted", "已插入终端")
+                                            : t("Copied", "已复制")
+                                    );
+                                })
+                            }
+                        >
+                            {t("Insert into Terminal", "插入到终端")}
+                        </button>
+                        {uploadToast && <span className="text-accent">{uploadToast}</span>}
+                        <button
+                            type="button"
+                            className="cursor-pointer rounded px-1 py-0.5 text-secondary hover:text-primary"
+                            aria-label={t("Dismiss", "关闭提示")}
+                            onClick={() => {
+                                setRecentUpload(null);
+                                setUploadToast("");
+                            }}
+                        >
+                            <i className="fa-solid fa-xmark" />
+                        </button>
+                    </div>
+                )}
                 <DirectoryTree
                     model={model}
                     data={unfilteredData}
@@ -1471,7 +1862,7 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                     setSearch={setSearchText}
                     setSelectedPath={setSelectedEntry}
                     dirPath={dirPath}
-                    refreshVersion={refreshVersion}
+                    refreshVersion={combinedRefreshSignal}
                     entryManagerOverlayPropsAtom={entryManagerPropsAtom}
                     newFile={newFile}
                     newDirectory={newDirectory}

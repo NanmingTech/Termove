@@ -92,5 +92,5 @@ func (impl *ServerImpl) GitCommitCommand(ctx context.Context, data wshrpc.Comman
 }
 
 func (impl *ServerImpl) GitWorkCommand(ctx context.Context, data string) (string, error) {
-	return gitwork.JSON(ctx, data), nil
+	return gitwork.JSON(ctx, gitops.NormalizeWorkRequestJSON(data)), nil
 }

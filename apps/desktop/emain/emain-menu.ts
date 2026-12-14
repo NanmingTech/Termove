@@ -6,6 +6,7 @@ import { RpcApi } from "@/app/store/wshclientapi";
 import * as electron from "electron";
 import { fireAndForget } from "../frontend/util/util";
 import { focusedBuilderWindow, getBuilderWindowById } from "./emain-builder";
+import { formatEmainWorkspaceName, isEmainChinese, setEmainAppLanguageFromConfig } from "./emain-i18n";
 import { openBuilderWindow } from "./emain-ipc";
 import { isDev, unamePlatform } from "./emain-platform";
 import { clearTabCache } from "./emain-tabview";
@@ -31,11 +32,9 @@ function getWindowWebContents(window: electron.BaseWindow): electron.WebContents
     if (window == null) {
         return null;
     }
-    // Check BrowserWindow first (for Tsunami Builder windows)
     if (window instanceof electron.BrowserWindow) {
         return window.webContents;
     }
-    // Check TermoveBrowserWindow (for main Termove windows with tab views)
     if (window instanceof TermoveBrowserWindow) {
         if (window.activeTabView) {
             return window.activeTabView.webContents;
@@ -45,11 +44,14 @@ function getWindowWebContents(window: electron.BaseWindow): electron.WebContents
     return null;
 }
 
-async function getWorkspaceMenu(ww?: TermoveBrowserWindow): Promise<Electron.MenuItemConstructorOptions[]> {
+async function getWorkspaceMenu(
+    chinese: boolean,
+    ww?: TermoveBrowserWindow
+): Promise<Electron.MenuItemConstructorOptions[]> {
     const workspaceList = await RpcApi.WorkspaceListCommand(ElectronWshClient);
     const workspaceMenu: Electron.MenuItemConstructorOptions[] = [
         {
-            label: "Create Workspace",
+            label: chinese ? "新建工作区" : "Create Workspace",
             click: (_, window) => fireAndForget(() => createWorkspace((window as TermoveBrowserWindow) ?? ww)),
         },
     ];
@@ -63,7 +65,7 @@ async function getWorkspaceMenu(ww?: TermoveBrowserWindow): Promise<Electron.Men
             { type: "separator" },
             ...workspaceList.map<Electron.MenuItemConstructorOptions>((workspace, i) => {
                 return {
-                    label: `${workspace.workspacedata.name}`,
+                    label: formatEmainWorkspaceName(workspace.workspacedata.name, chinese),
                     click: (_, window) => {
                         ((window as TermoveBrowserWindow) ?? ww)?.switchWorkspace(workspace.workspacedata.oid);
                     },
@@ -75,7 +77,7 @@ async function getWorkspaceMenu(ww?: TermoveBrowserWindow): Promise<Electron.Men
     return workspaceMenu;
 }
 
-function makeEditMenu(fullConfig?: FullConfigType): Electron.MenuItemConstructorOptions[] {
+function makeEditMenu(chinese: boolean, fullConfig?: FullConfigType): Electron.MenuItemConstructorOptions[] {
     let pasteAccelerator: string;
     if (unamePlatform === "darwin") {
         pasteAccelerator = "Command+V";
@@ -92,34 +94,42 @@ function makeEditMenu(fullConfig?: FullConfigType): Electron.MenuItemConstructor
     return [
         {
             role: "undo",
+            label: chinese ? "撤销" : "Undo",
             accelerator: unamePlatform === "darwin" ? "Command+Z" : "",
         },
         {
             role: "redo",
+            label: chinese ? "重做" : "Redo",
             accelerator: unamePlatform === "darwin" ? "Command+Shift+Z" : "",
         },
         { type: "separator" },
         {
             role: "cut",
+            label: chinese ? "剪切" : "Cut",
             accelerator: unamePlatform === "darwin" ? "Command+X" : "",
         },
         {
             role: "copy",
+            label: chinese ? "复制" : "Copy",
             accelerator: unamePlatform === "darwin" ? "Command+C" : "",
         },
         {
             role: "paste",
+            label: chinese ? "粘贴" : "Paste",
             accelerator: pasteAccelerator,
         },
         {
             role: "pasteAndMatchStyle",
+            label: chinese ? "粘贴并匹配样式" : "Paste and Match Style",
             accelerator: unamePlatform === "darwin" ? "Command+Shift+V" : "",
         },
         {
             role: "delete",
+            label: chinese ? "删除" : "Delete",
         },
         {
             role: "selectAll",
+            label: chinese ? "全选" : "Select All",
             accelerator: unamePlatform === "darwin" ? "Command+A" : "",
         },
     ];
@@ -128,16 +138,18 @@ function makeEditMenu(fullConfig?: FullConfigType): Electron.MenuItemConstructor
 function makeFileMenu(
     numTermoveWindows: number,
     callbacks: AppMenuCallbacks,
-    fullConfig: FullConfigType
+    fullConfig: FullConfigType,
+    chinese: boolean
 ): Electron.MenuItemConstructorOptions[] {
     const fileMenu: Electron.MenuItemConstructorOptions[] = [
         {
-            label: "New Window",
+            label: chinese ? "新建窗口" : "New Window",
             accelerator: "CommandOrControl+Shift+N",
             click: () => fireAndForget(callbacks.createNewTermoveWindow),
         },
         {
             role: "close",
+            label: chinese ? "关闭窗口" : "Close Window",
             accelerator: "",
             click: () => {
                 focusedTermoveWindow?.close();
@@ -147,7 +159,7 @@ function makeFileMenu(
     const featureTermoveAppBuilder = fullConfig?.settings?.["feature:waveappbuilder"];
     if (isDev || featureTermoveAppBuilder) {
         fileMenu.splice(1, 0, {
-            label: "New TermoveApp Builder Window",
+            label: chinese ? "新建应用构建器窗口" : "New TermoveApp Builder Window",
             accelerator: unamePlatform === "darwin" ? "Command+Shift+B" : "Alt+Shift+B",
             click: () => openBuilderWindow(""),
         });
@@ -189,14 +201,14 @@ function makeAppMenuItems(webContents: electron.WebContents, chinese: boolean): 
     ];
     if (unamePlatform === "darwin") {
         appMenuItems.push(
-            { role: "services" },
+            { role: "services", label: chinese ? "服务" : "Services" },
             { type: "separator" },
-            { role: "hide" },
-            { role: "hideOthers" },
+            { role: "hide", label: chinese ? "隐藏 Termove" : "Hide Termove" },
+            { role: "hideOthers", label: chinese ? "隐藏其他" : "Hide Others" },
             { type: "separator" }
         );
     }
-    appMenuItems.push({ role: "quit" });
+    appMenuItems.push({ role: "quit", label: chinese ? "退出 Termove" : "Quit Termove" });
     return appMenuItems;
 }
 
@@ -204,27 +216,34 @@ function makeViewMenu(
     webContents: electron.WebContents,
     callbacks: AppMenuCallbacks,
     isBuilderWindowFocused: boolean,
-    fullscreenOnLaunch: boolean
+    fullscreenOnLaunch: boolean,
+    chinese: boolean
 ): Electron.MenuItemConstructorOptions[] {
     const devToolsAccel = unamePlatform === "darwin" ? "Option+Command+I" : "Alt+Shift+I";
     return [
         {
-            label: isBuilderWindowFocused ? "Reload Window" : "Reload Tab",
+            label: isBuilderWindowFocused
+                ? chinese
+                    ? "重新加载窗口"
+                    : "Reload Window"
+                : chinese
+                  ? "重新加载标签页"
+                  : "Reload Tab",
             accelerator: "Shift+CommandOrControl+R",
             click: (_, window) => {
                 (getWindowWebContents(window) ?? webContents)?.reloadIgnoringCache();
             },
         },
         {
-            label: "Relaunch All Windows",
+            label: chinese ? "重启所有窗口" : "Relaunch All Windows",
             click: () => callbacks.relaunchBrowserWindows(),
         },
         {
-            label: "Clear Tab Cache",
+            label: chinese ? "清除标签页缓存" : "Clear Tab Cache",
             click: () => clearTabCache(),
         },
         {
-            label: "Toggle DevTools",
+            label: chinese ? "开发者工具" : "Toggle DevTools",
             accelerator: devToolsAccel,
             click: (_, window) => {
                 const wc = getWindowWebContents(window) ?? webContents;
@@ -233,7 +252,7 @@ function makeViewMenu(
         },
         { type: "separator" },
         {
-            label: "Reset Zoom",
+            label: chinese ? "实际大小" : "Reset Zoom",
             accelerator: "CommandOrControl+0",
             click: (_, window) => {
                 const wc = getWindowWebContents(window) ?? webContents;
@@ -243,7 +262,7 @@ function makeViewMenu(
             },
         },
         {
-            label: "Zoom In",
+            label: chinese ? "放大" : "Zoom In",
             accelerator: "CommandOrControl+=",
             click: (_, window) => {
                 const wc = getWindowWebContents(window) ?? webContents;
@@ -265,7 +284,7 @@ function makeViewMenu(
             acceleratorWorksWhenHidden: true,
         },
         {
-            label: "Zoom Out",
+            label: chinese ? "缩小" : "Zoom Out",
             accelerator: "CommandOrControl+-",
             click: (_, window) => {
                 const wc = getWindowWebContents(window) ?? webContents;
@@ -287,10 +306,10 @@ function makeViewMenu(
             acceleratorWorksWhenHidden: true,
         },
         {
-            label: "Launch On Full Screen",
+            label: chinese ? "启动时全屏" : "Launch On Full Screen",
             submenu: [
                 {
-                    label: "On",
+                    label: chinese ? "开启" : "On",
                     type: "radio",
                     checked: fullscreenOnLaunch,
                     click: () => {
@@ -298,7 +317,7 @@ function makeViewMenu(
                     },
                 },
                 {
-                    label: "Off",
+                    label: chinese ? "关闭" : "Off",
                     type: "radio",
                     checked: !fullscreenOnLaunch,
                     click: () => {
@@ -310,10 +329,11 @@ function makeViewMenu(
         { type: "separator" },
         {
             role: "togglefullscreen",
+            label: chinese ? "切换全屏" : "Toggle Full Screen",
         },
         { type: "separator" },
         {
-            label: "Toggle Widgets Bar",
+            label: chinese ? "切换侧边工具栏" : "Toggle Widgets Bar",
             click: () => {
                 fireAndForget(async () => {
                     const workspaceId = focusedTermoveWindow?.workspaceId;
@@ -328,6 +348,20 @@ function makeViewMenu(
     ];
 }
 
+function updateDockMenu(chinese: boolean) {
+    if (unamePlatform === "darwin" && electron.app?.dock) {
+        const menu = electron.Menu.buildFromTemplate([
+            {
+                label: chinese ? "新建窗口" : "New Window",
+                click() {
+                    fireAndForget(createNewTermoveWindow);
+                },
+            },
+        ]);
+        electron.app.dock.setMenu(menu);
+    }
+}
+
 async function makeFullAppMenu(callbacks: AppMenuCallbacks, workspaceOrBuilderId?: string): Promise<Electron.Menu> {
     const numTermoveWindows = getAllTermoveWindows().length;
     const webContents = workspaceOrBuilderId && getWebContentsByWorkspaceOrBuilderId(workspaceOrBuilderId);
@@ -337,43 +371,46 @@ async function makeFullAppMenu(callbacks: AppMenuCallbacks, workspaceOrBuilderId
     let fullConfig: FullConfigType = null;
     try {
         fullConfig = await RpcApi.GetFullConfigCommand(ElectronWshClient);
+        setEmainAppLanguageFromConfig(fullConfig);
         fullscreenOnLaunch = fullConfig?.settings["window:fullscreenonlaunch"];
     } catch (e) {
         console.error("Error fetching config:", e);
     }
-    const language = fullConfig?.settings?.["app:language"];
-    const chinese = language === "zh" || ((!language || language === "system") && electron.app.getLocale().toLowerCase().startsWith("zh"));
+    const chinese = isEmainChinese(fullConfig);
+    updateDockMenu(chinese);
     const appMenuItems = makeAppMenuItems(webContents, chinese);
-    const editMenu = makeEditMenu(fullConfig);
-    const fileMenu = makeFileMenu(numTermoveWindows, callbacks, fullConfig);
-    const viewMenu = makeViewMenu(webContents, callbacks, isBuilderWindowFocused, fullscreenOnLaunch);
+    const editMenu = makeEditMenu(chinese, fullConfig);
+    const fileMenu = makeFileMenu(numTermoveWindows, callbacks, fullConfig, chinese);
+    const viewMenu = makeViewMenu(webContents, callbacks, isBuilderWindowFocused, fullscreenOnLaunch, chinese);
     let workspaceMenu: Electron.MenuItemConstructorOptions[] = null;
     try {
-        workspaceMenu = await getWorkspaceMenu();
+        workspaceMenu = await getWorkspaceMenu(chinese);
     } catch (e) {
         console.error("getWorkspaceMenu error:", e);
     }
     const windowMenu: Electron.MenuItemConstructorOptions[] = [
-        { role: "minimize", accelerator: "" },
-        { role: "zoom" },
-        { type: "separator" },
-        { role: "front" },
+        { role: "minimize", label: chinese ? "最小化" : "Minimize", accelerator: "" },
+        { role: "zoom", label: chinese ? "缩放" : "Zoom" },
     ];
+    if (unamePlatform === "darwin") {
+        windowMenu.push({ type: "separator" }, { role: "front", label: chinese ? "前置全部窗口" : "Bring All to Front" });
+    }
     const menuTemplate: Electron.MenuItemConstructorOptions[] = [
-        { role: "appMenu", submenu: appMenuItems },
-        { role: "fileMenu", submenu: fileMenu },
-        { role: "editMenu", submenu: editMenu },
-        { role: "viewMenu", submenu: viewMenu },
+        { role: "appMenu", label: "Termove", submenu: appMenuItems },
+        { role: "fileMenu", label: chinese ? "文件" : "File", submenu: fileMenu },
+        { role: "editMenu", label: chinese ? "编辑" : "Edit", submenu: editMenu },
+        { role: "viewMenu", label: chinese ? "视图" : "View", submenu: viewMenu },
     ];
     if (workspaceMenu != null && !isBuilderWindowFocused) {
         menuTemplate.push({
-            label: "Workspace",
+            label: chinese ? "工作区" : "Workspace",
             id: "workspace-menu",
             submenu: workspaceMenu,
         });
     }
     menuTemplate.push({
         role: "windowMenu",
+        label: chinese ? "窗口" : "Window",
         submenu: windowMenu,
     });
     return electron.Menu.buildFromTemplate(menuTemplate);
@@ -389,9 +426,20 @@ export function instantiateAppMenu(workspaceOrBuilderId?: string): Promise<elect
     );
 }
 
-// does not a set a menu on windows
+async function syncEmainLanguageFromBackend() {
+    try {
+        const fullConfig = await RpcApi.GetFullConfigCommand(ElectronWshClient);
+        setEmainAppLanguageFromConfig(fullConfig);
+        updateDockMenu(isEmainChinese(fullConfig));
+    } catch (e) {
+        console.error("Error syncing emain language:", e);
+    }
+}
+
+// does not set an application menu bar on windows
 export function makeAndSetAppMenu() {
     if (unamePlatform === "win32") {
+        fireAndForget(syncEmainLanguageFromBackend);
         return;
     }
     fireAndForget(async () => {
@@ -401,7 +449,16 @@ export function makeAndSetAppMenu() {
 }
 
 function initMenuEventSubscriptions() {
-    waveEventSubscribeSingle({ eventType: "config", handler: makeAndSetAppMenu });
+    fireAndForget(syncEmainLanguageFromBackend);
+    waveEventSubscribeSingle({
+        eventType: "config",
+        handler: (event: any) => {
+            if (event?.data?.fullconfig) {
+                setEmainAppLanguageFromConfig(event.data.fullconfig);
+            }
+            makeAndSetAppMenu();
+        },
+    });
     waveEventSubscribeSingle({
         eventType: "workspace:update",
         handler: makeAndSetAppMenu,
@@ -504,19 +561,8 @@ electron.ipcMain.on("builder-appmenu-show", (event, builderId: string) => {
     event.returnValue = true;
 });
 
-const dockMenu = electron.Menu.buildFromTemplate([
-    {
-        label: "New Window",
-        click() {
-            fireAndForget(createNewTermoveWindow);
-        },
-    },
-]);
-
 function makeDockTaskbar() {
-    if (unamePlatform == "darwin") {
-        electron.app.dock.setMenu(dockMenu);
-    }
+    updateDockMenu(isEmainChinese());
 }
 
 export { initMenuEventSubscriptions, makeDockTaskbar };

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { ObjectService } from "@/app/store/services";
+import { uiText } from "@/app/store/ui-language";
 import { redactExcerpt } from "@/app/view/term/command-journal";
 import type { LayoutNode } from "@/layout/lib/types";
 
@@ -70,17 +71,21 @@ export async function exportWorkspace(workspace: Workspace, settings: SettingsTy
 export function readDisplayPreferences(text: string): SettingsType {
     const doc = JSON.parse(text);
     if (doc?.version !== 1 || !Array.isArray(doc.tabs) || !doc.preferences || typeof doc.preferences !== "object") {
-        throw new Error("Choose a Termove workspace export.");
+        throw new Error(uiText("Choose a Termove workspace export.", "请选择有效的 Termove 工作区导出文件。"));
     }
     const result: SettingsType = {};
     for (const key of exportedSettings) {
         const value = doc.preferences[key];
         if (value === undefined) continue;
-        const valid = key.endsWith(":fontsize") ? Number.isFinite(value) && value >= 6 && value <= 64 :
-            key === "term:scrollback" ? Number.isInteger(value) && value >= 0 && value <= 1000000 : typeof value === "boolean";
-        if (!valid) throw new Error("Invalid preference: " + key);
+        const valid = key.endsWith(":fontsize")
+            ? Number.isFinite(value) && value >= 6 && value <= 64
+            : key === "term:scrollback"
+              ? Number.isInteger(value) && value >= 0 && value <= 1000000
+              : typeof value === "boolean";
+        if (!valid) throw new Error(uiText("Invalid preference: " + key, "无效的偏好设置项：" + key));
         Object.assign(result, { [key]: value });
     }
-    if (!Object.keys(result).length) throw new Error("No supported preferences in this export.");
+    if (!Object.keys(result).length)
+        throw new Error(uiText("No supported preferences in this export.", "此导出文件中没有可导入的偏好设置。"));
     return result;
 }

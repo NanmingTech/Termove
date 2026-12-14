@@ -1,6 +1,8 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { uiText } from "@/app/store/ui-language";
+
 export const PlatformMacOS = "darwin";
 export const PlatformWindows = "win32";
 export const PlatformLinux = "linux";
@@ -32,22 +34,14 @@ export function isWindows(): boolean {
 }
 
 export function makeNativeLabel(isDirectory: boolean) {
-    let managerName: string;
     if (!isDirectory) {
-        managerName = "Default Application";
-    } else if (PLATFORM === PlatformMacOS) {
-        managerName = "Finder";
-    } else if (PLATFORM == PlatformWindows) {
-        managerName = "Explorer";
-    } else {
-        managerName = "File Manager";
+        return uiText("Open File in Default Application", "使用默认应用打开文件");
     }
-
-    let fileAction: string;
-    if (isDirectory) {
-        fileAction = "Reveal";
-    } else {
-        fileAction = "Open File";
+    if (PLATFORM === PlatformMacOS) {
+        return uiText("Reveal in Finder", "在访达中显示");
     }
-    return `${fileAction} in ${managerName}`;
+    if (PLATFORM == PlatformWindows) {
+        return uiText("Reveal in Explorer", "在资源管理器中显示");
+    }
+    return uiText("Reveal in File Manager", "在文件管理器中显示");
 }

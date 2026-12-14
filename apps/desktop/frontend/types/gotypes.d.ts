@@ -917,6 +917,7 @@ declare global {
         "ssh:proxyjump"?: string[];
         "ssh:userknownhostsfile"?: string[];
         "ssh:globalknownhostsfile"?: string[];
+        "relay:endpoint"?: string;
     };
 
     // wshrpc.ConnRequest
@@ -1034,6 +1035,9 @@ declare global {
         supportsmkdir?: boolean;
         mimetype?: string;
         readonly?: boolean;
+        drives?: string[];
+        remoteplatform?: string;
+        homedir?: string;
     };
 
     // wshrpc.FileListData
@@ -1058,6 +1062,7 @@ declare global {
         ijsonbudget?: number;
         truncate?: boolean;
         append?: boolean;
+        confirmed?: boolean;
     };
 
     // wshrpc.FocusedBlockData
@@ -1493,6 +1498,7 @@ declare global {
         version: number;
         id: string;
         name: string;
+        cwd?: string;
         created: number;
         device?: string;
         claimed: boolean;

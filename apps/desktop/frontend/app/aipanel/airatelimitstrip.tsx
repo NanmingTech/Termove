@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { atoms } from "@/app/store/global";
+import { useUiText } from "@/app/store/ui-language";
 import * as jotai from "jotai";
 import { memo, useEffect, useState } from "react";
 
 const GetMoreButton = memo(({ variant, showClose = true }: { variant: "yellow" | "red"; showClose?: boolean }) => {
+    const t = useUiText();
     const isYellow = variant === "yellow";
     const bgColor = isYellow ? "bg-yellow-900/30" : "bg-red-900/30";
     const hoverBg = isYellow ? "hover:bg-yellow-700/60" : "hover:bg-red-700/60";
@@ -32,7 +34,7 @@ const GetMoreButton = memo(({ variant, showClose = true }: { variant: "yellow" |
                 {showClose && (
                     <i className={`close fa fa-xmark ${iconColor}/60 hover:${iconColor} transition-colors`}></i>
                 )}
-                <span>Get More</span>
+                <span>{t("Get More", "获取更多额度")}</span>
                 <i className={`fa fa-arrow-right ${iconColor}`}></i>
             </button>
         </div>
@@ -41,24 +43,25 @@ const GetMoreButton = memo(({ variant, showClose = true }: { variant: "yellow" |
 
 GetMoreButton.displayName = "GetMoreButton";
 
-function formatTimeRemaining(expirationEpoch: number): string {
+function formatTimeRemaining(expirationEpoch: number, t: (en: string, zh: string) => string): string {
     const now = Math.floor(Date.now() / 1000);
     const secondsRemaining = expirationEpoch - now;
 
     if (secondsRemaining <= 0) {
-        return "soon";
+        return t("soon", "即将");
     }
 
     const hours = Math.floor(secondsRemaining / 3600);
     const minutes = Math.floor((secondsRemaining % 3600) / 60);
 
     if (hours > 0) {
-        return `${hours}h`;
+        return t(`${hours}h`, `${hours} 小时`);
     }
-    return `${minutes}m`;
+    return t(`${minutes}m`, `${minutes} 分钟`);
 }
 
 const AIRateLimitStripComponent = memo(() => {
+    const t = useUiText();
     let rateLimitInfo = jotai.useAtomValue(atoms.waveAIRateLimitInfoAtom);
     // rateLimitInfo = { req: 0, reqlimit: 200, preq: 0, preqlimit: 50, resetepoch: 1759374575 + 45 * 60 }; // testing
     const [, forceUpdate] = useState({});
@@ -82,7 +85,7 @@ const AIRateLimitStripComponent = memo(() => {
     }
 
     const { req, reqlimit, preq, preqlimit, resetepoch } = rateLimitInfo;
-    const timeRemaining = formatTimeRemaining(resetepoch);
+    const timeRemaining = formatTimeRemaining(resetepoch, t);
     const totalLimit = preqlimit + reqlimit;
 
     if (preq > 0 && preq <= 5) {
@@ -91,10 +94,15 @@ const AIRateLimitStripComponent = memo(() => {
                 <div className="bg-yellow-900/30 border-b border-yellow-700/50 px-2 py-1.5 flex items-center gap-1 text-[11px] text-yellow-200">
                     <i className="fa fa-sparkles text-yellow-400"></i>
                     <span>
-                        {preqlimit - preq}/{preqlimit} Premium Used
+                        {t(
+                            `${preqlimit - preq}/${preqlimit} Premium Used`,
+                            `已使用 ${preqlimit - preq}/${preqlimit} 次高级额度`
+                        )}
                     </span>
                     <div className="flex-1"></div>
-                    <span className="text-yellow-300/80">Resets in {timeRemaining}</span>
+                    <span className="text-yellow-300/80">
+                        {t(`Resets in ${timeRemaining}`, `${timeRemaining}后重置`)}
+                    </span>
                 </div>
                 <GetMoreButton variant="yellow" />
             </div>
@@ -106,13 +114,13 @@ const AIRateLimitStripComponent = memo(() => {
             <div>
                 <div className="bg-yellow-900/30 border-b border-yellow-700/50 px-2 pr-1 py-1.5 flex items-center gap-1 text-[11px] text-yellow-200">
                     <i className="fa fa-check text-yellow-400"></i>
-                    <span>
-                        {preqlimit}/{preqlimit} Premium
-                    </span>
+                    <span>{t(`${preqlimit}/${preqlimit} Premium`, `${preqlimit}/${preqlimit} 高级额度`)}</span>
                     <span className="text-yellow-400">•</span>
-                    <span className="font-medium">Now on Basic</span>
+                    <span className="font-medium">{t("Now on Basic", "已切换至基础模式")}</span>
                     <div className="flex-1"></div>
-                    <span className="text-yellow-300/80">Resets in {timeRemaining}</span>
+                    <span className="text-yellow-300/80">
+                        {t(`Resets in ${timeRemaining}`, `${timeRemaining}后重置`)}
+                    </span>
                 </div>
                 <GetMoreButton variant="yellow" />
             </div>
@@ -124,13 +132,11 @@ const AIRateLimitStripComponent = memo(() => {
             <div>
                 <div className="bg-red-900/30 border-b border-red-700/50 px-2 py-1.5 flex items-center gap-2 text-[11px] text-red-200">
                     <i className="fa fa-check text-red-400"></i>
-                    <span>
-                        {totalLimit}/{totalLimit} Reqs
-                    </span>
+                    <span>{t(`${totalLimit}/${totalLimit} Reqs`, `${totalLimit}/${totalLimit} 次请求`)}</span>
                     <span className="text-red-400">•</span>
-                    <span className="font-medium">Limit Reached</span>
+                    <span className="font-medium">{t("Limit Reached", "已达额度上限")}</span>
                     <div className="flex-1"></div>
-                    <span className="text-red-300/80">Resets in {timeRemaining}</span>
+                    <span className="text-red-300/80">{t(`Resets in ${timeRemaining}`, `${timeRemaining}后重置`)}</span>
                 </div>
                 <GetMoreButton variant="red" showClose={false} />
             </div>

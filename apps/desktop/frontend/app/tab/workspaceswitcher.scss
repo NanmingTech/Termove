@@ -4,14 +4,18 @@
 .workspace-switcher-button {
     display: flex;
     height: 22px;
-    padding: 0px 12px;
-    justify-content: flex-end;
+    max-width: 200px;
+    padding: 0px 8px;
+    justify-content: flex-start;
     align-items: center;
-    gap: 12px;
+    gap: 6px;
     border-radius: 6px;
     margin-right: 6px;
     margin-bottom: 4px;
     box-sizing: border-box;
+    cursor: pointer;
+    user-select: none;
+    -webkit-app-region: no-drag;
     background-color: rgb(from var(--main-text-color) r g b / 0.1) !important;
 
     &:hover {
@@ -19,11 +23,29 @@
     }
 
     .workspace-icon {
-        width: 15px;
-        height: 15px;
+        width: 14px;
+        height: 14px;
+        flex-shrink: 0;
         display: flex;
         align-items: center;
         justify-content: center;
+    }
+
+    .workspace-name {
+        font-size: 11px;
+        line-height: 1;
+        font-weight: 500;
+        max-width: 136px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        color: var(--main-text-color);
+    }
+
+    .workspace-chevron {
+        font-size: 9px;
+        opacity: 0.65;
+        flex-shrink: 0;
     }
 }
 

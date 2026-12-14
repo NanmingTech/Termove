@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { Button } from "@/app/element/button";
+import { useIsUiChinese } from "@/app/store/ui-language";
 import { cn } from "@/util/util";
 import clsx from "clsx";
 import { forwardRef } from "react";
@@ -38,6 +39,7 @@ const Modal = forwardRef<HTMLDivElement, ModalProps>(
         }: ModalProps,
         ref
     ) => {
+        const isChinese = useIsUiChinese();
         const renderBackdrop = (onClick) => <div className="modal-backdrop" onClick={onClick}></div>;
 
         const renderFooter = () => {
@@ -48,7 +50,11 @@ const Modal = forwardRef<HTMLDivElement, ModalProps>(
             <div className="modal-wrapper">
                 {renderBackdrop(onClickBackdrop)}
                 <div ref={ref} className={clsx(`modal`, className)}>
-                    <Button className="grey ghost modal-close-btn" onClick={onClose} title="Close (ESC)">
+                    <Button
+                        className="grey ghost modal-close-btn"
+                        onClick={onClose}
+                        title={isChinese ? "关闭 (ESC)" : "Close (ESC)"}
+                    >
                         <i className="fa-sharp fa-solid fa-xmark"></i>
                     </Button>
                     <div className="content-wrapper">
@@ -92,21 +98,24 @@ interface ModalFooterProps {
 const ModalFooter = ({
     onCancel,
     onOk,
-    cancelLabel = "Cancel",
-    okLabel = "Ok",
+    cancelLabel,
+    okLabel,
     okDisabled,
     cancelDisabled,
 }: ModalFooterProps) => {
+    const isChinese = useIsUiChinese();
+    const resolvedCancelLabel = cancelLabel || (isChinese ? "取消" : "Cancel");
+    const resolvedOkLabel = okLabel || (isChinese ? "确定" : "Ok");
     return (
         <footer className="modal-footer">
             {onCancel && (
                 <Button className="grey ghost" onClick={onCancel} disabled={cancelDisabled}>
-                    {cancelLabel}
+                    {resolvedCancelLabel}
                 </Button>
             )}
             {onOk && (
                 <Button onClick={onOk} disabled={okDisabled}>
-                    {okLabel}
+                    {resolvedOkLabel}
                 </Button>
             )}
         </footer>

@@ -1,7 +1,8 @@
 // Copyright 2026, Nanming Tech.
 // SPDX-License-Identifier: Apache-2.0
 
-import { useUiText } from "@/app/store/ui-language";
+import { bumpFilesRefreshVersion } from "@/app/store/files-refresh";
+import { uiText, useUiText } from "@/app/store/ui-language";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { savedSessionConnections } from "@/app/view/sessions/sessionconfig";
 import type { TermoveEnv } from "@/app/waveenv/waveenv";
@@ -53,7 +54,11 @@ const InitialSftpHostLimit = 8;
 const describe = (loc: Location, hostChoices?: { value: string; label: string }[]) => {
     const labelFor = (name: string) => hostChoices?.find((h) => h.value === name)?.label ?? name;
     return (
-        (loc.sftp ? "SFTP · " + labelFor(loc.sftp.host) : loc.host ? "SSH · " + labelFor(loc.host) : "This computer") +
+        (loc.sftp
+            ? "SFTP · " + labelFor(loc.sftp.host)
+            : loc.host
+              ? "SSH · " + labelFor(loc.host)
+              : uiText("This computer", "本机")) +
         " · " +
         loc.dir
     );
@@ -63,7 +68,7 @@ const child = (dir: string, name: string) => dir.replace(/[\\/]+$/, "") + "/" + 
 
 function safeName(name: string) {
     if (!name || name === "." || name === ".." || /[\/\\\0]/.test(name))
-        throw new Error("Invalid file name in listing.");
+        throw new Error(uiText("Invalid file name in listing.", "目录列表中包含无效的文件名。"));
     return name;
 }
 
@@ -91,21 +96,32 @@ export async function transferTree(env: TermoveEnv, job: Job, signal: AbortSigna
                   from.sftp.config === to.sftp.config)
             : from.sftp == null && to.sftp == null && from.host === to.host;
     if (sameRemote && (target === srcPath || to.dir.startsWith(srcPath + "/")))
-        throw new Error("Choose a different destination or a new file name.");
+        throw new Error(uiText("Choose a different destination or a new file name.", "请选择其他目标目录或输入新文件名。"));
     const targetStat = await destination.stat(target);
     if (!targetStat.notfound)
-        throw new Error("The destination already exists. Choose another directory or rename the existing item.");
+        throw new Error(
+            uiText(
+                "The destination already exists. Choose another directory or rename the existing item.",
+                "目标位置已存在同名项，请更换目录或先重命名已有文件。"
+            )
+        );
     let ownsTemp = false;
     async function copy(src: string, dest: string, file: FileInfo, depth: number) {
         signal.throwIfAborted();
         if (file.symlink || depth > 64)
-            throw new Error("Symbolic links and directories deeper than 64 levels require a separate transfer.");
+            throw new Error(
+                uiText(
+                    "Symbolic links and directories deeper than 64 levels require a separate transfer.",
+                    "符号链接或超过 64 层深度的目录需要单独传输。"
+                )
+            );
         if (file.isdir) {
             await destination.mkdir(dest);
             if (depth === 0) ownsTemp = true;
             for (const item of await source.list(src)) {
                 if (item.name === "." || item.name === "..") continue;
-                if (item.name === stagingName) throw new Error("A directory cannot be copied into itself.");
+                if (item.name === stagingName)
+                    throw new Error(uiText("A directory cannot be copied into itself.", "不能将目录复制到其自身内部。"));
                 const name = safeName(item.name);
                 await copy(child(src, name), child(dest, name), item, depth + 1);
             }
@@ -120,20 +136,22 @@ export async function transferTree(env: TermoveEnv, job: Job, signal: AbortSigna
             const length = Math.min(size - offset, 512 * 1024);
             const chunk = await source.read(src, offset, length);
             const actual = base64ToArray(chunk || "").length;
-            if (actual <= 0 || actual > length) throw new Error("Source size changed while reading " + src);
+            if (actual <= 0 || actual > length)
+                throw new Error(uiText("Source size changed while reading " + src, "读取过程中源文件大小发生变化：" + src));
             await destination.append(dest, chunk);
             offset += actual;
             update(file.name + " · " + Math.round((offset * 100) / size) + "%");
         }
         const after = await source.stat(src);
         if (after.notfound || after.size !== size || after.modtime !== file.modtime)
-            throw new Error("Source changed during transfer: " + src);
+            throw new Error(uiText("Source changed during transfer: " + src, "传输过程中源文件发生变更：" + src));
     }
     try {
         await copy(srcPath, temp, entry, 0);
         signal.throwIfAborted();
         await destination.move(temp, target);
         ownsTemp = false;
+        bumpFilesRefreshVersion();
     } finally {
         if (ownsTemp) await destination.discard(temp, !!entry.isdir);
     }
@@ -207,7 +225,7 @@ function TransferPane({
         try {
             const number = rawPort ? Number(rawPort) : undefined;
             if (number != null && (!Number.isInteger(number) || number < 1 || number > 65535))
-                throw Error("Enter a valid SSH port.");
+                throw Error(ui("Enter a valid SSH port.", "请输入有效的 SSH 端口号。"));
             const { sftp } = await env.electron.remoteTools({
                 op: "sftp-connect",
                 host: targetHost,
@@ -249,7 +267,7 @@ function TransferPane({
                 await env.rpc.ConnEnsureCommand(TabRpcClient, { connname: location.host }, { timeout: 60000 });
             const files = fileAccess(env, location);
             const info = await files.stat(location.dir);
-            if (info.notfound || !info.isdir) throw new Error("Folder unavailable.");
+            if (info.notfound || !info.isdir) throw new Error(ui("Folder unavailable.", "目录不可用。"));
             const listed = await files.list(location.dir);
             if (active) {
                 setEntries(
@@ -611,7 +629,7 @@ function TransferPane({
                                 </button>
                                 <button
                                     type="button"
-                                    aria-label={"Open " + entry.name}
+                                    aria-label={ui("Open " + entry.name, "打开 " + entry.name)}
                                     title={entry.isdir ? ui("Open folder", "进入目录") : ui("Open file", "打开文件")}
                                     onClick={() => openEntry(entry)}
                                     className="flex h-6 w-6 shrink-0 items-center justify-center rounded text-xs text-muted hover:bg-white/10 hover:text-primary transition-colors cursor-pointer"

@@ -3,8 +3,9 @@ import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import { connect, type Socket } from "node:net";
 import { createWebSocketStream, WebSocketServer, type WebSocket } from "ws";
+import { emainText } from "./emain-i18n";
 
-type Bridge = { owner: number; close: () => void };
+type Bridge = { owner: number; ownerTabId?: string; close: () => void };
 const active = new Map<string, Bridge>();
 
 export function closeVnc(id: string, sender: WebContents) {
@@ -12,9 +13,18 @@ export function closeVnc(id: string, sender: WebContents) {
     if (bridge?.owner === sender.id) bridge.close();
 }
 
+export function closeVncForTab(ownerId: number, tabId: string) {
+    if (!tabId) return;
+    for (const bridge of [...active.values()]) {
+        if (bridge.owner === ownerId && bridge.ownerTabId === tabId) {
+            bridge.close();
+        }
+    }
+}
+
 // A one-use loopback WebSocket carries only the chosen RFB connection. The
 // remote desktop block keeps its capability in memory until it disconnects.
-export async function openVnc(host: string, port: number, sender: WebContents) {
+export async function openVnc(host: string, port: number, sender: WebContents, ownerTabId?: string) {
     const key = randomBytes(32).toString("hex");
     const http = createServer((_, res) => {
         res.writeHead(404);
@@ -76,14 +86,15 @@ export async function openVnc(host: string, port: number, sender: WebContents) {
     });
     sender.once("destroyed", close);
     sender.once("render-process-gone", close);
-    active.set(key, { owner: sender.id, close });
+    active.set(key, { owner: sender.id, ownerTabId, close });
     try {
         await new Promise<void>((resolve, reject) => {
             http.once("error", reject);
             http.listen(0, "127.0.0.1", resolve);
         });
         const addr = http.address();
-        if (closed || !addr || typeof addr === "string") throw new Error("The VNC connection was closed.");
+        if (closed || !addr || typeof addr === "string")
+            throw new Error(emainText("The VNC connection was closed.", "VNC 连接已关闭。"));
         return { vncId: key, vncUrl: "ws://127.0.0.1:" + addr.port + "/" + key };
     } catch (e) {
         close();

@@ -1,7 +1,7 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import { uiText } from "@/app/store/ui-language";
+import { uiText, uiTextForGetter, useIsUiChinese } from "@/app/store/ui-language";
 import { BlockNodeModel } from "@/app/block/blocktypes";
 import { Search, useSearch } from "@/app/element/search";
 import { globalStore } from "@/app/store/jotaiStore";
@@ -97,7 +97,7 @@ export class WebViewModel implements ViewModel {
         this.isLoading = atom(false);
         this.refreshIcon = atom("rotate-right");
         this.viewIcon = atom("globe");
-        this.viewName = atom("Web");
+        this.viewName = atom((get) => uiTextForGetter(get, "Web", "网页"));
         this.hideViewName = atom(true);
         this.urlInputRef = createRef<HTMLInputElement>();
         this.webviewRef = createRef<WebviewTag>();
@@ -187,7 +187,9 @@ export class WebViewModel implements ViewModel {
             if (userAgentType === "mobile:iphone" || userAgentType === "mobile:android") {
                 const mobileIcon = userAgentType === "mobile:iphone" ? "mobile-screen" : "mobile-screen-button";
                 const mobileTitle =
-                    userAgentType === "mobile:iphone" ? "Mobile User Agent: iPhone" : "Mobile User Agent: Android";
+                    userAgentType === "mobile:iphone"
+                        ? uiTextForGetter(get, "Mobile User Agent: iPhone", "移动端 User-Agent：iPhone")
+                        : uiTextForGetter(get, "Mobile User Agent: Android", "移动端 User-Agent：Android");
                 buttons.push({
                     elemtype: "iconbutton",
                     icon: mobileIcon,
@@ -199,7 +201,7 @@ export class WebViewModel implements ViewModel {
             buttons.push({
                 elemtype: "iconbutton",
                 icon: "arrow-up-right-from-square",
-                title: "Open in External Browser",
+                title: uiTextForGetter(get, "Open in External Browser", "在外部浏览器中打开"),
                 click: () => {
                     console.log("open external", url);
                     if (url != null && url != "") {
@@ -626,7 +628,7 @@ export class WebViewModel implements ViewModel {
             };
         };
         zoomSubMenu.push({
-            label: "Reset",
+            label: uiText("Reset", "重置"),
             click: () => {
                 this.setZoomFactor(null);
             },
@@ -648,7 +650,7 @@ export class WebViewModel implements ViewModel {
         const curUserAgentType = globalStore.get(this.userAgentType) || "default";
         const userAgentSubMenu: ContextMenuItem[] = [
             {
-                label: "Default",
+                label: uiText("Default", "默认"),
                 type: "checkbox",
                 click: () => {
                     fireAndForget(() => {
@@ -661,7 +663,7 @@ export class WebViewModel implements ViewModel {
                 checked: curUserAgentType === "default" || curUserAgentType === "",
             },
             {
-                label: "Mobile: iPhone",
+                label: uiText("Mobile: iPhone", "移动端：iPhone"),
                 type: "checkbox",
                 click: () => {
                     fireAndForget(() => {
@@ -674,7 +676,7 @@ export class WebViewModel implements ViewModel {
                 checked: curUserAgentType === "mobile:iphone",
             },
             {
-                label: "Mobile: Android",
+                label: uiText("Mobile: Android", "移动端：Android"),
                 type: "checkbox",
                 click: () => {
                     fireAndForget(() => {
@@ -691,29 +693,29 @@ export class WebViewModel implements ViewModel {
         const isNavHidden = globalStore.get(this.hideNav);
         return [
             {
-                label: "Copy URL to Clipboard",
+                label: uiText("Copy URL to Clipboard", "复制网址到剪贴板"),
                 click: () => this.copyUrlToClipboard(),
             },
             {
-                label: "Set Block Homepage",
+                label: uiText("Set Block Homepage", "设为当前面板主页"),
                 click: () => fireAndForget(() => this.setHomepageUrl(this.getUrl(), "block")),
             },
             {
-                label: "Set Default Homepage",
+                label: uiText("Set Default Homepage", "设为全局默认主页"),
                 click: () => fireAndForget(() => this.setHomepageUrl(this.getUrl(), "global")),
             },
             {
                 type: "separator",
             },
             {
-                label: "User Agent Type",
+                label: uiText("User Agent Type", "User-Agent 类型"),
                 submenu: userAgentSubMenu,
             },
             {
                 type: "separator",
             },
             {
-                label: isNavHidden ? "Un-Hide Navigation" : "Hide Navigation",
+                label: isNavHidden ? uiText("Un-Hide Navigation", "显示导航栏") : uiText("Hide Navigation", "隐藏导航栏"),
                 click: () =>
                     fireAndForget(() => {
                         return this.env.rpc.SetMetaCommand(TabRpcClient, {
@@ -723,11 +725,13 @@ export class WebViewModel implements ViewModel {
                     }),
             },
             {
-                label: "Set Zoom Factor",
+                label: uiText("Set Zoom Factor", "网页缩放比例"),
                 submenu: zoomSubMenu,
             },
             {
-                label: this.webviewRef.current?.isDevToolsOpened() ? "Close DevTools" : "Open DevTools",
+                label: this.webviewRef.current?.isDevToolsOpened()
+                    ? uiText("Close DevTools", "关闭开发者工具")
+                    : uiText("Open DevTools", "打开开发者工具"),
                 click: () => {
                     if (this.webviewRef.current) {
                         if (this.webviewRef.current.isDevToolsOpened()) {
@@ -742,11 +746,11 @@ export class WebViewModel implements ViewModel {
                 type: "separator",
             },
             {
-                label: "Clear History",
+                label: uiText("Clear History", "清除浏览记录"),
                 click: () => this.clearHistory(),
             },
             {
-                label: "Clear Cookies and Storage (All Web Widgets)",
+                label: uiText("Clear Cookies and Storage (All Web Widgets)", "清除所有网页组件的 Cookie 与存储"),
                 click: () => fireAndForget(() => this.clearCookiesAndStorage()),
             },
         ];
@@ -756,6 +760,7 @@ export class WebViewModel implements ViewModel {
 const BookmarkTypeahead = memo(
     ({ model, blockRef }: { model: WebViewModel; blockRef: React.RefObject<HTMLDivElement> }) => {
         const env = useTermoveEnv<WebViewEnv>();
+        const isChinese = useIsUiChinese();
         const openBookmarksJson = () => {
             fireAndForget(async () => {
                 const path = `${env.electron.getConfigDir()}/presets/bookmarks.json`;
@@ -782,31 +787,44 @@ const BookmarkTypeahead = memo(
                     return true;
                 }}
                 fetchSuggestions={model.fetchBookmarkSuggestions}
-                placeholderText="Open Bookmark..."
+                placeholderText={isChinese ? "打开书签..." : "Open Bookmark..."}
             >
                 <SuggestionControlNoData>
                     <div className="text-center">
-                        <p className="text-lg font-bold text-gray-100">No Bookmarks Configured</p>
+                        <p className="text-lg font-bold text-gray-100">
+                            {isChinese ? "尚未配置书签" : "No Bookmarks Configured"}
+                        </p>
                         <p className="text-sm text-gray-400 mt-1">
-                            Edit your <code className="font-mono">bookmarks.json</code> file to configure bookmarks.
+                            {isChinese ? (
+                                <>
+                                    编辑 <code className="font-mono">bookmarks.json</code> 文件以添加常用网址书签。
+                                </>
+                            ) : (
+                                <>
+                                    Edit your <code className="font-mono">bookmarks.json</code> file to configure
+                                    bookmarks.
+                                </>
+                            )}
                         </p>
                         <button
                             onClick={openBookmarksJson}
                             className="mt-3 px-4 py-2 text-sm font-medium text-black bg-accent hover:bg-accenthover rounded-lg cursor-pointer"
                         >
-                            Open bookmarks.json
+                            {isChinese ? "打开 bookmarks.json" : "Open bookmarks.json"}
                         </button>
                     </div>
                 </SuggestionControlNoData>
 
                 <SuggestionControlNoResults>
                     <div className="text-center">
-                        <p className="text-sm text-gray-400">No matching bookmarks</p>
+                        <p className="text-sm text-gray-400">
+                            {isChinese ? "未找到匹配的书签" : "No matching bookmarks"}
+                        </p>
                         <button
                             onClick={openBookmarksJson}
                             className="mt-3 px-4 py-2 text-sm font-medium text-black bg-accent hover:bg-accenthover rounded-lg cursor-pointer"
                         >
-                            Edit bookmarks.json
+                            {isChinese ? "编辑 bookmarks.json" : "Edit bookmarks.json"}
                         </button>
                     </div>
                 </SuggestionControlNoResults>
@@ -829,13 +847,16 @@ function getWebPreviewDisplayUrl(url?: string | null): string {
 }
 
 function WebViewPreviewFallback({ url }: { url?: string | null }) {
+    const isChinese = useIsUiChinese();
     const displayUrl = getWebPreviewDisplayUrl(url);
 
     return (
         <div className="flex h-full w-full items-center justify-center bg-panel">
             <div className="mx-6 flex max-w-[720px] flex-col gap-3 rounded-lg border border-dashed border-border bg-background px-6 py-5 shadow-sm">
-                <div className="text-xs font-mono text-muted">preview mock · electron webview unavailable</div>
-                <div className="text-sm text-foreground">web widget placeholder</div>
+                <div className="text-xs font-mono text-muted">
+                    {isChinese ? "预览模拟 · Electron WebView 不可用" : "preview mock · electron webview unavailable"}
+                </div>
+                <div className="text-sm text-foreground">{isChinese ? "网页组件占位视图" : "web widget placeholder"}</div>
                 <div className="rounded-md border border-border bg-panel px-3 py-2 font-mono text-xs text-foreground break-all">
                     {displayUrl}
                 </div>
@@ -1048,7 +1069,10 @@ const WebView = memo(({ model, onFailLoad, blockRef, initialSrc }: WebViewProps)
             if (e.errorCode === -3) {
                 console.warn("Suppressed ERR_ABORTED error", e);
             } else {
-                const errorMessage = `Failed to load ${e.validatedURL}: ${e.errorDescription}`;
+                const errorMessage = uiText(
+                    `Failed to load ${e.validatedURL}: ${e.errorDescription}`,
+                    `加载 ${e.validatedURL} 失败：${e.errorDescription}`
+                );
                 console.error(errorMessage);
                 setErrorText(errorMessage);
                 if (onFailLoad) {

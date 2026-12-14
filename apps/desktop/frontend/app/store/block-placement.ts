@@ -192,6 +192,28 @@ function isUsableLocation(location: BlockLocation): boolean {
     return location?.connection != null || location?.path != null;
 }
 
+export function parentDirOfEditedFile(filePath: string): string {
+    if (!filePath || filePath === "~" || filePath === "/") {
+        return filePath;
+    }
+    const trimmed = filePath.replace(/[\\/]+$/, "");
+    if (/^[A-Za-z]:$/.test(trimmed)) {
+        return `${trimmed}/`;
+    }
+    const lastSep = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
+    if (lastSep < 0) {
+        return ".";
+    }
+    if (lastSep === 0) {
+        return "/";
+    }
+    const prefix = trimmed.slice(0, lastSep);
+    if (/^[A-Za-z]:$/.test(prefix)) {
+        return `${prefix}/`;
+    }
+    return prefix;
+}
+
 function getBlockLocation(meta: MetaType): BlockLocation | null {
     if (meta == null) {
         return null;
@@ -200,7 +222,8 @@ function getBlockLocation(meta: MetaType): BlockLocation | null {
         return { connection: meta.connection, path: meta["cmd:cwd"] };
     }
     if (isFilesMeta(meta)) {
-        return { connection: meta.connection, path: meta.file };
+        const resolvedPath = meta.edit && meta.file ? parentDirOfEditedFile(meta.file) : meta.file;
+        return { connection: meta.connection, path: resolvedPath };
     }
     if (isGitMeta(meta)) {
         return { connection: meta.connection, path: meta["cmd:cwd"] };
@@ -437,6 +460,26 @@ export function makeCreateBlockPlacementAction(
         const others = rootNode.children.filter((child) => child !== column);
         const total = others.reduce((sum, child) => sum + positiveSize(child), 0);
         const available = RootRowSize - gitSize;
+        if (others.length >= 2 && findLeafByMeta(others[0], getBlockMeta, isFilesMeta) != null) {
+            const left = others[0];
+            const minFilesPct = Math.min(28, Math.max(20, (300 / (layoutWidth || 1200)) * 100));
+            const leftSize = Math.min(30, Math.max(minFilesPct, (positiveSize(left) / (total + positiveSize(column))) * 100));
+            const remainingForCenterAndDiff = Math.max(20, available - leftSize);
+            newNode.size = remainingForCenterAndDiff * 0.52;
+            const centerAvailable = remainingForCenterAndDiff - newNode.size;
+            const centerOthers = others.slice(1);
+            const centerTotal = centerOthers.reduce((sum, child) => sum + positiveSize(child), 0);
+            const fixedNodes = [
+                { nodeId: left.id, size: leftSize },
+                ...centerOthers.map((child) => ({
+                    nodeId: child.id,
+                    size: centerTotal > 0 ? (centerAvailable * positiveSize(child)) / centerTotal : centerAvailable / centerOthers.length,
+                })),
+                { nodeId: column.id, size: gitSize },
+                { nodeId: newNode.id, size: newNode.size },
+            ];
+            return makeSplitHorizontalAction(column, newNode, gitSize, { fixedNodes, remainingSize: 0 });
+        }
         newNode.size = available * (others.length === 1 ? 0.68 : 0.54);
         const fixedNodes = others.map((child) => ({
             nodeId: child.id,

@@ -11,6 +11,7 @@ import { LayoutModel } from "./layoutModel";
 import { LayoutNode, NodeModel, TileLayoutContents } from "./types";
 
 const layoutModelMap: Map<string, LayoutModel> = new Map();
+const layoutModelUnsubMap: Map<string, () => void> = new Map();
 
 function getLayoutModelForTab(tabAtom: Atom<Tab>): LayoutModel {
     const tabData = globalStore.get(tabAtom);
@@ -23,32 +24,42 @@ function getLayoutModelForTab(tabAtom: Atom<Tab>): LayoutModel {
         }
     }
     const layoutModel = new LayoutModel(tabAtom, globalStore.get, globalStore.set);
-    
-    const staticTabId = globalStore.get(atoms.staticTabId);
-    if (tabId === staticTabId) {
-        const layoutStateAtom = getLayoutStateAtomFromTab(tabAtom, globalStore.get);
-        globalStore.sub(layoutStateAtom, () => {
-            layoutModel.onBackendUpdate();
-        });
-    }
-    
+    const layoutStateAtom = getLayoutStateAtomFromTab(tabAtom, globalStore.get);
+    const unsub = globalStore.sub(layoutStateAtom, () => {
+        layoutModel.onBackendUpdate();
+    });
+
     layoutModelMap.set(tabId, layoutModel);
+    layoutModelUnsubMap.set(tabId, unsub);
     return layoutModel;
 }
 
-function getLayoutModelForTabById(tabId: string) {
+export function getExistingLayoutModelForTabById(tabId: string) {
+    if (!tabId) return undefined;
+    return layoutModelMap.get(tabId);
+}
+
+export function getLayoutModelForTabById(tabId: string) {
+    if (!tabId) return undefined;
     const tabOref = WOS.makeORef("tab", tabId);
     const tabAtom = WOS.getTermoveObjectAtom<Tab>(tabOref);
     return getLayoutModelForTab(tabAtom);
 }
 
 export function getLayoutModelForStaticTab() {
-    const tabId = globalStore.get(atoms.staticTabId);
+    const tabId = atoms?.staticTabId ? globalStore.get(atoms.staticTabId) : null;
     return getLayoutModelForTabById(tabId);
 }
 
 export function deleteLayoutModelForTab(tabId: string) {
-    if (layoutModelMap.has(tabId)) layoutModelMap.delete(tabId);
+    const unsub = layoutModelUnsubMap.get(tabId);
+    if (unsub) {
+        unsub();
+        layoutModelUnsubMap.delete(tabId);
+    }
+    if (layoutModelMap.has(tabId)) {
+        layoutModelMap.delete(tabId);
+    }
 }
 
 function useLayoutModel(tabAtom: Atom<Tab>): LayoutModel {
@@ -60,6 +71,7 @@ export function useTileLayout(tabAtom: Atom<Tab>, tileContent: TileLayoutContent
     useAtomValue(tabAtom);
     const layoutModel = useLayoutModel(tabAtom);
 
+    useOnResize(layoutModel?.tileLayoutRef, layoutModel?.onContainerResize);
     useOnResize(layoutModel?.displayContainerRef, layoutModel?.onContainerResize);
 
     // Once the TileLayout is mounted, re-run the state update to get all the nodes to flow in the layout.

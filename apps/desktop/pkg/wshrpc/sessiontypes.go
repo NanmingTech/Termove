@@ -37,6 +37,7 @@ type SessionInfo struct {
 	Version          int    `json:"version"`
 	ID               string `json:"id"`
 	Name             string `json:"name"`
+	Cwd              string `json:"cwd,omitempty"`
 	Created          int64  `json:"created"`
 	Device           string `json:"device,omitempty"`
 	Claimed          bool   `json:"claimed"`

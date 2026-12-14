@@ -8,10 +8,10 @@ import { RpcApi } from "@/app/store/wshclientapi";
 import { makeFeBlockRouteId } from "@/app/store/wshrouter";
 import { TermViewModel } from "@/app/view/term/term-model";
 import { bufferLinesToText } from "@/app/view/term/termutil";
+import { makeDebugLog } from "@/util/dlog";
 import { isBlank } from "@/util/util";
-import debug from "debug";
 
-const dlog = debug("wave:vdom");
+const dlog = makeDebugLog("wave:vdom");
 
 export class TermWshClient extends WshClient {
     blockId: string;

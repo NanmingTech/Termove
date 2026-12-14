@@ -3,6 +3,7 @@
 
 import { attachGitDraft, codexDestination, codexInPanel, GitDraftError, recipient } from "@/app/aipanel/draft-routing";
 import { TermoveAIModel } from "@/app/aipanel/waveai-model";
+import { parentDirOfEditedFile } from "@/app/store/block-placement";
 import { createBlock, getApi, getBlockComponentModel, getBlockMetaKeyAtom } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
 import { uiText } from "@/app/store/ui-language";
@@ -15,8 +16,10 @@ import { getLayoutModelForStaticTab } from "@/layout/index";
 import { walkNodes } from "@/layout/lib/layoutNode";
 import { isBlank, makeConnRoute } from "@/util/util";
 import * as jotai from "jotai";
-import { GitView } from "./git";
+import { lazy } from "react";
 import type { GitEnv } from "./gitenv";
+
+const GitView = lazy(() => import("./git").then((m) => ({ default: m.GitView }))) as unknown as ViewComponent;
 
 export type Comparison = {
     cwd: string;
@@ -158,8 +161,10 @@ export class GitViewModel implements ViewModel {
                 const preview = getBlockComponentModel(id)?.viewModel as PreviewModel;
                 const result = preview?.loadableFileInfo && globalStore.get(preview.loadableFileInfo);
                 const info = result?.state === "hasData" ? result.data : null;
+                const rawFile = globalStore.get(getBlockMetaKeyAtom(id, "file"));
+                const isEdit = Boolean(globalStore.get(getBlockMetaKeyAtom(id, "edit")));
                 paths.add(
-                    info ? (info.isdir ? info.path : info.dir) : globalStore.get(getBlockMetaKeyAtom(id, "file"))
+                    info ? (info.isdir ? info.path : info.dir) : isEdit && rawFile ? parentDirOfEditedFile(rawFile) : rawFile
                 );
             }
         });

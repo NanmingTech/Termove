@@ -123,6 +123,31 @@ struct Relay {
     else { throw RelayError("invalid") }
     return result
   }
+  func files(_ id: String? = nil, request payload: [String: Any]) async throws -> [String: Any] {
+    let endpointPath: String
+    if let id, !id.isEmpty {
+      guard UUID(uuidString: id) != nil else { throw RelayError("invalid") }
+      endpointPath = "v1/sessions/\(id.lowercased())/files"
+    } else {
+      endpointPath = "v1/files"
+    }
+    var req = request(endpointPath)
+    req.httpMethod = "POST"
+    req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+    req.httpBody = try JSONSerialization.data(withJSONObject: payload)
+    req.timeoutInterval = 120
+    let (data, response) = try await Self.transport.data(for: req)
+    guard let code = (response as? HTTPURLResponse)?.statusCode else { throw RelayError("network") }
+    guard code == 200 else {
+      if code == 401 { return ["error": "auth"] }
+      if code == 409 { return ["error": "confirm"] }
+      return ["error": "unavailable"]
+    }
+    guard data.count <= 20 * 1024 * 1024,
+      let result = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+    else { throw RelayError("invalid") }
+    return result
+  }
 
   func socket(_ id: String, cols: Int, rows: Int) throws -> URLSessionWebSocketTask {
     let cleanID = try Self.validatedSessionPathID(id)

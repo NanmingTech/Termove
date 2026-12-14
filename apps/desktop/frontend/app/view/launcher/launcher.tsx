@@ -5,6 +5,7 @@ import logoUrl from "@/app/asset/logo.svg?url";
 import type { BlockNodeModel } from "@/app/block/blocktypes";
 import { atoms, globalStore, replaceBlock } from "@/app/store/global";
 import type { TabModel } from "@/app/store/tab-model";
+import { uiTextForGetter, useUiText } from "@/app/store/ui-language";
 import { checkKeyPressed, keydownWrapper } from "@/util/keyutil";
 import { isBlank, makeIconClass } from "@/util/util";
 import clsx from "clsx";
@@ -20,13 +21,54 @@ function sortByDisplayOrder(wmap: { [key: string]: WidgetConfigType } | null | u
 
 type GridLayoutType = { columns: number; tileWidth: number; tileHeight: number; showLabel: boolean };
 
+const WidgetLabelZhMap: Record<string, string> = {
+    terminal: "终端",
+    files: "文件",
+    web: "网页",
+    ai: "AI",
+    sysinfo: "系统监控",
+    processes: "进程",
+    sessions: "会话",
+    "remote ops": "远程运维",
+    git: "Git",
+    help: "帮助",
+    tips: "提示",
+    settings: "设置",
+};
+
+const WidgetDescZhMap: Record<string, string> = {
+    terminal: "打开本地或远程终端",
+    files: "浏览和编辑本地或远程文件",
+    web: "内嵌网页浏览器",
+    sysinfo: "实时查看 CPU、内存、网络趋势",
+    processes: "查看与管理系统进程",
+    sessions: "管理跨设备持久会话",
+    "remote ops": "远程连接、SFTP 传输与 SSH 隧道",
+    git: "管理代码仓库状态与提交",
+};
+
+function localizeWidgetLabel(label: string | undefined, t: (en: string, zh: string) => string): string {
+    if (!label) return "";
+    const zh = WidgetLabelZhMap[label.trim().toLowerCase()];
+    return zh ? t(label, zh) : label;
+}
+
+function localizeWidgetDescription(widget: WidgetConfigType, t: (en: string, zh: string) => string): string {
+    const key = widget.label?.trim().toLowerCase() ?? "";
+    const zh = WidgetDescZhMap[key] ?? WidgetLabelZhMap[key];
+    if (zh) {
+        return t(widget.description || widget.label, zh);
+    }
+    return widget.description || widget.label;
+}
+
 export class LauncherViewModel implements ViewModel {
     blockId: string;
     nodeModel: BlockNodeModel;
     tabModel: TabModel;
     viewType = "launcher";
     viewIcon = atom("shapes");
-    viewName = atom("Widget Launcher");
+    viewName = atom((get) => uiTextForGetter(get, "Widget Launcher", "组件启动器"));
     viewComponent = LauncherView;
     noHeader = atom(true);
     inputRef = { current: null } as React.RefObject<HTMLInputElement>;
@@ -44,11 +86,14 @@ export class LauncherViewModel implements ViewModel {
     filteredWidgetsAtom = atom((get) => {
         const searchTerm = get(this.searchTerm);
         const widgets = sortByDisplayOrder(get(atoms.fullConfigAtom)?.widgets || {});
-        return widgets.filter(
-            (widget) =>
-                !widget["display:hidden"] &&
-                (!searchTerm || widget.label?.toLowerCase().includes(searchTerm.toLowerCase()))
-        );
+        const q = searchTerm.toLowerCase();
+        return widgets.filter((widget) => {
+            if (widget["display:hidden"]) return false;
+            if (!q) return true;
+            const rawLabel = widget.label?.toLowerCase() ?? "";
+            const zhLabel = WidgetLabelZhMap[rawLabel] ?? "";
+            return rawLabel.includes(q) || zhLabel.toLowerCase().includes(q);
+        });
     });
 
     giveFocus(): boolean {
@@ -138,6 +183,7 @@ export class LauncherViewModel implements ViewModel {
 }
 
 function LauncherView({ blockId, model }: ViewComponentProps<LauncherViewModel>) {
+    const t = useUiText();
     // Search and selection state
     const [searchTerm, setSearchTerm] = useAtom(model.searchTerm);
     const [selectedIndex, setSelectedIndex] = useAtom(model.selectedIndex);
@@ -219,7 +265,8 @@ function LauncherView({ blockId, model }: ViewComponentProps<LauncherViewModel>)
                 onKeyDown={keydownWrapper(model.keyDownHandler.bind(model))}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="w-full max-w-80 rounded border border-border px-2 py-1 mb-2"
-                placeholder="Search widgets" aria-label="Search widgets"
+                placeholder={t("Search widgets", "搜索组件")}
+                aria-label={t("Search widgets", "搜索组件")}
             />
 
             {/* Logo */}
@@ -236,49 +283,59 @@ function LauncherView({ blockId, model }: ViewComponentProps<LauncherViewModel>)
                     gridTemplateColumns: `repeat(${gridLayout.columns}, ${finalTileWidth}px)`,
                 }}
             >
-                {filteredWidgets.map((widget, index) => (
-                    <button
-                        key={index}
-                        aria-label={widget.label}
-                        onClick={() => model.handleWidgetSelect(widget)}
-                        title={widget.description || widget.label}
-                        className={clsx(
-                            "flex flex-col items-center justify-center cursor-pointer rounded-md p-2 text-center",
-                            "transition-colors duration-150",
-                            index === selectedIndex
-                                ? "bg-white/20 text-white"
-                                : "bg-white/5 hover:bg-white/10 text-secondary hover:text-white"
-                        )}
-                        style={{
-                            width: finalTileWidth,
-                            height: finalTileHeight,
-                        }}
-                    >
-                        <div style={{ color: widget.color }}>
-                            <i
-                                className={makeIconClass(widget.icon, true, {
-                                    defaultIcon: "browser",
-                                })}
-                            />
-                        </div>
-                        {gridLayout.showLabel && !isBlank(widget.label) && (
-                            <div className="mt-1 w-full text-[11px] leading-4 overflow-hidden text-ellipsis whitespace-nowrap">
-                                {widget.label}
+                {filteredWidgets.map((widget, index) => {
+                    const displayLabel = localizeWidgetLabel(widget.label, t);
+                    return (
+                        <button
+                            key={index}
+                            aria-label={displayLabel}
+                            onClick={() => model.handleWidgetSelect(widget)}
+                            title={localizeWidgetDescription(widget, t)}
+                            className={clsx(
+                                "flex flex-col items-center justify-center cursor-pointer rounded-md p-2 text-center",
+                                "transition-colors duration-150",
+                                index === selectedIndex
+                                    ? "bg-white/20 text-white"
+                                    : "bg-white/5 hover:bg-white/10 text-secondary hover:text-white"
+                            )}
+                            style={{
+                                width: finalTileWidth,
+                                height: finalTileHeight,
+                            }}
+                        >
+                            <div style={{ color: widget.color }}>
+                                <i
+                                    className={makeIconClass(widget.icon, true, {
+                                        defaultIcon: "browser",
+                                    })}
+                                />
                             </div>
-                        )}
-                    </button>
-                ))}
-                {!filteredWidgets.length && <p role="status">No matching widgets.</p>}
+                            {gridLayout.showLabel && !isBlank(displayLabel) && (
+                                <div className="mt-1 w-full text-[11px] leading-4 overflow-hidden text-ellipsis whitespace-nowrap">
+                                    {displayLabel}
+                                </div>
+                            )}
+                        </button>
+                    );
+                })}
+                {!filteredWidgets.length && <p role="status">{t("No matching widgets.", "未找到匹配的组件。")}</p>}
             </div>
 
             {/* Search instructions */}
             <div className="mt-4 text-secondary text-xs">
                 {filteredWidgets.length === 0 ? (
-                    <span>No widgets found. Press Escape to clear search.</span>
+                    <span>{t("No widgets found. Press Escape to clear search.", "未找到组件，按 Esc 清空搜索。")}</span>
                 ) : (
                     <span>
-                        {searchTerm == "" ? "Type to Filter" : "Searching " + '"' + searchTerm + '"'}, Enter to Launch,
-                        {searchTerm == "" ? "Arrow Keys to Navigate" : null}
+                        {searchTerm == ""
+                            ? t(
+                                  "Type to filter · Enter to launch · Arrow keys to navigate",
+                                  "直接输入以筛选 · 按 Enter 打开 · 按方向键选择"
+                              )
+                            : t(
+                                  `Searching "${searchTerm}" · Enter to launch`,
+                                  `正在查找“${searchTerm}” · 按 Enter 打开`
+                              )}
                     </span>
                 )}
             </div>

@@ -73,20 +73,21 @@ export function HostArchiveView({
         setImported([]);
         try {
             if (mode === "export") {
-                if (password !== confirmPassword) throw Error("Passphrases do not match.");
+                if (password !== confirmPassword) throw Error(ui("Passphrases do not match.", "两次输入的口令不一致。"));
                 const archive = await encryptHosts(
                     selectedCandidates.map(({ name, group, link }) => ({ name, group, link })),
                     password
                 );
                 if (!(await save("termove-hosts.json", archive))) {
-                    setMessage("Export cancelled.");
+                    setMessage(ui("Export cancelled.", "已取消导出。"));
                     return;
                 }
-                setMessage("Encrypted archive saved.");
+                setMessage(ui("Encrypted archive saved.", "加密主机归档已保存。"));
             } else {
-                if (!file || file.size > MaxArchive) throw new Error("Choose a Termove archive under 512 KiB.");
+                if (!file || file.size > MaxArchive)
+                    throw new Error(ui("Choose a Termove archive under 512 KiB.", "请选择小于 512 KiB 的 Termove 归档文件。"));
                 setImported(await decryptHosts(await file.text(), password));
-                setMessage("Choose a host to review and connect.");
+                setMessage(ui("Choose a host to review and connect.", "请选择要核对并连接的主机。"));
             }
             setPassword("");
             setConfirmPassword("");
@@ -122,7 +123,7 @@ export function HostArchiveView({
                         setBusy(true);
                         try {
                             await importAll();
-                            setMessage("Hosts saved.");
+                            setMessage(ui("Hosts saved.", "主机已全部保存。"));
                         } catch (e) {
                             setMessage(String(e));
                         } finally {
@@ -179,7 +180,7 @@ export function HostArchiveView({
                                     />
                                     <span>
                                         {h.displayLabel}
-                                        {!h.link && " · Requires explicit SSH endpoints"}
+                                        {!h.link && ui(" · Requires explicit SSH endpoints", " · 需配置明确的 SSH 主机地址")}
                                     </span>
                                 </label>
                             ))}
@@ -238,7 +239,11 @@ export function HostArchiveView({
                         className={linkClass + " self-start"}
                         disabled={busy || (mode === "export" ? !selectedCandidates.length : !file)}
                     >
-                        {busy ? ui("Working…", "处理中…") : mode === "export" ? "Save encrypted archive" : "Unlock archive"}
+                        {busy
+                            ? ui("Working…", "处理中…")
+                            : mode === "export"
+                              ? ui("Save encrypted archive", "保存加密归档")
+                              : ui("Unlock archive", "解锁归档")}
                     </button>
                     {message && <p role="status">{message}</p>}
                     {imported.map((h, i) => (

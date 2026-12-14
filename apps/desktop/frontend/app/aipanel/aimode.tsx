@@ -24,6 +24,7 @@ interface AIModeMenuItemProps {
 
 const AIModeMenuItem = memo(
     ({ config, isSelected, isDisabled, isPremiumDisabled, onClick, isFirst, isLast }: AIModeMenuItemProps) => {
+        const t = useUiText();
         return (
             <button
                 type="button"
@@ -40,7 +41,7 @@ const AIModeMenuItem = memo(
                     <i className={cn(makeIconClass(config["display:icon"] || "sparkles", false), "text-xs shrink-0")}></i>
                     <span className={cn("text-xs truncate", isSelected && "font-semibold text-accent")}>
                         {getModeDisplayName(config)}
-                        {isPremiumDisabled && " (premium)"}
+                        {isPremiumDisabled && t(" (premium)", "（高级）")}
                     </span>
                     {isSelected && <i className="fa fa-check ml-auto text-[10px] text-accent shrink-0"></i>}
                 </div>

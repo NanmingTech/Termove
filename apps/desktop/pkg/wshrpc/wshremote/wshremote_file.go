@@ -28,6 +28,7 @@ import (
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc/wshclient"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshutil"
+	"github.com/NanmingTech/Termove/protocols/sessionhost/filework"
 )
 
 const RemoteFileTransferSizeLimit = 32 * 1024 * 1024
@@ -273,6 +274,10 @@ func (impl *ServerImpl) RemoteListEntriesCommand(ctx context.Context, data wshrp
 				ch <- wshutil.RespErr[wshrpc.CommandRemoteListEntriesRtnData](ctx.Err())
 				return
 			}
+			entryName := innerFileEntry.Name()
+			if strings.HasPrefix(entryName, ".termove-upload-") || strings.HasPrefix(entryName, ".termove-edit-") {
+				continue
+			}
 			innerFileInfoInt, err := innerFileEntry.Info()
 			if err != nil {
 				log.Printf("cannot stat file %q: %v\n", innerFileEntry.Name(), err)
@@ -305,21 +310,26 @@ func statToFileInfo(fullPath string, finfo fs.FileInfo, extended bool) *wshrpc.F
 	}
 	mimeType := fileutil.DetectMimeType(fullPath, targetInfo, extended)
 	rtn := &wshrpc.FileInfo{
-		Path:          wavebase.ReplaceHomeDir(fullPath),
-		Dir:           computeDirPart(fullPath),
-		Name:          finfo.Name(),
-		Size:          finfo.Size(),
-		Mode:          finfo.Mode(),
-		ModeStr:       finfo.Mode().String(),
-		ModTime:       finfo.ModTime().UnixMilli(),
-		CreateTime:    fileCreateTimeMillis(fullPath, finfo),
-		IsDir:         targetInfo.IsDir(),
-		Symlink:       isSymlink,
-		MimeType:      mimeType,
-		SupportsMkdir: true,
+		Path:           filepath.ToSlash(wavebase.ReplaceHomeDir(fullPath)),
+		Dir:            computeDirPart(fullPath),
+		Name:           finfo.Name(),
+		Size:           finfo.Size(),
+		Mode:           finfo.Mode(),
+		ModeStr:        finfo.Mode().String(),
+		ModTime:        finfo.ModTime().UnixMilli(),
+		CreateTime:     fileCreateTimeMillis(fullPath, finfo),
+		IsDir:          targetInfo.IsDir(),
+		Symlink:        isSymlink,
+		MimeType:       mimeType,
+		SupportsMkdir:  true,
+		RemotePlatform: filework.Platform(),
+		HomeDir:        filepath.ToSlash(wavebase.ExpandHomeDirSafe("~")),
 	}
 	if targetInfo.IsDir() {
 		rtn.Size = -1
+		if extended {
+			rtn.Drives = filework.AvailableDrives()
+		}
 	}
 	return rtn
 }
@@ -352,12 +362,12 @@ func checkIsReadOnly(path string, fileInfo fs.FileInfo, exists bool) bool {
 }
 
 func computeDirPart(path string) string {
-	path = filepath.Clean(wavebase.ExpandHomeDirSafe(path))
-	path = filepath.ToSlash(path)
-	if path == "/" {
+	cleaned := filepath.Clean(wavebase.ExpandHomeDirSafe(path))
+	slashed := filepath.ToSlash(cleaned)
+	if slashed == "/" {
 		return "/"
 	}
-	return filepath.Dir(path)
+	return filepath.ToSlash(filepath.Dir(cleaned))
 }
 
 func (*ServerImpl) fileInfoInternal(path string, extended bool) (*wshrpc.FileInfo, error) {
@@ -365,11 +375,13 @@ func (*ServerImpl) fileInfoInternal(path string, extended bool) (*wshrpc.FileInf
 	finfo, err := os.Stat(cleanedPath)
 	if os.IsNotExist(err) {
 		return &wshrpc.FileInfo{
-			Path:          wavebase.ReplaceHomeDir(path),
-			Dir:           computeDirPart(path),
-			NotFound:      true,
-			ReadOnly:      checkIsReadOnly(cleanedPath, finfo, false),
-			SupportsMkdir: true,
+			Path:           filepath.ToSlash(wavebase.ReplaceHomeDir(path)),
+			Dir:            computeDirPart(path),
+			NotFound:       true,
+			ReadOnly:       checkIsReadOnly(cleanedPath, finfo, false),
+			SupportsMkdir:  true,
+			RemotePlatform: filework.Platform(),
+			HomeDir:        filepath.ToSlash(wavebase.ExpandHomeDirSafe("~")),
 		}, nil
 	}
 	if err != nil {
@@ -483,14 +495,23 @@ func (impl *ServerImpl) RemoteFileMoveCommand(ctx context.Context, data wshrpc.C
 	if fi, e := os.Stat(destPathCleaned); e == nil && fi.IsDir() || strings.HasSuffix(destUri, "/") {
 		destPathCleaned = filepath.Join(destPathCleaned, filepath.Base(srcPathCleaned))
 	}
-	if _, e := os.Lstat(destPathCleaned); e == nil {
+	srcStat, _ := os.Lstat(srcPathCleaned)
+	destExists := false
+	sameUnderlyingFile := false
+	if destStat, e := os.Lstat(destPathCleaned); e == nil {
 		if data.Opts == nil || !data.Opts.Overwrite {
 			return fmt.Errorf(wshfs.OverwriteRequiredError, destPathCleaned)
 		}
+		destExists = true
+		sameUnderlyingFile = srcStat != nil && os.SameFile(srcStat, destStat)
 	} else if !os.IsNotExist(e) {
 		return e
 	}
 	err = os.Rename(srcPathCleaned, destPathCleaned)
+	if err != nil && destExists && !sameUnderlyingFile {
+		_ = os.Remove(destPathCleaned)
+		err = os.Rename(srcPathCleaned, destPathCleaned)
+	}
 	if err != nil {
 		return fmt.Errorf("cannot move file %q to %q: %w", srcPathCleaned, destPathCleaned, err)
 	}

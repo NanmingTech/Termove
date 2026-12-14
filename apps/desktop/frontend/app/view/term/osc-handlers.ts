@@ -12,12 +12,12 @@ import {
     recordTEvent,
     WOS,
 } from "@/store/global";
+import { makeDebugLog } from "@/util/dlog";
 import { base64ToString, fireAndForget, isSshConnName, isWslConnName } from "@/util/util";
-import debug from "debug";
 import type { TermWrap } from "./termwrap";
 import { commandStarted, commandEnded } from "./command-journal";
 
-const dlog = debug("wave:termwrap");
+const dlog = makeDebugLog("wave:termwrap");
 
 const Osc52MaxDecodedSize = 75 * 1024; // max clipboard size for OSC 52 (matches common terminal implementations)
 const Osc52MaxRawLength = 128 * 1024; // includes selector + base64 + whitespace (rough check)

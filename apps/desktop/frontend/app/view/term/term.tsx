@@ -6,20 +6,22 @@ import { SubBlock } from "@/app/block/block";
 import type { BlockNodeModel } from "@/app/block/blocktypes";
 import { NullErrorBoundary } from "@/app/element/errorboundary";
 import { Search, useSearch } from "@/app/element/search";
+import { useIsTabAndDocumentVisible } from "@/app/hook/useTabVisible";
 import { CommandJournal } from "./command-journal-view";
 import { ContextMenuModel } from "@/app/store/contextmenu";
 import { globalStore } from "@/app/store/jotaiStore";
 import { useTabModel } from "@/app/store/tab-model";
+import { uiText } from "@/app/store/ui-language";
 import { waveEventSubscribeSingle } from "@/app/store/wps";
 import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import type { TermViewModel } from "@/app/view/term/term-model";
 import { atoms, getOverrideConfigAtom, getSettingsPrefixAtom, WOS } from "@/store/global";
+import { makeDebugLog } from "@/util/dlog";
 import { fireAndForget, useAtomValueSafe } from "@/util/util";
 import { computeBgStyleFromMeta } from "@/util/waveutil";
 import { ISearchOptions } from "@xterm/addon-search";
 import clsx from "clsx";
-import debug from "debug";
 import * as jotai from "jotai";
 import * as React from "react";
 import { TermLinkTooltip } from "./term-tooltip";
@@ -29,7 +31,7 @@ import { computeTheme, normalizeCursorStyle } from "./termutil";
 import { TermWrap } from "./termwrap";
 import "./xterm.css";
 
-const dlog = debug("wave:term");
+const dlog = makeDebugLog("wave:term");
 
 interface TerminalViewProps {
     blockId: string;
@@ -194,6 +196,7 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
     const termModeRef = React.useRef(termMode);
 
     const tabModel = useTabModel();
+    const isTabAndDocVisible = useIsTabAndDocumentVisible(tabModel);
     const termFontSize = jotai.useAtomValue(model.fontSizeAtom);
     const fullConfig = jotai.useAtomValue(atoms.fullConfigAtom);
     const connFontFamily = fullConfig?.connections?.[blockData?.meta?.connection]?.["term:fontfamily"];
@@ -240,7 +243,7 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
     );
     const [searchError, setSearchError] = React.useState("");
     const handleSearchError = React.useCallback((e: Error) => {
-        setSearchError(e.message || "Invalid search expression.");
+        setSearchError(e.message || uiText("Invalid search expression.", "无效的搜索表达式。"));
     }, []);
     const executeSearch = React.useCallback(
         (searchText: string, direction: "next" | "previous") => {
@@ -311,12 +314,14 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
             },
             {
                 keydownHandler: model.handleTerminalKeydown.bind(model),
-                useWebGl,
+                useWebGl: useWebGl && globalStore.get(tabModel.isActiveAtom),
                 sendDataHandler: model.sendDataToController.bind(model),
                 nodeModel: model.nodeModel,
             }
         );
-        (window as any).term = termWrap;
+        if (globalStore.get(tabModel.isActiveAtom)) {
+            (window as any).term = termWrap;
+        }
         model.termRef.current = termWrap;
         setTermWrapInst(termWrap);
         const rszObs = new ResizeObserver(() => {
@@ -351,8 +356,40 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
     }, [termWrapInst, termScrollback, macOptionIsMeta]);
 
     React.useEffect(() => {
-        termWrapInst?.setTermRenderer(useWebGl ? "webgl" : "dom");
-    }, [termWrapInst, useWebGl]);
+        if (!termWrapInst) {
+            return;
+        }
+        if (!isTabAndDocVisible) {
+            termWrapInst.setTermRenderer("dom");
+            return;
+        }
+        const rafId = requestAnimationFrame(() => {
+            if (termWrapInst.disposed) {
+                return;
+            }
+            termWrapInst.handleResize();
+            termWrapInst.setTermRenderer(useWebGl ? "webgl" : "dom");
+            const rowCount = termWrapInst.terminal.rows;
+            if (rowCount > 0) {
+                termWrapInst.terminal.refresh(0, rowCount - 1);
+            }
+            if (globalStore.get(model.nodeModel.isFocused)) {
+                (window as any).term = termWrapInst;
+                if (!globalStore.get(searchProps.isOpen)) {
+                    model.giveFocus();
+                }
+            } else if (!(window as any).term || (window as any).term.tabId !== tabModel.tabId) {
+                (window as any).term = termWrapInst;
+            }
+        });
+        return () => cancelAnimationFrame(rafId);
+    }, [termWrapInst, useWebGl, isTabAndDocVisible, model, tabModel.tabId]);
+
+    React.useEffect(() => {
+        if (isFocused && isTabAndDocVisible && termWrapInst && !termWrapInst.disposed) {
+            (window as any).term = termWrapInst;
+        }
+    }, [isFocused, isTabAndDocVisible, termWrapInst]);
 
     React.useEffect(() => {
         if (termModeRef.current == "vdom" && termMode == "term") {

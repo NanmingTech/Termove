@@ -1,6 +1,7 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { useIsUiChinese } from "@/app/store/ui-language";
 import { waveEventSubscribeSingle } from "@/app/store/wps";
 import { cn } from "@/util/util";
 import * as React from "react";
@@ -57,31 +58,31 @@ function getProgressPercent(progress: WshInstallProgressData): number {
     return Math.max(0, Math.min(100, progress.percent));
 }
 
-function getProgressStatusLabel(progress: WshInstallProgressData): string {
+function getProgressStatusLabel(progress: WshInstallProgressData, isChinese = false): string {
     if (progress.status === "done") {
-        return "wsh installed";
+        return isChinese ? "wsh 扩展安装完成" : "wsh installed";
     }
     if (progress.status === "error") {
-        return "wsh install failed";
+        return isChinese ? "wsh 扩展安装失败" : "wsh install failed";
     }
-    return "Installing wsh";
+    return isChinese ? "正在安装 wsh 扩展" : "Installing wsh";
 }
 
-function formatEtaSeconds(seconds: number): string {
+function formatEtaSeconds(seconds: number, isChinese = false): string {
     if (seconds < 60) {
-        return `${seconds}s`;
+        return isChinese ? `${seconds} 秒` : `${seconds}s`;
     }
     const minutes = Math.floor(seconds / 60);
     const remainingSeconds = seconds % 60;
     if (minutes < 60) {
-        return `${minutes}m ${remainingSeconds}s`;
+        return isChinese ? `${minutes} 分 ${remainingSeconds} 秒` : `${minutes}m ${remainingSeconds}s`;
     }
     const hours = Math.floor(minutes / 60);
     const remainingMinutes = minutes % 60;
-    return `${hours}h ${remainingMinutes}m`;
+    return isChinese ? `${hours} 小时 ${remainingMinutes} 分` : `${hours}h ${remainingMinutes}m`;
 }
 
-function getProgressEta(progress: WshInstallProgressData, startedat: number, now: number): string {
+function getProgressEta(progress: WshInstallProgressData, startedat: number, now: number, isChinese = false): string {
     const percent = getProgressPercent(progress);
     if (progress.status !== "running" || percent <= 0 || percent >= 100 || startedat <= 0 || now <= startedat) {
         return "";
@@ -89,13 +90,18 @@ function getProgressEta(progress: WshInstallProgressData, startedat: number, now
     const elapsedSeconds = (now - startedat) / 1000;
     const totalSeconds = elapsedSeconds / (percent / 100);
     const remainingSeconds = Math.max(0, Math.ceil(totalSeconds - elapsedSeconds));
-    return formatEtaSeconds(remainingSeconds);
+    return formatEtaSeconds(remainingSeconds, isChinese);
 }
 
-function getProgressDetail(progress: WshInstallProgressData, startedat = 0, now = Date.now()): string {
+function getProgressDetail(
+    progress: WshInstallProgressData,
+    startedat = 0,
+    now = Date.now(),
+    isChinese = false
+): string {
     const total = progress.total ?? 0;
-    const eta = getProgressEta(progress, startedat, now);
-    const etaSuffix = eta === "" ? "" : ` · ETA ${eta}`;
+    const eta = getProgressEta(progress, startedat, now, isChinese);
+    const etaSuffix = eta === "" ? "" : isChinese ? ` · 预计剩余 ${eta}` : ` · ETA ${eta}`;
     if (total <= 0) {
         return `${getProgressPercent(progress)}%${etaSuffix}`;
     }
@@ -103,6 +109,7 @@ function getProgressDetail(progress: WshInstallProgressData, startedat = 0, now 
 }
 
 function WshInstallProgressBar() {
+    const isChinese = useIsUiChinese();
     const [state, setState] = React.useState<WshInstallProgressState>(makeInitialWshInstallProgressState);
 
     React.useEffect(() => {
@@ -151,10 +158,10 @@ function WshInstallProgressBar() {
                 />
             </div>
             <div className="flex h-full items-center gap-2 px-3">
-                <span className="font-medium">{getProgressStatusLabel(progress)}</span>
+                <span className="font-medium">{getProgressStatusLabel(progress, isChinese)}</span>
                 <span className="min-w-0 truncate text-secondary">{progress.connname}</span>
                 <span className={cn("ml-auto tabular-nums", isDone ? "text-green-300" : "text-secondary")}>
-                    {getProgressDetail(progress, state.startedat)}
+                    {getProgressDetail(progress, state.startedat, Date.now(), isChinese)}
                 </span>
             </div>
         </div>

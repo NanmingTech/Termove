@@ -4,6 +4,7 @@
 import { getTabBadgeAtom } from "@/app/store/badge";
 import { refocusNode } from "@/app/store/global";
 import { getTabModelByTabId } from "@/app/store/tab-model";
+import { useUiText } from "@/app/store/ui-language";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { TermoveEnv, TermoveEnvSubset, useTermoveEnv } from "@/app/waveenv/waveenv";
 import { Button } from "@/element/button";
@@ -69,6 +70,7 @@ const TabV = forwardRef<HTMLDivElement, TabVProps>((props, ref) => {
         onRename,
         renameRef,
     } = props;
+    const t = useUiText();
     const displayName = tabName ?? "";
     const [originalName, setOriginalName] = useState(displayName);
     const [isEditable, setIsEditable] = useState(false);
@@ -201,7 +203,7 @@ const TabV = forwardRef<HTMLDivElement, TabVProps>((props, ref) => {
                     className="ghost grey close"
                     onClick={onClose}
                     onMouseDown={handleMouseDownOnClose}
-                    title="Close Tab"
+                    title={t("Close Tab", "关闭标签页")}
                 >
                     <i className="fa fa-solid fa-xmark" />
                 </Button>

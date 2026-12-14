@@ -2,10 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { handleTermoveEvent } from "@/app/store/wps";
+import { makeDebugLog } from "@/util/dlog";
 import * as util from "@/util/util";
-import debug from "debug";
 
-const dlog = debug("wave:router");
+const dlog = makeDebugLog("wave:router");
 
 const SysRouteName = "sys";
 const ControlRouteName = "$control";
@@ -26,6 +26,10 @@ function makeTabRouteId(tabId: string): string {
 
 function makeBuilderRouteId(builderId: string): string {
     return `builder:${builderId}`;
+}
+
+function makeWindowRouteId(windowId: string): string {
+    return `window:${windowId}`;
 }
 
 class WshRouter {
@@ -157,4 +161,4 @@ class WshRouter {
     }
 }
 
-export { makeBuilderRouteId, makeFeBlockRouteId, makeTabRouteId, WshRouter };
+export { makeBuilderRouteId, makeFeBlockRouteId, makeTabRouteId, makeWindowRouteId, WshRouter };

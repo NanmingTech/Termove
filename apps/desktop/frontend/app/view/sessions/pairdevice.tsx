@@ -37,7 +37,7 @@ export function PairDevice({
                     if (current) setImage(data);
                 })
                 .catch(() => {
-                    if (current) setError("Could not draw a QR code. Copy the link instead.");
+                    if (current) setError(ui("Could not draw a QR code. Copy the link instead.", "无法生成二维码，请直接复制下方链接。"));
                 });
         return () => {
             current = false;
@@ -86,7 +86,10 @@ export function PairDevice({
                         try {
                             if ((configs?.[connection]?.["ssh:proxyjump"]?.length || 0) > 1)
                                 throw new Error(
-                                    "This connection uses several jump hosts. Configure that route on the other device before opening the task."
+                                    ui(
+                                        "This connection uses several jump hosts. Configure that route on the other device before opening the task.",
+                                        "此连接使用了多级跳板机，请先在另一台设备上配置该跳板链路后再打开任务。"
+                                    )
                                 );
                             setUrl(sessionLink(draft, sessionId));
                             setError("");
@@ -106,7 +109,7 @@ export function PairDevice({
                             width={248}
                             height={248}
                             src={image}
-                            alt="Scan with your phone camera to open in Termove"
+                            alt={ui("Scan with your phone camera to open in Termove", "使用手机相机扫码并在 Termove 中打开")}
                         />
                     )}
                     <label className="flex flex-col gap-1">{ui("Connection link", "连接链接")}<input

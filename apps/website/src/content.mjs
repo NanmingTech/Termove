@@ -45,8 +45,11 @@ export const copy = {
   pillar2Body: { en: 'Real local PTY, Bash, Python, pip and pkg right on your phone—even offline.', zh: '手机本机自带完整 PTY、Bash、Python、pip 与 pkg，离线也能独立工作。' },
   pillar3Title: { en: 'Your own AI & models', zh: '自带模型与密钥' },
   pillar3Body: { en: 'Use your own API keys or local endpoints. Review commands before execution.', zh: '接入你自己的模型 API Key 或本地服务，生成命令先审阅确认再执行。' },
-  pillar4Title: { en: 'Workspace & remote files', zh: '分屏工作区与远程文件' },
-  pillar4Body: { en: 'Arrange terminal, Markdown preview and remote SSH file editors side by side.', zh: '自由排布终端、Markdown 预览与 SSH 远程文件编辑，无需频繁切换工具。' },
+  pillar4Title: { en: 'Cross-device files & Git', zh: '跨设备文件与 Git' },
+  pillar4Body: {
+    en: 'Browse macOS, Windows drives and Linux files, upload phone screenshots, insert paths for terminal AI, and run graphical Git.',
+    zh: '跨端浏览 Mac、Windows 盘符与 Linux 文件，手机传图一键把远端路径插给终端 AI，并支持图形化 Git。',
+  },
 
   heroDesktopWindow: { en: 'termove — macOS workspace', zh: 'termove — macOS 工作区' },
   heroPhoneWindow: { en: 'termove — Android ~/demo', zh: 'termove — 安卓 ~/demo' },
@@ -86,9 +89,12 @@ export const copy = {
   sshBody: { en: 'Open Cross-device sessions on desktop or Remote connections on Android. Select a saved SSH host to resume a running shell, connect through a Mac jump host, or take over a session running on your Mac.', zh: '在桌面打开 Cross-device sessions，或在安卓打开「远程连接」。选择已保存的 SSH 主机即可接着操作运行中的 Shell；也支持经 Mac 跳板连接服务器，或直接接管 Mac 本机会话。' },
   sshCaption: { en: 'Desktop command example · demo-host is a fictional SSH host', zh: '桌面命令示例 · demo-host 为虚构 SSH 主机' },
 
-  filesTag: { en: 'WORKSPACE & REMOTE FILES', zh: '多区块与远程文件' },
-  filesTitle: { en: 'Edit and preview remote files.', zh: '远程文件，直接编辑和预览。' },
-  filesBody: { en: 'Open files over your SSH connection. Edit text and preview Markdown beside the terminal, without switching to a separate file-transfer app. The development version adds graphical Git on desktop and Android, and in personal relay sessions on iPhone and iPad. Review diffs, stage files, commit, and publish or sync with GitHub. New repositories are private by default.', zh: '通过 SSH 连接直接打开远端文件。在终端旁边编辑文本、实时预览 Markdown，无需再切换到单独的传输软件。开发版在桌面、安卓以及 iPhone 和 iPad 的个人中继会话中提供图形化 Git。可查看差异、暂存和提交，再将分支发布或同步到 GitHub。新建仓库默认私有。' },
+  filesTag: { en: 'CROSS-DEVICE FILES & GIT', zh: '跨设备文件与图形化 Git' },
+  filesTitle: { en: 'Browse, preview, transfer and edit remote files.', zh: '跨设备浏览、预览、互传与编辑远程文件。' },
+  filesBody: {
+    en: 'Open files directly over SSH or Personal Relay—including native Windows hosts and C:/D: drive switching from macOS, Linux, Android, or iPhone and iPad. Preview code, Markdown and images without taking over terminal control, edit text with concurrent-change conflict protection, upload screenshots from your phone and insert the remote path straight into the terminal for terminal AI to inspect, or download build outputs locally. The development version also includes graphical Git on desktop and Android, and in personal relay sessions on iPhone and iPad: review diffs, stage files, commit, and publish or sync with GitHub, with new repositories private by default.',
+    zh: '通过 SSH 或个人中继直接打开远端主机文件——包括在 Mac、Linux、安卓以及 iPhone 和 iPad 上直接浏览原生 Windows 主机并切换 C: / D: 盘符。无需抢占终端控制权即可在线预览代码、Markdown 与图片，支持外部并发修改冲突保护的轻量文本编辑；可从手机相册上传报错截图并一键把远端路径插入当前终端交给终端 AI 查看，或将构建产物下载到本机。开发版同时在桌面、安卓以及 iPhone 和 iPad 的个人中继会话中提供图形化 Git：可查看差异、暂存和提交，再将分支发布或同步到 GitHub，新建仓库默认私有。',
+  },
   layoutTitle: { en: 'Make room for the way you work.', zh: '按你的工作方式自由排布。' },
   layoutBody: { en: 'Drag terminal, editor and browser blocks into place. Resize them, split the workspace, or bring one block into focus.', zh: '自由拖拽终端、编辑器和网页区块，调整分屏比例，或一键聚焦当前正在处理的窗口。' },
 
@@ -99,7 +105,10 @@ export const copy = {
   terminalTitle: { en: 'A real terminal, wherever you are.', zh: '随身带着真正的本地终端。' },
   terminalBody: { en: 'Run interactive programs in local Bash. Keep multiple sessions open, browse your files, and open a terminal in the folder you are working in.', zh: '在手机本地 Bash 中运行交互程序。支持多会话并存、内置 Python 与 pkg 工具包，在浏览的任意文件夹中直接打开终端。' },
   terminalLocal: { en: 'Local Bash, Python and multiple sessions', zh: '本地 Bash、Python 与多会话切换' },
-  terminalFiles: { en: 'File browser right beside your terminal', zh: '文件管理与终端目录联动' },
+  terminalFiles: {
+    en: 'Local & remote host files—upload screenshots and insert paths into the terminal',
+    zh: '本机与远程主机文件直达，手机传图一键插入远端路径到终端',
+  },
   terminalKeys: { en: 'Ctrl, Esc, Tab and arrow keys within reach', zh: 'Ctrl、Esc、Tab 与方向键触手可及' },
   terminalCaption: { en: 'Example commands · Run in the current folder', zh: '命令示例 · 在当前目录直接运行' },
 

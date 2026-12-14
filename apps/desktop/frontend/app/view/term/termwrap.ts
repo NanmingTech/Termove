@@ -17,6 +17,7 @@ import {
     WOS,
 } from "@/store/global";
 import * as services from "@/store/services";
+import { makeDebugLog } from "@/util/dlog";
 import { PLATFORM, PlatformMacOS } from "@/util/platformutil";
 import { base64ToArray, fireAndForget } from "@/util/util";
 import { FitAddon } from "@xterm/addon-fit";
@@ -26,7 +27,6 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
 import * as TermTypes from "@xterm/xterm";
 import { Terminal } from "@xterm/xterm";
-import debug from "debug";
 import * as jotai from "jotai";
 import { debounce } from "throttle-debounce";
 import {
@@ -45,7 +45,7 @@ import {
     trimTerminalSelection,
 } from "./termutil";
 
-const dlog = debug("wave:termwrap");
+const dlog = makeDebugLog("wave:termwrap");
 
 const TermFileName = "term";
 const TermCacheFileName = "cache:term:full";
@@ -121,6 +121,9 @@ export class TermWrap {
     lastMode2026ResetTs: number = 0;
     inSyncTransaction: boolean = false;
     inRepaintTransaction: boolean = false;
+    disposed: boolean = false;
+    idleTimeoutId: ReturnType<typeof setTimeout> | null = null;
+    idleCallbackId: number | null = null;
 
     constructor(
         tabId: string,
@@ -366,6 +369,9 @@ export class TermWrap {
     }
 
     setTermRenderer(renderer: "webgl" | "dom") {
+        if (this.disposed) {
+            return;
+        }
         if (renderer === "webgl") {
             if (this.webglAddon != null) {
                 return;
@@ -381,21 +387,39 @@ export class TermWrap {
         if (this.webglAddon != null) {
             this.webglContextLossDisposable?.dispose();
             this.webglContextLossDisposable = null;
-            this.webglAddon.dispose();
+            try {
+                this.webglAddon.dispose();
+            } catch (_) {
+                /* ignore context teardown errors */
+            }
             this.webglAddon = null;
             globalStore.set(this.webglEnabledAtom, false);
         }
         if (renderer === "webgl") {
-            const addon = new WebglAddon();
-            this.webglContextLossDisposable = addon.onContextLoss(() => {
-                this.setTermRenderer("dom");
-            });
-            this.terminal.loadAddon(addon);
-            this.webglAddon = addon;
-            globalStore.set(this.webglEnabledAtom, true);
-            if (!loggedWebGL) {
-                console.log("loaded webgl!");
-                loggedWebGL = true;
+            let addon: WebglAddon = null;
+            try {
+                addon = new WebglAddon();
+                this.webglContextLossDisposable = addon.onContextLoss(() => {
+                    this.setTermRenderer("dom");
+                });
+                this.terminal.loadAddon(addon);
+                this.webglAddon = addon;
+                globalStore.set(this.webglEnabledAtom, true);
+                if (!loggedWebGL) {
+                    console.log("loaded webgl!");
+                    loggedWebGL = true;
+                }
+            } catch (e) {
+                console.warn("WebGL terminal renderer unavailable, falling back to DOM renderer:", e);
+                this.webglContextLossDisposable?.dispose();
+                this.webglContextLossDisposable = null;
+                try {
+                    addon?.dispose();
+                } catch (_) {
+                    /* ignore */
+                }
+                this.webglAddon = null;
+                globalStore.set(this.webglEnabledAtom, false);
             }
         }
     }
@@ -471,6 +495,19 @@ export class TermWrap {
     }
 
     dispose() {
+        this.disposed = true;
+        if (this.idleTimeoutId != null) {
+            clearTimeout(this.idleTimeoutId);
+            this.idleTimeoutId = null;
+        }
+        if (this.idleCallbackId != null && typeof window.cancelIdleCallback === "function") {
+            window.cancelIdleCallback(this.idleCallbackId);
+            this.idleCallbackId = null;
+        }
+        (this.handleResize_debounced as { cancel?: () => void })?.cancel?.();
+        if ((window as any).term === this) {
+            (window as any).term = null;
+        }
         this.promptMarkers.forEach((marker) => {
             try {
                 marker.dispose();
@@ -481,6 +518,14 @@ export class TermWrap {
         this.promptMarkers = [];
         this.webglContextLossDisposable?.dispose();
         this.webglContextLossDisposable = null;
+        if (this.webglAddon != null) {
+            try {
+                this.webglAddon.dispose();
+            } catch (_) {
+                /* nothing */
+            }
+            this.webglAddon = null;
+        }
         this.terminal.dispose();
         this.toDispose.forEach((d) => {
             try {
@@ -489,7 +534,7 @@ export class TermWrap {
                 /* nothing */
             }
         });
-        this.mainFileSubject.release();
+        this.mainFileSubject?.release();
     }
 
     handleTermData(data: string) {
@@ -596,6 +641,14 @@ export class TermWrap {
     }
 
     handleResize() {
+        if (
+            this.disposed ||
+            !this.connectElem ||
+            this.connectElem.clientWidth <= 0 ||
+            this.connectElem.clientHeight <= 0
+        ) {
+            return;
+        }
         const oldRows = this.terminal.rows;
         const oldCols = this.terminal.cols;
         this.fitAddon.fit();
@@ -630,8 +683,19 @@ export class TermWrap {
     }
 
     runProcessIdleTimeout() {
-        setTimeout(() => {
-            window.requestIdleCallback(() => {
+        if (this.disposed) {
+            return;
+        }
+        this.idleTimeoutId = setTimeout(() => {
+            this.idleTimeoutId = null;
+            if (this.disposed) {
+                return;
+            }
+            this.idleCallbackId = window.requestIdleCallback(() => {
+                this.idleCallbackId = null;
+                if (this.disposed) {
+                    return;
+                }
                 this.processAndCacheData();
                 this.runProcessIdleTimeout();
             });

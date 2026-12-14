@@ -67,6 +67,23 @@ internal fun PersonalRelayPanel(
         }
     }
 
+    if (relay.showFiles && relay.client != null) {
+        BackHandler { relay.showFiles = false }
+        FilesWorkspace(
+            workspace = workspace,
+            path = "",
+            relay = relay.client,
+            session = relay.selected?.id.orEmpty(),
+            onInsertPath = if (relay.socket != null) {
+                { text ->
+                    relay.send(text)
+                    relay.showFiles = false
+                    true
+                }
+            } else null,
+        )
+        return
+    }
     if (git && relay.client != null && relay.selected != null) {
         BackHandler { git = false }
         GitWorkspace(workspace, "", relay = relay.client, session = relay.selected!!.id)
@@ -78,7 +95,14 @@ internal fun PersonalRelayPanel(
         verticalArrangement = Arrangement.spacedBy(9.dp),
     ) {
         Text(stringResource(R.string.mobile_personal_relay_device), style = MaterialTheme.typography.titleMedium)
-        if (relay.selected?.running == true) QuietButton(onClick = { git = true }) { Text("Git") }
+        if (relay.client != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                QuietButton(onClick = { relay.showFiles = true }) { Text(stringResource(R.string.mobile_files)) }
+                if (relay.selected?.running == true) {
+                    QuietButton(onClick = { git = true }) { Text("Git") }
+                }
+            }
+        }
         if (relay.socket == null) {
             Text(stringResource(R.string.mobile_use_the_individual_credential_enrolled_for_this_phone_the))
             if (relay.addresses.isNotEmpty()) {

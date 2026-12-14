@@ -19,6 +19,7 @@ export class TabModel {
     waveEnv: TabModelEnv;
     tabAtom: Atom<Tab>;
     tabNumBlocksAtom: Atom<number>;
+    isActiveAtom: Atom<boolean>;
     isTermMultiInput = atom(false) as PrimitiveAtom<boolean>;
     metaCache: Map<string, Atom<any>> = new Map();
     startRenameCallback: (() => void) | null = null;
@@ -35,6 +36,10 @@ export class TabModel {
         this.tabNumBlocksAtom = atom((get) => {
             const tabData = get(this.tabAtom);
             return tabData?.blockids?.length ?? 0;
+        });
+        this.isActiveAtom = atom((get) => {
+            const activeId = get(activeTabIdAtom);
+            return activeId == null || activeId === this.tabId;
         });
     }
 
@@ -75,6 +80,12 @@ export function getActiveTabModel(waveEnv?: TabModelEnv): TabModel | null {
         return null;
     }
     return getTabModelByTabId(activeTabId, waveEnv);
+}
+
+export function deleteTabModelForTab(tabId: string) {
+    if (tabId) {
+        tabModelCache.delete(tabId);
+    }
 }
 
 export const TabModelContext = createContext<TabModel | undefined>(undefined);

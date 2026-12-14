@@ -10,7 +10,13 @@ import {
 import type { ExternalTileDragItem } from "./lib/drag";
 import { TileLayout } from "./lib/TileLayout";
 import { LayoutModel } from "./lib/layoutModel";
-import { deleteLayoutModelForTab, getLayoutModelForStaticTab, useDebouncedNodeInnerRect } from "./lib/layoutModelHooks";
+import {
+    deleteLayoutModelForTab,
+    getExistingLayoutModelForTabById,
+    getLayoutModelForStaticTab,
+    getLayoutModelForTabById,
+    useDebouncedNodeInnerRect,
+} from "./lib/layoutModelHooks";
 import { newLayoutNode } from "./lib/layoutNode";
 import { computeInsertNode } from "./lib/layoutTree";
 import type {
@@ -42,7 +48,9 @@ export {
     dispatchExternalTileDrop,
     DropDirection,
     ExternalTileDragItemType,
+    getExistingLayoutModelForTabById,
     getLayoutModelForStaticTab,
+    getLayoutModelForTabById,
     isExternalTileDropDirection,
     LayoutModel,
     LayoutTreeActionType,

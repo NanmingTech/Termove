@@ -8,17 +8,34 @@ import { connect, isIP } from "node:net";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { promisify } from "node:util";
+import { emainText } from "./emain-i18n";
 import { getTermoveTabViewByWebContentsId } from "./emain-tabview";
-import { ownedSftp, SftpSession } from "./sftp-session";
-import { closeVnc, openVnc } from "./vnc-bridge";
+import { closeSftpSessionsForTab, ownedSftp, SftpSession } from "./sftp-session";
+import { closeVnc, closeVncForTab, openVnc } from "./vnc-bridge";
 
-type Tunnel = NonNullable<RemoteToolResult["tunnels"]>[number] & { process: ChildProcess; owner: number };
+type Tunnel = NonNullable<RemoteToolResult["tunnels"]>[number] & {
+    process: ChildProcess;
+    owner: number;
+    ownerTabId?: string;
+};
 const tunnels = new Map<string, Tunnel>();
+
+export function cleanupRemoteToolsForClosedTab(ownerId: number, tabId: string) {
+    if (!tabId) return;
+    for (const [id, tunnel] of [...tunnels.entries()]) {
+        if (tunnel.owner === ownerId && tunnel.ownerTabId === tabId) {
+            tunnel.process.kill();
+            tunnels.delete(id);
+        }
+    }
+    closeSftpSessionsForTab(ownerId, tabId);
+    closeVncForTab(ownerId, tabId);
+}
 const configurations = new WeakMap<Electron.WebContents, Map<string, string>>();
 function configOptions(sender: Electron.WebContents, id?: string) {
     if (!id) return [];
     const path = configurations.get(sender)?.get(id);
-    if (!path) throw new Error("Choose the SSH config file again.");
+    if (!path) throw new Error(emainText("Choose the SSH config file again.", "请重新选择 SSH 配置文件。"));
     return ["-F", path];
 }
 function resolveSshBinary() {
@@ -59,7 +76,7 @@ function hostValue(value: string, login = false) {
         (!login && trimmed.includes("@")) ||
         !isValidHostToken(hostname)
     ) {
-        throw new Error("Enter a host name, SSH alias, or IPv6 address.");
+        throw new Error(emainText("Enter a host name, SSH alias, or IPv6 address.", "请输入有效的主机名、SSH 别名或 IPv6 地址。"));
     }
     return trimmed;
 }
@@ -167,14 +184,22 @@ function savedToSshArgs(saved: ResolvedSavedSsh | null, overridePort?: number): 
 }
 
 function portValue(value: number) {
-    if (!Number.isInteger(value) || value < 1 || value > 65535) throw new Error("Enter a port between 1 and 65535.");
+    if (!Number.isInteger(value) || value < 1 || value > 65535)
+        throw new Error(emainText("Enter a port between 1 and 65535.", "请输入 1 到 65535 之间的端口号。"));
     return value;
 }
 function tcp(host: string, port: number) {
     return new Promise<void>((resolve, reject) => {
         const socket = connect(port, host);
         socket.setTimeout(5000, () =>
-            socket.destroy(new Error("Connection timed out. Check that the host is online and the port is reachable."))
+            socket.destroy(
+                new Error(
+                    emainText(
+                        "Connection timed out. Check that the host is online and the port is reachable.",
+                        "连接超时，请确认目标主机在线且端口可达。"
+                    )
+                )
+            )
         );
         socket.once("error", reject);
         socket.once("connect", () => {
@@ -192,14 +217,14 @@ async function remoteCommand(
     config?: string
 ) {
     if (typeof command !== "string" || !command.trim() || command.length > 8192 || command.includes("\0"))
-        throw new Error("Enter a command of up to 8192 characters.");
+        throw new Error(emainText("Enter a command of up to 8192 characters.", "请输入不超过 8192 个字符的命令。"));
     const cfgArgs = configOptions(sender, config);
     const saved = cfgArgs.length === 0 ? await resolveSavedConnection(host) : null;
     const target = saved ? saved.target : sshTargetHost(hostValue(host, true));
     const extraArgs = savedToSshArgs(saved);
     return new Promise<RemoteToolResult>((resolve, reject) => {
         const key = sender.id + "/" + (id || randomUUID());
-        if (commandStops.has(key)) throw new Error("Command already running.");
+        if (commandStops.has(key)) throw new Error(emainText("Command already running.", "命令正在执行中。"));
         const child = spawn(resolveSshBinary(), [...cfgArgs, ...options, ...extraArgs, "--", target, command], {
             windowsHide: true,
             stdio: ["ignore", "pipe", "pipe"],
@@ -217,7 +242,7 @@ async function remoteCommand(
         };
         let cleaned = false;
         const timeout = setTimeout(() => {
-            append("\nCommand timed out after 60 seconds.");
+            append(emainText("\nCommand timed out after 60 seconds.", "\n命令执行超过 60 秒已超时。"));
             stop();
         }, 60000);
         const cleanup = () => {
@@ -255,7 +280,7 @@ function spawnDetachedViewer(program: string, args: string[]): Promise<void> {
 }
 
 async function nativeViewer(protocol: "vnc" | "rdp", host: string, port: number) {
-    if (protocol !== "vnc" && protocol !== "rdp") throw new Error("Choose RDP or VNC.");
+    if (protocol !== "vnc" && protocol !== "rdp") throw new Error(emainText("Choose RDP or VNC.", "请选择 RDP 或 VNC 协议。"));
     const formattedHost = bracketHostIfIpv6(host);
     if (protocol === "vnc" && process.platform === "darwin") {
         await shell.openExternal("vnc://" + formattedHost + ":" + port);
@@ -305,7 +330,10 @@ async function nativeViewer(protocol: "vnc" | "rdp", host: string, port: number)
         }
     }
     throw new Error(
-        "Install a compatible viewer (" + candidates.map(([p]) => p).join(" / ") + ") or use your web gateway."
+        emainText(
+            "Install a compatible viewer (" + candidates.map(([p]) => p).join(" / ") + ") or use your web gateway.",
+            "请安装兼容的客户端（" + candidates.map(([p]) => p).join(" / ") + "）或改用网页网关。"
+        )
     );
 }
 
@@ -315,7 +343,7 @@ export function registerRemoteTools() {
     });
     ipcMain.handle("remote-tools", async (event, action: RemoteToolAction): Promise<RemoteToolResult> => {
         if (!getTermoveTabViewByWebContentsId(event.sender.id) || event.senderFrame !== event.sender.mainFrame)
-            throw new Error("Open Remote tools in your workspace.");
+            throw new Error(emainText("Open Remote tools in your workspace.", "请在工作区中打开远程运维面板。"));
         switch (action.op) {
             case "sftp-connect": {
                 const rawHost = typeof action.host === "string" ? action.host.trim() : "";
@@ -330,7 +358,8 @@ export function registerRemoteTools() {
                 argv.push("--", target);
                 const { getTermoveDataDir } = await import("./emain-platform");
                 const helper = join(getTermoveDataDir(), "bin", process.platform === "win32" ? "wsh.exe" : "wsh");
-                const session = new SftpSession(helper, argv, event.sender);
+                const senderTabId = getTermoveTabViewByWebContentsId(event.sender.id)?.waveTabId;
+                const session = new SftpSession(helper, argv, event.sender, senderTabId);
                 const home = await session.ready;
                 return { sftp: { id: session.id, home: String(home) } };
             }
@@ -345,14 +374,15 @@ export function registerRemoteTools() {
                 const vncHost = saved
                     ? saved.target.slice(saved.target.lastIndexOf("@") + 1)
                     : hostValue(rawHost).replace(/^\[|\]$/g, "");
-                return openVnc(vncHost, portValue(action.port), event.sender);
+                const senderTabId = getTermoveTabViewByWebContentsId(event.sender.id)?.waveTabId;
+                return openVnc(vncHost, portValue(action.port), event.sender, senderTabId);
             }
             case "vnc-close":
                 closeVnc(action.id, event.sender);
                 return {};
             case "select-ssh-config": {
                 const selection = await dialog.showOpenDialog({
-                    title: "Choose your OpenSSH configuration",
+                    title: emainText("Choose your OpenSSH configuration", "选择 OpenSSH 配置文件"),
                     properties: ["openFile"],
                 });
                 if (selection.canceled || !selection.filePaths[0]) return {};
@@ -388,14 +418,14 @@ export function registerRemoteTools() {
             }
             case "save-host-archive": {
                 if (typeof action.archive !== "string" || action.archive.length > 512 * 1024)
-                    throw Error("Invalid encrypted archive.");
+                    throw Error(emainText("Invalid encrypted archive.", "无效的加密归档文件。"));
                 const parsed = JSON.parse(action.archive);
                 if (parsed?.format !== "termove-hosts-v1" || typeof parsed.data !== "string")
-                    throw Error("Choose an encrypted Termove archive.");
+                    throw Error(emainText("Choose an encrypted Termove archive.", "请选择有效的 Termove 加密归档文件。"));
                 const destination = await dialog.showSaveDialog({
-                    title: "Export encrypted host archive",
+                    title: emainText("Export encrypted host archive", "导出加密主机归档"),
                     defaultPath: "termove-hosts.json",
-                    filters: [{ name: "Termove encrypted archive", extensions: ["json"] }],
+                    filters: [{ name: emainText("Termove encrypted archive", "Termove 加密归档"), extensions: ["json"] }],
                 });
                 if (destination.canceled || !destination.filePath) return { saved: false };
                 await writeFile(destination.filePath, action.archive, { encoding: "utf8", mode: 0o600 });
@@ -410,13 +440,12 @@ export function registerRemoteTools() {
                 const port = portValue(action.port);
                 const addresses = await lookup(hostToCheck, { all: true });
                 await tcp(hostToCheck, port);
+                const addrList = addresses.map((a) => a.address).join(", ");
                 return {
-                    message:
-                        "Resolved " +
-                        addresses.map((a) => a.address).join(", ") +
-                        ". TCP connection to port " +
-                        port +
-                        " succeeded.",
+                    message: emainText(
+                        "Resolved " + addrList + ". TCP connection to port " + port + " succeeded.",
+                        "已解析地址 " + addrList + "，端口 " + port + " 的 TCP 连接成功。"
+                    ),
                 };
             }
             case "viewer": {
@@ -426,7 +455,12 @@ export function registerRemoteTools() {
                     ? saved.target.slice(saved.target.lastIndexOf("@") + 1)
                     : hostValue(rawHost).replace(/^\[|\]$/g, "");
                 await nativeViewer(action.protocol, viewerHost, portValue(action.port));
-                return { message: "Viewer started. Sign-in and connection status are shown in the external viewer." };
+                return {
+                    message: emainText(
+                        "Viewer started. Sign-in and connection status are shown in the external viewer.",
+                        "已启动外部远程桌面客户端，请在外部窗口中完成登录并查看连接状态。"
+                    ),
+                };
             }
             case "run":
                 return remoteCommand(
@@ -453,7 +487,7 @@ export function registerRemoteTools() {
                         (t) => t.localPort === local && t.process.exitCode === null && !t.process.killed
                     )
                 )
-                    throw new Error("A tunnel already uses that port.");
+                    throw new Error(emainText("A tunnel already uses that port.", "已有另一条隧道正在使用该本地端口。"));
                 const child = spawn(
                     resolveSshBinary(),
                     [
@@ -471,6 +505,7 @@ export function registerRemoteTools() {
                     ],
                     { windowsHide: true, stdio: ["ignore", "ignore", "pipe"] }
                 );
+                const senderTabView = getTermoveTabViewByWebContentsId(event.sender.id);
                 const tunnel: Tunnel = {
                     id: randomUUID(),
                     host: displayHost,
@@ -480,6 +515,7 @@ export function registerRemoteTools() {
                     status: "Connecting",
                     process: child,
                     owner: event.sender.id,
+                    ownerTabId: senderTabView?.waveTabId,
                 };
                 tunnels.set(tunnel.id, tunnel);
                 let detail = "";
@@ -533,7 +569,7 @@ export function registerRemoteTools() {
             }
             case "tunnels":
                 return {
-                    tunnels: [...tunnels.values()].map(({ process: proc, owner, ...details }) => ({
+                    tunnels: [...tunnels.values()].map(({ process: proc, owner, ownerTabId: _ownerTabId, ...details }) => ({
                         ...details,
                         own: owner === event.sender.id,
                         active: proc.exitCode === null && !proc.killed,
@@ -542,13 +578,20 @@ export function registerRemoteTools() {
             case "show-tunnel-owner": {
                 const tunnel = tunnels.get(action.id);
                 const tab = tunnel && getTermoveTabViewByWebContentsId(tunnel.owner);
-                const { getTermoveWindowByTabId } = await import("./emain-window");
-                const win = tab && getTermoveWindowByTabId(tab.waveTabId);
-                if (!win || win.isDestroyed()) throw new Error("The tab that opened this tunnel is closed.");
+                const targetTabId = tunnel?.ownerTabId || tab?.waveTabId;
+                const { findTermoveWindowForTabId, getTermoveWindowById } = await import("./emain-window");
+                const win =
+                    (targetTabId && (await findTermoveWindowForTabId(targetTabId))) ||
+                    (tab?.waveWindowId ? getTermoveWindowById(tab.waveWindowId) : null);
+                if (!win || win.isDestroyed() || !targetTabId || !(await win.hasWorkspaceTab(targetTabId))) {
+                    throw new Error(
+                        emainText("The tab that opened this tunnel is closed.", "创建此隧道的标签页已关闭。")
+                    );
+                }
                 if (win.isMinimized()) win.restore();
                 win.show();
                 win.focus();
-                await win.setActiveTab(tab.waveTabId, true);
+                await win.setActiveTab(targetTabId, true);
                 return {};
             }
             case "stop": {
@@ -561,7 +604,7 @@ export function registerRemoteTools() {
                 return {};
             }
             default:
-                throw new Error("Unknown remote tool.");
+                throw new Error(emainText("Unknown remote tool.", "未知的远程工具操作。"));
         }
     });
 }

@@ -5,7 +5,6 @@ import { useUiText } from "@/app/store/ui-language";
 import { Tooltip } from "@/app/element/tooltip";
 import { globalStore } from "@/app/store/jotaiStore";
 import { tryReinjectKey } from "@/app/store/keymodel";
-import { CodeEditor } from "@/app/view/codeeditor/codeeditor";
 import type { ConfigFile, TermoveConfigViewModel } from "@/app/view/waveconfig/waveconfig-model";
 import type { TermoveConfigEnv } from "@/app/view/waveconfig/waveconfigenv";
 import { useTermoveEnv } from "@/app/waveenv/waveenv";
@@ -13,10 +12,25 @@ import { adaptFromReactOrNativeKeyEvent, checkKeyPressed, keydownWrapper } from 
 import { cn } from "@/util/util";
 import { useAtom, useAtomValue, useSetAtom } from "jotai";
 import type * as MonacoTypes from "monaco-editor";
-import { memo, useCallback, useEffect, useState } from "react";
+import { lazy, memo, Suspense, useCallback, useEffect, useState } from "react";
+
+const CodeEditor = lazy(() =>
+    import("@/app/view/codeeditor/codeeditor").then((m) => ({ default: m.CodeEditor }))
+);
 
 interface ConfigSidebarProps {
     model: TermoveConfigViewModel;
+}
+
+function getConfigFileTitle(file: ConfigFile, t: (en: string, zh: string) => string): string {
+    return t(file.name, file.nameZh || file.name);
+}
+
+function getConfigFileDescription(file: ConfigFile, t: (en: string, zh: string) => string): string | undefined {
+    if (!file.description) {
+        return undefined;
+    }
+    return t(file.description, file.descriptionZh || file.description);
 }
 
 const ConfigSidebar = memo(({ model }: ConfigSidebarProps) => {
@@ -24,8 +38,10 @@ const ConfigSidebar = memo(({ model }: ConfigSidebarProps) => {
     const selectedFile = useAtomValue(model.selectedFileAtom);
     const setIsMenuOpen = useSetAtom(model.isMenuOpenAtom);
     const [query, setQuery] = useState("");
-    const title = (file: ConfigFile) => t(file.name, ({"General":"通用设置","Connections":"连接","Sidebar Widgets":"侧边栏面板","Termove AI Modes":"个人 AI 模型","Secrets":"凭据"} as Record<string,string>)[file.name] || file.name);
-    const configFiles = model.getConfigFiles().filter(f => (title(f) + " " + f.name + " " + f.path).toLowerCase().includes(query.toLowerCase()));
+    const title = (file: ConfigFile) => getConfigFileTitle(file, t);
+    const configFiles = model
+        .getConfigFiles()
+        .filter((f) => (title(f) + " " + f.name + " " + f.path).toLowerCase().includes(query.toLowerCase()));
     const deprecatedConfigFiles = model.getDeprecatedConfigFiles();
     const configErrorFiles = useAtomValue(model.configErrorFilesAtom);
 
@@ -39,7 +55,7 @@ const ConfigSidebar = memo(({ model }: ConfigSidebarProps) => {
     return (
         <div className="flex flex-col w-48 border-r border-border @w600:h-full @max-w600:absolute @max-w600:left-0.5 @max-w600:top-0 @max-w600:bottom-0.5 @max-w600:z-10 @max-w600:bg-background @max-w600:shadow-xl @max-w600:rounded-bl">
             <div className="flex items-center justify-between px-4 py-2 border-b border-border @w600:hidden">
-                <span className="font-semibold">Config Files</span>
+                <span className="font-semibold">{t("Config Files", "配置文件")}</span>
                 <button
                     onClick={() => setIsMenuOpen(false)}
                     className="hover:bg-secondary/50 rounded p-1 cursor-pointer transition-colors"
@@ -65,7 +81,7 @@ const ConfigSidebar = memo(({ model }: ConfigSidebarProps) => {
                     </div>
                     {file.description && (
                         <div className="text-xs text-muted mt-0.5 whitespace-nowrap overflow-hidden text-ellipsis">
-                            {file.description}
+                            {getConfigFileDescription(file, t)}
                         </div>
                     )}
                 </button>
@@ -81,7 +97,7 @@ const ConfigSidebar = memo(({ model }: ConfigSidebarProps) => {
                             }`}
                         >
                             <div className="flex items-center gap-2 overflow-hidden">
-                                <span className="text-secondary truncate">{file.name}</span>
+                                <span className="text-secondary truncate">{title(file)}</span>
                                 <span
                                     className={`text-xs px-1.5 py-0.5 rounded shrink-0 ${
                                         selectedFile?.path === file.path
@@ -89,7 +105,7 @@ const ConfigSidebar = memo(({ model }: ConfigSidebarProps) => {
                                             : "text-muted-foreground/70 bg-secondary/30"
                                     }`}
                                 >
-                                    deprecated
+                                    {t("deprecated", "已弃用")}
                                 </span>
                                 {configErrorFiles.has(file.path) && (
                                     <i className="fa fa-solid fa-circle-exclamation text-error text-[14px] ml-auto shrink-0" />
@@ -106,6 +122,7 @@ const ConfigSidebar = memo(({ model }: ConfigSidebarProps) => {
 ConfigSidebar.displayName = "ConfigSidebar";
 
 const TermoveConfigView = memo(({ blockId, model }: ViewComponentProps<TermoveConfigViewModel>) => {
+    const t = useUiText();
     const env = useTermoveEnv<TermoveConfigEnv>();
     const selectedFile = useAtomValue(model.selectedFileAtom);
     const [fileContent, setFileContent] = useAtom(model.fileContentAtom);
@@ -167,7 +184,7 @@ const TermoveConfigView = memo(({ blockId, model }: ViewComponentProps<TermoveCo
         return () => window.removeEventListener("keydown", handleKeyDown);
     }, [hasChanges, isSaving, model]);
 
-    const saveTooltip = `Save (${model.saveShortcut})`;
+    const saveTooltip = t(`Save (${model.saveShortcut})`, `保存（${model.saveShortcut}）`);
 
     return (
         <div className="@container flex flex-col w-full h-full">
@@ -193,10 +210,10 @@ const TermoveConfigView = memo(({ blockId, model }: ViewComponentProps<TermoveCo
                                         <i className="fa fa-bars" />
                                     </button>
                                     <div className="text-lg font-semibold whitespace-nowrap shrink-0">
-                                        {selectedFile.name}
+                                        {getConfigFileTitle(selectedFile, t)}
                                     </div>
                                     {selectedFile.docsUrl && (
-                                        <Tooltip content="View documentation">
+                                        <Tooltip content={t("View documentation", "查看文档")}>
                                             <a
                                                 href={`${selectedFile.docsUrl}?ref=waveconfig`}
                                                 target="_blank"
@@ -216,7 +233,7 @@ const TermoveConfigView = memo(({ blockId, model }: ViewComponentProps<TermoveCo
                                         <>
                                             {hasChanges && (
                                                 <span className="text-xs text-warning pb-0.5 @max-w450:hidden">
-                                                    Unsaved changes
+                                                    {t("Unsaved changes", "未保存的更改")}
                                                 </span>
                                             )}
                                             <Tooltip content={saveTooltip} placement="bottom" divClassName="shrink-0">
@@ -229,7 +246,7 @@ const TermoveConfigView = memo(({ blockId, model }: ViewComponentProps<TermoveCo
                                                             : "bg-accent/80 text-primary hover:bg-accent cursor-pointer"
                                                     }`}
                                                 >
-                                                    {isSaving ? "Saving..." : "Save"}
+                                                    {isSaving ? t("Saving...", "正在保存…") : t("Save", "保存")}
                                                 </button>
                                             </Tooltip>
                                         </>
@@ -251,7 +268,7 @@ const TermoveConfigView = memo(({ blockId, model }: ViewComponentProps<TermoveCo
                                                 : "bg-transparent hover:bg-hover"
                                         )}
                                     >
-                                        Visual
+                                        {t("Visual", "可视化")}
                                     </button>
                                     {/* No guard needed: visual tab saves changes immediately via RPC */}
                                     <button
@@ -263,7 +280,7 @@ const TermoveConfigView = memo(({ blockId, model }: ViewComponentProps<TermoveCo
                                                 : "bg-transparent hover:bg-hover"
                                         )}
                                     >
-                                        Raw JSON
+                                        {t("Raw JSON", "原始 JSON")}
                                     </button>
                                 </div>
                             )}
@@ -292,24 +309,30 @@ const TermoveConfigView = memo(({ blockId, model }: ViewComponentProps<TermoveCo
                             <div className="flex-1 min-h-0">
                                 {isLoading ? (
                                     <div className="flex items-center justify-center h-full text-muted-foreground">
-                                        Loading...
+                                        {t("Loading...", "加载中…")}
                                     </div>
                                 ) : selectedFile.visualComponent &&
                                   (!selectedFile.hasJsonView || activeTab === "visual") ? (
                                     (() => {
                                         const VisualComponent = selectedFile.visualComponent;
-                                        return <VisualComponent model={model} />;
+                                        return (
+                                            <Suspense fallback={null}>
+                                                <VisualComponent model={model} />
+                                            </Suspense>
+                                        );
                                     })()
                                 ) : (
-                                    <CodeEditor
-                                        blockId={blockId}
-                                        text={fileContent}
-                                        fileName={`WAVECONFIGPATH/${selectedFile.path}`}
-                                        language={selectedFile.language}
-                                        readonly={false}
-                                        onChange={handleContentChange}
-                                        onMount={handleEditorMount}
-                                    />
+                                    <Suspense fallback={null}>
+                                        <CodeEditor
+                                            blockId={blockId}
+                                            text={fileContent}
+                                            fileName={`WAVECONFIGPATH/${selectedFile.path}`}
+                                            language={selectedFile.language}
+                                            readonly={false}
+                                            onChange={handleContentChange}
+                                            onMount={handleEditorMount}
+                                        />
+                                    </Suspense>
                                 )}
                             </div>
                         </>
@@ -320,7 +343,7 @@ const TermoveConfigView = memo(({ blockId, model }: ViewComponentProps<TermoveCo
                 <div className="bg-error text-primary px-4 py-1 max-h-12 overflow-y-auto border-t border-error/50 shrink-0">
                     {configErrors.map((cerr, i) => (
                         <div key={i} className="text-sm">
-                            <span className="font-semibold">Config Error: </span>
+                            <span className="font-semibold">{t("Config Error: ", "配置错误：")}</span>
                             {cerr.file}: {cerr.err}
                         </div>
                     ))}

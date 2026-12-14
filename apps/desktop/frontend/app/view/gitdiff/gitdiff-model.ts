@@ -3,15 +3,19 @@
 
 import { createBlock, getAllBlockComponentModels } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
-import { uiText } from "@/app/store/ui-language";
+import { uiText, uiTextForGetter } from "@/app/store/ui-language";
 import { makeORef } from "@/app/store/wos";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import type { GitViewModel } from "@/app/view/git/git-model";
 import { isBlank } from "@/util/util";
 import * as jotai from "jotai";
+import { lazy } from "react";
 import { formatGitRpcError, makeGitRpcOpts, normalizeGitProjectCwd } from "../git/git-model";
-import { GitDiffView } from "./gitdiff";
 import type { GitDiffEnv } from "./gitdiffenv";
+
+const GitDiffView = lazy(() =>
+    import("./gitdiff").then((m) => ({ default: m.GitDiffView }))
+) as unknown as ViewComponent;
 
 export type GitDiffData = {
     original: string;
@@ -25,7 +29,7 @@ export class GitDiffViewModel implements ViewModel {
     env: GitDiffEnv;
 
     viewIcon = jotai.atom<string>("code-compare");
-    viewName = jotai.atom<string>(uiText("Git Diff", "Git 差异"));
+    viewName = jotai.atom<string>((get) => uiTextForGetter(get, "Git Diff", "Git 差异"));
     noPadding = jotai.atom<boolean>(true);
     manageConnection = jotai.atom<boolean>(true);
     filterOutNowsh = jotai.atom<boolean>(true);
@@ -82,8 +86,8 @@ export class GitDiffViewModel implements ViewModel {
             const suffix = revision
                 ? revision.slice(0, 8)
                 : staged
-                  ? uiText("Index", "暂存区")
-                  : uiText("Working tree", "工作区");
+                  ? uiTextForGetter(get, "Index", "暂存区")
+                  : uiTextForGetter(get, "Working tree", "工作区");
             const header: HeaderElem[] = [
                 { elemtype: "text", text: (get(this.pathAtom) || "") + " · " + suffix, className: "preview-filename" },
             ];
@@ -92,21 +96,22 @@ export class GitDiffViewModel implements ViewModel {
             if (!revision) {
                 action(
                     staged ? "minus" : "plus",
-                    staged ? uiText("Unstage", "取消暂存") : uiText("Stage", "暂存"),
+                    staged ? uiTextForGetter(get, "Unstage", "取消暂存") : uiTextForGetter(get, "Stage", "暂存"),
                     staged ? "unstage" : "stage"
                 );
-                if (!get(this.conflictAtom)) action("rotate-left", uiText("Discard changes", "放弃更改"), "discard");
+                if (!get(this.conflictAtom))
+                    action("rotate-left", uiTextForGetter(get, "Discard changes", "放弃更改"), "discard");
             }
-            action("arrow-up-right-from-square", uiText("Open file", "打开原文件"), "open");
+            action("arrow-up-right-from-square", uiTextForGetter(get, "Open file", "打开原文件"), "open");
             action(
                 pinned ? "thumbtack-slash" : "thumbtack",
-                pinned ? uiText("Unpin", "取消固定") : uiText("Pin comparison", "固定对比"),
+                pinned ? uiTextForGetter(get, "Unpin", "取消固定") : uiTextForGetter(get, "Pin comparison", "固定对比"),
                 "pin"
             );
             header.push({
                 elemtype: "iconbutton",
                 icon: "refresh",
-                title: uiText("Refresh diff", "刷新差异"),
+                title: uiTextForGetter(get, "Refresh diff", "刷新差异"),
                 iconSpin: get(this.loadingAtom),
                 click: () => this.refresh(),
             });

@@ -1,8 +1,22 @@
 // Copyright 2026, Nanming Tech.
 // SPDX-License-Identifier: Apache-2.0
 
+import { getSettingsKeyAtom } from "@/app/store/global";
+import { globalStore } from "@/app/store/jotaiStore";
+
+function sessionText(english: string, chinese: string): string {
+    const raw = (globalStore.get(getSettingsKeyAtom("app:language")) ?? "").trim().toLowerCase();
+    const isZh =
+        raw.startsWith("zh") ||
+        ((raw === "" || raw === "system") &&
+            !(typeof process !== "undefined" && process?.env?.VITEST) &&
+            typeof navigator !== "undefined" &&
+            (navigator.language ?? "").toLowerCase().startsWith("zh"));
+    return isZh ? chinese : english;
+}
+
 export type SessionConnection = {
-    mode: "local" | "direct" | "jump" | "mac";
+    mode: "local" | "direct" | "jump" | "mac" | "relay";
     host: string;
     user: string;
     port: string;
@@ -13,7 +27,16 @@ export type SessionConnection = {
     jumpIdentity: string;
     jumpConnection?: string;
     platform?: "posix" | "windows";
+    relayEndpoint?: string;
+    relayToken?: string;
 };
+
+export function relaySecretName(connName: string): string {
+    return (
+        "RelayToken_" +
+        Array.from(new TextEncoder().encode(connName), (b) => b.toString(16).padStart(2, "0")).join("")
+    );
+}
 
 export const DefaultSessionConnection: SessionConnection = {
     mode: "direct",
@@ -45,6 +68,16 @@ export function savedSessionConnections(
         )
         .map((value) => {
             const config = configs[value];
+            const relayEndpoint = config?.["relay:endpoint"]?.trim();
+            if (relayEndpoint) {
+                const baseLabel = /^termove-session-/.test(value)
+                    ? `${relayEndpoint} · ${value.slice(-8)}`
+                    : `${value} — ${relayEndpoint}`;
+                return {
+                    value,
+                    label: config?.["display:name"] ? `${config["display:name"]} — ${relayEndpoint}` : baseLabel,
+                };
+            }
             const endpoint = config?.["ssh:hostname"];
             const formattedEndpoint =
                 endpoint && endpoint.includes(":") && !endpoint.startsWith("[") ? `[${endpoint}]` : endpoint;
@@ -52,9 +85,10 @@ export function savedSessionConnections(
                 ? `${config["ssh:user"] ? config["ssh:user"] + "@" : ""}${formattedEndpoint}:${config["ssh:port"] || "22"}`
                 : "";
             const via = config?.["ssh:proxyjump"]?.map((jump) => configs[jump]?.["ssh:hostname"] || jump).join(", ");
+            const viaLabel = sessionText(" via ", " 经由 ");
             const label =
                 /^termove-session-/.test(value) && host
-                    ? `${host}${via ? " via " + via : ""} · ${value.slice(-8)}`
+                    ? `${host}${via ? viaLabel + via : ""} · ${value.slice(-8)}`
                     : `${value}${host && host !== value ? " — " + host : ""}`;
             return { value, label: config?.["display:name"] ? config["display:name"] + (host ? " — " + host : "") : label };
         })
@@ -75,19 +109,68 @@ export function isValidSessionHost(value: string): boolean {
     return colons >= 2 && colons <= 7;
 }
 
+export function validateRelayEndpoint(raw: string): string {
+    const trimmed = (raw ?? "").trim();
+    if (!trimmed) {
+        throw new Error(
+            sessionText("Enter the HTTPS origin of your personal relay.", "请输入个人中继服务的 HTTPS 地址。")
+        );
+    }
+    let parsed: URL;
+    try {
+        parsed = new URL(trimmed);
+    } catch {
+        throw new Error(
+            sessionText(
+                "Enter a valid personal relay URL (https://relay.example:9443).",
+                "请输入有效的个人中继 URL（例如 https://relay.example:9443）。"
+            )
+        );
+    }
+    const isLoopback =
+        parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1" || parsed.hostname === "[::1]";
+    if (
+        (parsed.protocol !== "https:" && !(parsed.protocol === "http:" && isLoopback)) ||
+        !parsed.hostname ||
+        (parsed.pathname !== "/" && parsed.pathname !== "") ||
+        parsed.username ||
+        parsed.password ||
+        parsed.search ||
+        parsed.hash
+    ) {
+        throw new Error(
+            sessionText(
+                "Personal relay requires an HTTPS origin (or http://localhost).",
+                "个人中继地址必须使用 HTTPS（本机测试可使用 http://localhost）。"
+            )
+        );
+    }
+    return parsed.origin;
+}
+
 export function validateSessionConnection(draft: SessionConnection): void {
     if (draft.mode === "local") return;
+    if (draft.mode === "relay") {
+        validateRelayEndpoint(draft.relayEndpoint ?? "");
+        return;
+    }
     const host = (value: string) => {
         if (!isValidSessionHost(value)) {
-            throw new Error("Enter a host name or IP address without spaces.");
+            throw new Error(
+                sessionText(
+                    "Enter a host name or IP address without spaces.",
+                    "请输入不包含空格的有效主机名或 IP 地址。"
+                )
+            );
         }
     };
     const user = (value: string) => {
-        if (!/^[a-zA-Z0-9_][a-zA-Z0-9_.@-]*$/.test(value)) throw new Error("Enter a valid SSH user.");
+        if (!/^[a-zA-Z0-9_][a-zA-Z0-9_.@-]*$/.test(value))
+            throw new Error(sessionText("Enter a valid SSH user.", "请输入有效的 SSH 用户名。"));
     };
     const port = (value: string) => {
         if (!/^\d+$/.test(value) || Number(value) < 1 || Number(value) > 65535)
-            throw new Error("Port must be between 1 and 65535.");
+            throw new Error(sessionText("Port must be between 1 and 65535.", "端口号必须在 1 到 65535 之间。"));
     };
     host(draft.host);
     user(draft.user);
@@ -95,7 +178,7 @@ export function validateSessionConnection(draft: SessionConnection): void {
     if (draft.mode === "jump") {
         if (draft.jumpConnection) {
             if (/^[\s-]|[\s\x00-\x1f\x7f?*]/.test(draft.jumpConnection))
-                throw new Error("Choose a valid saved jump host.");
+                throw new Error(sessionText("Choose a valid saved jump host.", "请选择有效的已保存跳板机。"));
         } else {
             host(draft.jumpHost);
             user(draft.jumpUser);
@@ -103,7 +186,8 @@ export function validateSessionConnection(draft: SessionConnection): void {
         }
     }
     for (const key of [draft.identity, draft.jumpIdentity]) {
-        if (/[\x00-\x1f\x7f]/.test(key)) throw new Error("Invalid identity file path.");
+        if (/[\x00-\x1f\x7f]/.test(key))
+            throw new Error(sessionText("Invalid identity file path.", "私钥文件路径包含无效字符。"));
     }
 }
 
@@ -117,7 +201,7 @@ export function sessionTerminal(
     id?: string,
     action: "attach" | "preview" | "team" | "devices" = "attach"
 ): BlockDef {
-    if (id && !/^[0-9a-f-]{36}$/.test(id)) throw new Error("Invalid session ID.");
+    if (id && !/^[0-9a-f-]{36}$/.test(id)) throw new Error(sessionText("Invalid session ID.", "会话 ID 无效。"));
     const windowsHost = /^[a-z]:[\\/].*\.exe$/i.test(helper);
     const executable = windowsHost ? "& '" + helper.replace(/'/g, "''") + "'" : quoteSessionArgument(helper);
     let operation = action === "devices" ? "devices" : "menu";
@@ -139,10 +223,10 @@ export function sessionTerminal(
             "term:durable": false,
             "frame:title":
                 action === "team"
-                    ? "Manage team access"
+                    ? sessionText("Manage team access", "管理团队访问")
                     : action === "devices"
-                      ? "Relay devices"
-                      : "Shared session · Ctrl+] d to detach",
+                      ? sessionText("Relay devices", "中继设备")
+                      : sessionText("Shared session · Ctrl+] d to detach", "共享会话 · 按 Ctrl+] d 分离"),
         },
     };
 }

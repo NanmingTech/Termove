@@ -31,25 +31,27 @@ type viewer struct {
 func (v *viewer) close() { v.once.Do(func() { close(v.done); v.conn.Close() }) }
 
 type Server struct {
-	generation uint64
-	team       *teamRoom
-	ioLock     sync.Mutex
-	exitReady  chan struct{}
-	lock       sync.Mutex
-	info       Info
-	secret     string
-	path       string
-	socket     string
-	listener   net.Listener
-	screen     *screen
-	callbacks  Callbacks
-	owner      *viewer
-	dirty      bool
-	replies    chan []byte
-	finished   chan struct{}
-	finishOnce sync.Once
-	done       chan struct{}
-	once       sync.Once
+	generation  uint64
+	team        *teamRoom
+	ioLock      sync.Mutex
+	exitReady   chan struct{}
+	lock        sync.Mutex
+	info        Info
+	secret      string
+	path        string
+	socket      string
+	listener    net.Listener
+	screen      *screen
+	callbacks   Callbacks
+	cachedCwd   string
+	cachedCwdAt time.Time
+	owner       *viewer
+	dirty       bool
+	replies     chan []byte
+	finished    chan struct{}
+	finishOnce  sync.Once
+	done        chan struct{}
+	once        sync.Once
 }
 
 func Start(id, name string, cols, rows int, callbacks Callbacks) (*Server, error) {
@@ -374,12 +376,25 @@ func (s *Server) serve(conn net.Conn) {
 }
 
 func (s *Server) query(op string) (Event, error) {
+	if op == "info" || op == "cwd" {
+		cwd := ""
+		if s.callbacks.Directory != nil {
+			cwd = s.workspaceDirectory()
+		}
+		if op == "cwd" {
+			return Event{Type: "cwd", Data: cwd}, nil
+		}
+		s.lock.Lock()
+		defer s.lock.Unlock()
+		info := s.infoLocked()
+		if cwd != "" {
+			info.Cwd = cwd
+		}
+		return Event{Generation: s.generation, Type: "info", Info: &info}, nil
+	}
 	s.lock.Lock()
 	defer s.lock.Unlock()
-	info := s.infoLocked()
 	switch op {
-	case "info":
-		return Event{Generation: s.generation, Type: "info", Info: &info}, nil
 	case "history":
 		return Event{Type: "history", Data: s.screen.scrollback() + s.screen.emulator.String() + "\n"}, nil
 	case "end":

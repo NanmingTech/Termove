@@ -3,7 +3,7 @@
 
 import { makeCreateBlockPlacementAction } from "@/app/store/block-placement";
 import { describe, expect, it, vi } from "vitest";
-import { LayoutModel } from "../lib/layoutModel";
+import { computeWaterfillColumnWidths, LayoutModel } from "../lib/layoutModel";
 import { balanceNode, newLayoutNode } from "../lib/layoutNode";
 import { deleteNode, splitHorizontal, splitVertical } from "../lib/layoutTree";
 import {
@@ -98,5 +98,24 @@ describe("closing panels preserves column widths", () => {
         const total = root.children.reduce((sum, node) => sum + node.size, 0);
         expect(root.children[0].size / total).toBeCloseTo(0.2);
         expect(root.children[1].size / root.children[2].size).toBeCloseTo(1.5);
+    });
+});
+
+describe("multi-panel readable column width enforcement", () => {
+    it("clamps narrow weights to readable minimum widths within viewport when space permits", () => {
+        const res = computeWaterfillColumnWidths([9.2, 23, 25, 42.8], [320, 260, 280, 320], 1240);
+        expect(res.isOverflowing).toBe(false);
+        expect(res.canvasWidth).toBeCloseTo(1240);
+        expect(res.widths[0]).toBeGreaterThanOrEqual(320);
+        expect(res.widths[1]).toBeGreaterThanOrEqual(260);
+        expect(res.widths[2]).toBeGreaterThanOrEqual(280);
+        expect(res.widths[3]).toBeGreaterThanOrEqual(320);
+    });
+
+    it("expands canvas horizontally instead of crushing Files to 76px when AI reduces viewport width", () => {
+        const res = computeWaterfillColumnWidths([23.4, 15.8, 22, 38.8], [320, 260, 280, 320], 860);
+        expect(res.isOverflowing).toBe(true);
+        expect(res.canvasWidth).toBe(1180);
+        expect(res.widths).toEqual([320, 260, 280, 320]);
     });
 });

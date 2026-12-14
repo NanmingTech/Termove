@@ -13,6 +13,7 @@ import {
     WOS,
 } from "@/app/store/global";
 import { globalRefocusWithTimeout } from "@/app/store/keymodel";
+import { uiText, useUiText } from "@/app/store/ui-language";
 import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { NodeModel } from "@/layout/index";
@@ -132,7 +133,7 @@ function getReconnectItem(
         status: "connected",
         icon: "arrow-right-arrow-left",
         iconColor: "var(--grey-text-color)",
-        label: `Reconnect to ${connStatus.connection}`,
+        label: uiText(`Reconnect to ${connStatus.connection}`, `重新连接 ${connStatus.connection}`),
         value: "",
         onSelect: async (_: string) => {
             globalStore.set(changeConnModalAtom, false);
@@ -179,7 +180,7 @@ function getLocalSuggestions(
         return null;
     }
     const localSuggestions: SuggestionConnectionScope = {
-        headerText: "Local",
+        headerText: uiText("Local", "本机"),
         items: sortedSuggestionItems,
     };
     return localSuggestions;
@@ -204,7 +205,7 @@ function getRemoteSuggestions(
         return null;
     }
     const remoteSuggestions: SuggestionConnectionScope = {
-        headerText: "Remote",
+        headerText: uiText("Remote", "远程主机"),
         items: sortedSuggestionItems,
     };
     return remoteSuggestions;
@@ -226,7 +227,7 @@ function getDisconnectItem(
         status: "connected",
         icon: "xmark",
         iconColor: "var(--grey-text-color)",
-        label: `Disconnect ${connStatus.connection}`,
+        label: uiText(`Disconnect ${connStatus.connection}`, `断开连接 ${connStatus.connection}`),
         value: "",
         onSelect: async (_: string) => {
             globalStore.set(changeConnModalAtom, false);
@@ -249,7 +250,7 @@ function getConnectionsEditItem(
         icon: "gear",
         iconColor: "var(--grey-text-color)",
         value: "Edit Connections",
-        label: "Edit Connections",
+        label: uiText("Edit Connections", "管理连接与 SSH 主机…"),
         onSelect: () => {
             util.fireAndForget(async () => {
                 globalStore.set(changeConnModalAtom, false);
@@ -284,7 +285,7 @@ function getNewConnectionSuggestionItem(
         status: "connected",
         icon: "plus",
         iconColor: "var(--grey-text-color)",
-        label: `${connSelected} (New Connection)`,
+        label: uiText(`${connSelected} (New Connection)`, `${connSelected}（新建连接）`),
         value: "",
         onSelect: (_: string) => {
             changeConnection(connSelected);
@@ -310,6 +311,7 @@ const ChangeConnectionBlockModal = React.memo(
         changeConnModalAtom: jotai.PrimitiveAtom<boolean>;
         nodeModel: NodeModel;
     }) => {
+        const t = useUiText();
         const [connSelected, setConnSelected] = React.useState("");
         const changeConnModalOpen = jotai.useAtomValue(changeConnModalAtom);
         const [blockData] = WOS.useTermoveObjectValue<Block>(WOS.makeORef("block", blockId));
@@ -355,7 +357,14 @@ const ChangeConnectionBlockModal = React.memo(
                     // typeahead was opened. good candidate for verbose log level.
                     //console.log("unable to load wsl list from backend. using blank list: ", e)
                 });
-        }, [changeConnModalOpen]);
+        }, [changeConnModalOpen, fullConfig?.connections]);
+
+        const effectiveConnList = React.useMemo(() => {
+            const configKeys = Object.keys(fullConfig?.connections ?? {}).filter(
+                (key) => !key.startsWith("wsl://") && !util.isLocalConnName(key)
+            );
+            return Array.from(new Set([...configKeys, ...connList]));
+        }, [fullConfig?.connections, connList]);
 
         const changeConnection = React.useCallback(
             async (connName: string) => {
@@ -387,7 +396,7 @@ const ChangeConnectionBlockModal = React.memo(
             hasGitBash
         );
         const remoteSuggestions = getRemoteSuggestions(
-            connList,
+            effectiveConnList,
             connection,
             connSelected,
             connStatusMap,
@@ -399,7 +408,7 @@ const ChangeConnectionBlockModal = React.memo(
         const newConnectionSuggestionItem = getNewConnectionSuggestionItem(
             connSelected,
             localName,
-            connList,
+            effectiveConnList,
             wslList,
             changeConnection,
             changeConnModalAtom
@@ -487,7 +496,7 @@ const ChangeConnectionBlockModal = React.memo(
                 onKeyDown={(e) => keyutil.keydownWrapper(handleTypeAheadKeyDown)(e)}
                 onChange={(current: string) => setConnSelected(current)}
                 value={connSelected}
-                label="Connect to (username@host)..."
+                label={t("Connect to (username@host)...", "连接到（用户名@主机地址）…")}
                 onClickBackdrop={() => globalStore.set(changeConnModalAtom, false)}
             />
         );

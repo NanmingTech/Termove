@@ -1,484 +1,54 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import { uiText } from "@/app/store/ui-language";
 import { Tooltip } from "@/app/element/tooltip";
 import { ContextMenuModel } from "@/app/store/contextmenu";
 import { globalStore } from "@/app/store/jotaiStore";
-import { TabRpcClient } from "@/app/store/wshrpcutil";
-import { MetaKeyAtomFnType, TermoveEnv, TermoveEnvSubset } from "@/app/waveenv/waveenv";
-import * as keyutil from "@/util/keyutil";
+import { uiText, useIsUiChinese } from "@/app/store/ui-language";
 import { isMacOS } from "@/util/platformutil";
-import { isBlank, makeConnRoute } from "@/util/util";
 import * as jotai from "jotai";
 import * as React from "react";
+import {
+    fmtCpu,
+    fmtLoad,
+    fmtMem,
+    ProcessViewerViewModel,
+    RowHeight,
+    type SortCol,
+} from "./processviewer-model";
 
-// ---- types ----
-
-type ActionStatus = {
-    pid: number;
-    message: string;
-    isError: boolean;
-};
-
-type ProcessViewerEnv = TermoveEnvSubset<{
-    rpc: {
-        RemoteProcessListCommand: TermoveEnv["rpc"]["RemoteProcessListCommand"];
-        RemoteProcessSignalCommand: TermoveEnv["rpc"]["RemoteProcessSignalCommand"];
-    };
-    getConnStatusAtom: TermoveEnv["getConnStatusAtom"];
-    getBlockMetaKeyAtom: MetaKeyAtomFnType<"connection">;
-}>;
-
-type SortCol = "pid" | "command" | "user" | "cpu" | "mem" | "status" | "threads";
-
-const RowHeight = 24;
-const OverscanRows = 100;
-
-// ---- format helpers ----
-
-function formatNumber4(n: number): string {
-    if (n < 10) return n.toFixed(2);
-    if (n < 100) return n.toFixed(1);
-    return Math.floor(n).toString().padStart(4);
-}
-
-function fmtMem(bytes: number): string {
-    if (bytes == null) return "";
-    if (bytes === -1) return "-";
-    if (bytes < 1024) return formatNumber4(bytes) + "B";
-    if (bytes < 1024 * 1024) return formatNumber4(bytes / 1024) + "K";
-    if (bytes < 1024 * 1024 * 1024) return formatNumber4(bytes / 1024 / 1024) + "M";
-    return formatNumber4(bytes / 1024 / 1024 / 1024) + "G";
-}
-
-function fmtCpu(cpu: number): string {
-    if (cpu == null) return "";
-    if (cpu === -1) return "   -";
-    if (cpu === 0) return " 0.0%";
-    if (cpu < 0.005) return "~0.0%";
-    if (cpu < 10) return cpu.toFixed(2) + "%";
-    if (cpu < 100) return cpu.toFixed(1) + "%";
-    if (cpu < 1000) return " " + Math.floor(cpu).toString() + "%";
-    return Math.floor(cpu).toString() + "%";
-}
-
-function fmtLoad(load: number): string {
-    if (load == null) return "    ";
-    return formatNumber4(load);
-}
-
-// ---- model ----
-
-export class ProcessViewerViewModel implements ViewModel {
-    viewType: string;
-    blockId: string;
-    env: ProcessViewerEnv;
-
-    viewIcon = jotai.atom<string>("microchip");
-    viewName = jotai.atom<string>("Processes");
-    manageConnection = jotai.atom<boolean>(true);
-    filterOutNowsh = jotai.atom<boolean>(true);
-    noPadding = jotai.atom<boolean>(true);
-
-    dataAtom: jotai.PrimitiveAtom<ProcessListResponse>;
-    dataStartAtom: jotai.PrimitiveAtom<number>;
-    sortByAtom: jotai.PrimitiveAtom<SortCol>;
-    sortDescAtom: jotai.PrimitiveAtom<boolean>;
-    scrollTopAtom: jotai.PrimitiveAtom<number>;
-    containerHeightAtom: jotai.PrimitiveAtom<number>;
-    loadingAtom: jotai.PrimitiveAtom<boolean>;
-    errorAtom: jotai.PrimitiveAtom<string>;
-    lastSuccessAtom: jotai.PrimitiveAtom<number>;
-    pausedAtom: jotai.PrimitiveAtom<boolean>;
-    selectedPidAtom: jotai.PrimitiveAtom<number>;
-    actionStatusAtom: jotai.PrimitiveAtom<ActionStatus>;
-    textSearchAtom: jotai.PrimitiveAtom<string>;
-    searchOpenAtom: jotai.PrimitiveAtom<boolean>;
-    fetchIntervalAtom: jotai.PrimitiveAtom<number>;
-
-    connection: jotai.Atom<string>;
-    connStatus: jotai.Atom<ConnStatus>;
-
-    disposed = false;
-    cancelPoll: (() => void) | null = null;
-    fetchEpoch = 0;
-
-    constructor({ blockId, waveEnv }: ViewModelInitType) {
-        this.viewType = "processviewer";
-        this.blockId = blockId;
-        this.env = waveEnv;
-
-        this.dataAtom = jotai.atom<ProcessListResponse>(null) as jotai.PrimitiveAtom<ProcessListResponse>;
-        this.dataStartAtom = jotai.atom<number>(0);
-        this.sortByAtom = jotai.atom<SortCol>("cpu");
-        this.sortDescAtom = jotai.atom<boolean>(true);
-        this.scrollTopAtom = jotai.atom<number>(0);
-        this.containerHeightAtom = jotai.atom<number>(0);
-        this.loadingAtom = jotai.atom<boolean>(true);
-        this.errorAtom = jotai.atom<string>(null) as jotai.PrimitiveAtom<string>;
-        this.lastSuccessAtom = jotai.atom<number>(0) as jotai.PrimitiveAtom<number>;
-        this.pausedAtom = jotai.atom<boolean>(false) as jotai.PrimitiveAtom<boolean>;
-        this.selectedPidAtom = jotai.atom<number>(null) as jotai.PrimitiveAtom<number>;
-        this.actionStatusAtom = jotai.atom<ActionStatus>(null) as jotai.PrimitiveAtom<ActionStatus>;
-        this.textSearchAtom = jotai.atom<string>("") as jotai.PrimitiveAtom<string>;
-        this.searchOpenAtom = jotai.atom<boolean>(false) as jotai.PrimitiveAtom<boolean>;
-        this.fetchIntervalAtom = jotai.atom<number>(2000) as jotai.PrimitiveAtom<number>;
-
-        this.connection = jotai.atom((get) => {
-            const connValue = get(this.env.getBlockMetaKeyAtom(blockId, "connection"));
-            if (isBlank(connValue)) {
-                return "local";
-            }
-            return connValue;
-        });
-        this.connStatus = jotai.atom((get) => {
-            const connName = get(this.env.getBlockMetaKeyAtom(blockId, "connection"));
-            const connAtom = this.env.getConnStatusAtom(connName);
-            return get(connAtom);
-        });
-
-        this.startPolling();
-    }
-
-    get viewComponent(): ViewComponent {
-        return ProcessViewerView;
-    }
-
-    async doOneFetch(lastPidOrder: boolean, cancelledFn?: () => boolean) {
-        if (this.disposed) return;
-        const epoch = ++this.fetchEpoch;
-        const sortBy = globalStore.get(this.sortByAtom);
-        const sortDesc = globalStore.get(this.sortDescAtom);
-        const scrollTop = globalStore.get(this.scrollTopAtom);
-        const containerHeight = globalStore.get(this.containerHeightAtom);
-        const conn = globalStore.get(this.connection);
-        const textSearch = globalStore.get(this.textSearchAtom);
-        const connStatus = globalStore.get(this.connStatus);
-
-        if (!connStatus?.connected) {
-            return;
-        }
-        const start = Math.max(0, Math.floor(scrollTop / RowHeight) - OverscanRows);
-        const visibleRows = containerHeight > 0 ? Math.ceil(containerHeight / RowHeight) : 50;
-        const limit = visibleRows + OverscanRows * 2;
-
-        const route = makeConnRoute(conn);
-        try {
-            const resp = await this.env.rpc.RemoteProcessListCommand(
-                TabRpcClient,
-                {
-                    widgetid: this.blockId,
-                    sortby: sortBy,
-                    sortdesc: sortDesc,
-                    start,
-                    limit,
-                    textsearch: textSearch || undefined,
-                    lastpidorder: lastPidOrder,
-                },
-                { route }
-            );
-            if (!this.disposed && !cancelledFn?.() && this.fetchEpoch === epoch) {
-                globalStore.set(this.dataAtom, resp);
-                globalStore.set(this.dataStartAtom, start);
-                globalStore.set(this.loadingAtom, false);
-                globalStore.set(this.errorAtom, null);
-                globalStore.set(this.lastSuccessAtom, Date.now());
-            }
-        } catch (e) {
-            if (!this.disposed && !cancelledFn?.() && this.fetchEpoch === epoch) {
-                globalStore.set(this.loadingAtom, false);
-                globalStore.set(this.errorAtom, String(e));
-            }
-        }
-    }
-
-    async doKeepAlive() {
-        if (this.disposed) return;
-        const connStatus = globalStore.get(this.connStatus);
-        if (!connStatus?.connected) {
-            return;
-        }
-        const conn = globalStore.get(this.connection);
-        const route = makeConnRoute(conn);
-        try {
-            await this.env.rpc.RemoteProcessListCommand(
-                TabRpcClient,
-                { widgetid: this.blockId, keepalive: true },
-                { route }
-            );
-        } catch (_) {
-            // keepalive failures are silent
-        }
-    }
-
-    startPolling() {
-        let cancelled = false;
-        this.cancelPoll = () => {
-            cancelled = true;
-        };
-
-        const poll = async () => {
-            while (!cancelled && !this.disposed) {
-                await this.doOneFetch(false, () => cancelled);
-
-                if (cancelled || this.disposed) break;
-
-                const interval = globalStore.get(this.fetchIntervalAtom);
-                await new Promise<void>((resolve) => {
-                    const timer = setTimeout(resolve, interval);
-                    this.cancelPoll = () => {
-                        clearTimeout(timer);
-                        cancelled = true;
-                        resolve();
-                    };
-                });
-
-                if (!cancelled) {
-                    this.cancelPoll = () => {
-                        cancelled = true;
-                    };
-                }
-            }
-        };
-
-        poll();
-    }
-
-    startKeepAlive() {
-        let cancelled = false;
-        this.cancelPoll = () => {
-            cancelled = true;
-        };
-
-        const keepAliveLoop = async () => {
-            while (!cancelled && !this.disposed) {
-                await this.doKeepAlive();
-
-                if (cancelled || this.disposed) break;
-
-                await new Promise<void>((resolve) => {
-                    const timer = setTimeout(resolve, 10000);
-                    this.cancelPoll = () => {
-                        clearTimeout(timer);
-                        cancelled = true;
-                        resolve();
-                    };
-                });
-
-                if (!cancelled) {
-                    this.cancelPoll = () => {
-                        cancelled = true;
-                    };
-                }
-            }
-        };
-
-        keepAliveLoop();
-    }
-
-    triggerRefresh() {
-        if (this.cancelPoll) {
-            this.cancelPoll();
-        }
-        this.cancelPoll = null;
-        if (!globalStore.get(this.pausedAtom)) {
-            this.startPolling();
-        }
-    }
-
-    forceRefreshOnConnectionChange() {
-        if (this.cancelPoll) {
-            this.cancelPoll();
-        }
-        this.cancelPoll = null;
-        globalStore.set(this.dataAtom, null);
-        globalStore.set(this.loadingAtom, true);
-        globalStore.set(this.errorAtom, null);
-        if (globalStore.get(this.pausedAtom)) {
-            this.doOneFetch(false);
-            this.startKeepAlive();
-        } else {
-            this.startPolling();
-        }
-    }
-
-    setPaused(paused: boolean) {
-        globalStore.set(this.pausedAtom, paused);
-        if (paused) {
-            if (this.cancelPoll) {
-                this.cancelPoll();
-            }
-            this.cancelPoll = null;
-            this.startKeepAlive();
-        } else {
-            if (this.cancelPoll) {
-                this.cancelPoll();
-            }
-            this.cancelPoll = null;
-            this.startPolling();
-        }
-    }
-
-    setTextSearch(text: string) {
-        globalStore.set(this.textSearchAtom, text);
-        if (globalStore.get(this.pausedAtom)) {
-            this.doOneFetch(false);
-        } else {
-            this.triggerRefresh();
-        }
-    }
-
-    openSearch() {
-        globalStore.set(this.searchOpenAtom, true);
-    }
-
-    closeSearch() {
-        globalStore.set(this.searchOpenAtom, false);
-        globalStore.set(this.textSearchAtom, "");
-        this.triggerRefresh();
-    }
-
-    keyDownHandler(waveEvent: TermoveKeyboardEvent): boolean {
-        if (keyutil.checkKeyPressed(waveEvent, "Cmd:f")) {
-            this.openSearch();
-            return true;
-        }
-        if (keyutil.checkKeyPressed(waveEvent, "Space") && !globalStore.get(this.searchOpenAtom)) {
-            this.setPaused(!globalStore.get(this.pausedAtom));
-            return true;
-        }
-        return false;
-    }
-
-    setSort(col: SortCol) {
-        const curSort = globalStore.get(this.sortByAtom);
-        const curDesc = globalStore.get(this.sortDescAtom);
-        const numericCols: SortCol[] = ["cpu", "mem", "threads"];
-        if (curSort === col) {
-            globalStore.set(this.sortDescAtom, !curDesc);
-        } else {
-            globalStore.set(this.sortByAtom, col);
-            globalStore.set(this.sortDescAtom, numericCols.includes(col));
-        }
-        if (globalStore.get(this.pausedAtom)) {
-            this.doOneFetch(false);
-        } else {
-            this.triggerRefresh();
-        }
-    }
-
-    setScrollTop(scrollTop: number) {
-        const cur = globalStore.get(this.scrollTopAtom);
-        if (Math.abs(cur - scrollTop) < RowHeight) return;
-        globalStore.set(this.scrollTopAtom, scrollTop);
-        if (globalStore.get(this.pausedAtom)) {
-            this.doOneFetch(true);
-        }
-    }
-
-    setContainerHeight(height: number) {
-        const cur = globalStore.get(this.containerHeightAtom);
-        if (cur === height) return;
-        globalStore.set(this.containerHeightAtom, height);
-        if (globalStore.get(this.pausedAtom)) {
-            this.doOneFetch(true);
-        } else {
-            this.triggerRefresh();
-        }
-    }
-
-    async sendSignal(pid: number, signal: string, killLabel?: boolean) {
-        const conn = globalStore.get(this.connection);
-        const route = makeConnRoute(conn);
-        if ((killLabel || signal === "SIGKILL") && !window.confirm(uiText(`Send ${signal} to process ${pid} on ${conn || "this computer"}?`, `向 ${conn || "本机"} 上的进程 ${pid} 发送 ${signal}？`))) return;
-        try {
-            await this.env.rpc.RemoteProcessSignalCommand(TabRpcClient, { pid, signal }, { route });
-            this.setActionStatus({ pid, message: `${signal} sent to process #${pid}`, isError: false });
-        } catch (e) {
-            this.setActionStatus({ pid, message: String(e), isError: true });
-        }
-    }
-
-    setActionStatus(status: ActionStatus) {
-        globalStore.set(this.actionStatusAtom, status);
-        if (!status.isError) {
-            setTimeout(() => {
-                const cur = globalStore.get(this.actionStatusAtom);
-                if (cur === status) {
-                    globalStore.set(this.actionStatusAtom, null);
-                }
-            }, 3000);
-        }
-    }
-
-    clearActionStatus() {
-        globalStore.set(this.actionStatusAtom, null);
-    }
-
-    setFetchInterval(ms: number) {
-        globalStore.set(this.fetchIntervalAtom, ms);
-        this.triggerRefresh();
-    }
-
-    getSettingsMenuItems(): ContextMenuItem[] {
-        const currentInterval = globalStore.get(this.fetchIntervalAtom);
-        return [
-            {
-                label: "Refresh Interval",
-                type: "submenu",
-                submenu: [
-                    {
-                        label: "1 second",
-                        type: "checkbox",
-                        checked: currentInterval === 1000,
-                        click: () => this.setFetchInterval(1000),
-                    },
-                    {
-                        label: "2 seconds",
-                        type: "checkbox",
-                        checked: currentInterval === 2000,
-                        click: () => this.setFetchInterval(2000),
-                    },
-                    {
-                        label: "5 seconds",
-                        type: "checkbox",
-                        checked: currentInterval === 5000,
-                        click: () => this.setFetchInterval(5000),
-                    },
-                ],
-            },
-        ];
-    }
-
-    dispose() {
-        this.disposed = true;
-        if (this.cancelPoll) {
-            this.cancelPoll();
-            this.cancelPoll = null;
-        }
-    }
-}
+export { ProcessViewerViewModel };
 
 // ---- column definitions ----
 
 type ColDef = {
     key: SortCol;
     label: string;
+    labelZh: string;
     tooltip?: string;
+    tooltipZh?: string;
     width: string;
     align?: "right";
     hideOnPlatform?: string[];
 };
 
 const Columns: ColDef[] = [
-    { key: "pid", label: "PID", width: "70px", align: "right" },
-    { key: "command", label: "Command", width: "minmax(120px, 4fr)" },
-    { key: "status", label: "Status", width: "75px", hideOnPlatform: ["windows", "darwin"] },
-    { key: "user", label: "User", width: "80px", hideOnPlatform: ["windows"] },
-    { key: "threads", label: "NT", tooltip: "Num Threads", width: "40px", align: "right", hideOnPlatform: ["windows"] },
-    { key: "cpu", label: "CPU%", width: "70px", align: "right" },
-    { key: "mem", label: "Memory", width: "90px", align: "right" },
+    { key: "pid", label: "PID", labelZh: "PID", width: "70px", align: "right" },
+    { key: "command", label: "Command", labelZh: "命令", width: "minmax(120px, 4fr)" },
+    { key: "status", label: "Status", labelZh: "状态", width: "75px", hideOnPlatform: ["windows", "darwin"] },
+    { key: "user", label: "User", labelZh: "用户", width: "80px", hideOnPlatform: ["windows"] },
+    {
+        key: "threads",
+        label: "NT",
+        labelZh: "线程",
+        tooltip: "Num Threads",
+        tooltipZh: "线程数",
+        width: "40px",
+        align: "right",
+        hideOnPlatform: ["windows"],
+    },
+    { key: "cpu", label: "CPU%", labelZh: "CPU%", width: "70px", align: "right" },
+    { key: "mem", label: "Memory", labelZh: "内存", width: "90px", align: "right" },
 ];
 
 function getColumns(platform: string): ColDef[] {
@@ -500,6 +70,7 @@ const SortIndicator = React.memo(function SortIndicator({ active, desc }: { acti
 SortIndicator.displayName = "SortIndicator";
 
 const StatusIndicator = React.memo(function StatusIndicator({ model }: { model: ProcessViewerViewModel }) {
+    const isChinese = useIsUiChinese();
     const paused = jotai.useAtomValue(model.pausedAtom);
     const error = jotai.useAtomValue(model.errorAtom);
     const lastSuccess = jotai.useAtomValue(model.lastSuccessAtom);
@@ -514,8 +85,8 @@ const StatusIndicator = React.memo(function StatusIndicator({ model }: { model: 
     if (paused) {
         const tooltipContent = (
             <div className="flex flex-col gap-0.5">
-                <span>Paused</span>
-                <span className="text-muted">Click to resume</span>
+                <span>{isChinese ? "已暂停" : "Paused"}</span>
+                <span className="text-muted">{isChinese ? "点击恢复刷新" : "Click to resume"}</span>
             </div>
         );
         return (
@@ -535,11 +106,22 @@ const StatusIndicator = React.memo(function StatusIndicator({ model }: { model: 
 
     const stalled = lastSuccess > 0 && now - lastSuccess > 5000;
     const circleColor = error != null ? "text-error" : stalled ? "text-warning" : "text-success";
-    const statusLabel = error != null ? "Error" : stalled ? "Stalled" : "Updating";
+    const statusLabel =
+        error != null
+            ? isChinese
+                ? "错误"
+                : "Error"
+            : stalled
+              ? isChinese
+                  ? "响应停滞"
+                  : "Stalled"
+              : isChinese
+                ? "实时刷新中"
+                : "Updating";
     const tooltipContent = (
         <div className="flex flex-col gap-0.5">
             <span>{statusLabel}</span>
-            <span className="text-muted">Click to pause</span>
+            <span className="text-muted">{isChinese ? "点击暂停刷新" : "Click to pause"}</span>
         </div>
     );
 
@@ -569,6 +151,7 @@ const TableHeader = React.memo(function TableHeader({
     sortDesc: boolean;
     platform: string;
 }) {
+    const isChinese = useIsUiChinese();
     const cols = getColumns(platform);
     const gridTemplate = getGridTemplate(platform);
     return (
@@ -576,18 +159,21 @@ const TableHeader = React.memo(function TableHeader({
             className="grid w-full shrink-0 border-b border-white/10 bg-panel text-xs text-secondary font-medium select-none"
             style={{ gridTemplateColumns: gridTemplate }}
         >
-            {cols.map((col) => (
-                <Tooltip
-                    key={col.key}
-                    content={col.tooltip}
-                    disable={!col.tooltip}
-                    divClassName={`px-2 py-1 cursor-pointer hover:text-primary hover:bg-white/5 transition-colors truncate flex items-center${col.align === "right" ? " justify-end" : ""}`}
-                    divOnClick={() => model.setSort(col.key)}
-                >
-                    <span className="truncate">{col.label}</span>
-                    <SortIndicator active={sortBy === col.key} desc={sortDesc} />
-                </Tooltip>
-            ))}
+            {cols.map((col) => {
+                const tooltip = isChinese ? col.tooltipZh ?? col.tooltip : col.tooltip;
+                return (
+                    <Tooltip
+                        key={col.key}
+                        content={tooltip}
+                        disable={!tooltip}
+                        divClassName={`px-2 py-1 cursor-pointer hover:text-primary hover:bg-white/5 transition-colors truncate flex items-center${col.align === "right" ? " justify-end" : ""}`}
+                        divOnClick={() => model.setSort(col.key)}
+                    >
+                        <span className="truncate">{isChinese ? col.labelZh : col.label}</span>
+                        <SortIndicator active={sortBy === col.key} desc={sortDesc} />
+                    </Tooltip>
+                );
+            })}
         </div>
     );
 });
@@ -608,6 +194,7 @@ const ProcessRow = React.memo(function ProcessRow({
     onSelect: (pid: number) => void;
     onContextMenu: (pid: number, e: React.MouseEvent) => void;
 }) {
+    const isChinese = useIsUiChinese();
     const cols = getColumns(platform);
     const visibleKeys = new Set(cols.map((c) => c.key));
     const gridTemplate = getGridTemplate(platform);
@@ -622,7 +209,9 @@ const ProcessRow = React.memo(function ProcessRow({
                 <div className="px-2 flex items-center truncate justify-end text-secondary font-mono text-[11px]">
                     {proc.pid}
                 </div>
-                <div className="px-2 flex items-center truncate text-muted italic">(gone)</div>
+                <div className="px-2 flex items-center truncate text-muted italic">
+                    {isChinese ? "（已退出）" : "(gone)"}
+                </div>
                 {visibleKeys.has("status") && <div className="px-2 flex items-center truncate" />}
                 {visibleKeys.has("user") && <div className="px-2 flex items-center truncate" />}
                 {visibleKeys.has("threads") && <div className="px-2 flex items-center truncate" />}
@@ -663,6 +252,7 @@ const ProcessRow = React.memo(function ProcessRow({
 ProcessRow.displayName = "ProcessRow";
 
 const ActionStatusBar = React.memo(function ActionStatusBar({ model }: { model: ProcessViewerViewModel }) {
+    const isChinese = useIsUiChinese();
     const actionStatus = jotai.useAtomValue(model.actionStatusAtom);
     if (actionStatus == null) return null;
 
@@ -671,7 +261,9 @@ const ActionStatusBar = React.memo(function ActionStatusBar({ model }: { model: 
             className={`shrink-0 flex items-center px-3 py-1 text-xs border-t border-white/10 ${actionStatus.isError ? "text-error" : "text-secondary"}`}
         >
             <span className="flex-1 truncate">
-                {actionStatus.isError ? `Error: ${actionStatus.message}` : actionStatus.message}
+                {actionStatus.isError
+                    ? `${isChinese ? "错误：" : "Error: "}${actionStatus.message}`
+                    : actionStatus.message}
             </span>
             {actionStatus.isError && (
                 <button
@@ -695,6 +287,7 @@ type StatusBarProps = {
 };
 
 const StatusBar = React.memo(function StatusBar({ model, data, loading, error, wide }: StatusBarProps) {
+    const isChinese = useIsUiChinese();
     const searchOpen = jotai.useAtomValue(model.searchOpenAtom);
     const totalCount = data?.totalcount ?? 0;
     const filteredCount = data?.filteredcount ?? 0;
@@ -714,14 +307,22 @@ const StatusBar = React.memo(function StatusBar({ model, data, loading, error, w
             : loading
               ? "…"
               : error
-                ? "Err"
+                ? isChinese
+                    ? "错误"
+                    : "Err"
                 : "";
 
     const hasSummaryLoad = summary != null && summary.load1 != null;
     const hasSummaryMem = summary != null && memUsedFmt != null;
     const hasSummaryCpu = summary != null && cpuPct != null;
 
-    const searchTooltip = isMacOS() ? "Search (Cmd-F)" : "Search (Alt-F)";
+    const searchTooltip = isMacOS()
+        ? isChinese
+            ? "搜索进程 (Cmd-F)"
+            : "Search (Cmd-F)"
+        : isChinese
+          ? "搜索进程 (Alt-F)"
+          : "Search (Alt-F)";
 
     if (wide) {
         return (
@@ -731,7 +332,7 @@ const StatusBar = React.memo(function StatusBar({ model, data, loading, error, w
                 </div>
                 {hasSummaryLoad && (
                     <span className="shrink-0 whitespace-pre">
-                        Load{" "}
+                        {isChinese ? "负载 " : "Load "}
                         <span className="font-mono text-[11px]">
                             {fmtLoad(summary.load1)} {fmtLoad(summary.load5)} {fmtLoad(summary.load15)}
                         </span>
@@ -741,7 +342,7 @@ const StatusBar = React.memo(function StatusBar({ model, data, loading, error, w
                     <>
                         <div className="w-px self-stretch bg-white/10 shrink-0" />
                         <span className="shrink-0 whitespace-pre">
-                            Mem{" "}
+                            {isChinese ? "内存 " : "Mem "}
                             <span className="font-mono text-[11px]">
                                 {memUsedFmt} / {memTotalFmt}
                             </span>
@@ -752,7 +353,11 @@ const StatusBar = React.memo(function StatusBar({ model, data, loading, error, w
                     <>
                         <div className="w-px self-stretch bg-white/10 shrink-0" />
                         <Tooltip
-                            content={`100% per core · ${summary.numcpu} ${summary.numcpu === 1 ? "core" : "cores"} = ${summary.numcpu * 100}% max`}
+                            content={
+                                isChinese
+                                    ? `单核 100% · 共 ${summary.numcpu} 核 = 上限 ${summary.numcpu * 100}%`
+                                    : `100% per core · ${summary.numcpu} ${summary.numcpu === 1 ? "core" : "cores"} = ${summary.numcpu * 100}% max`
+                            }
                             placement="bottom"
                         >
                             <span className="shrink-0 cursor-default whitespace-pre">
@@ -763,7 +368,8 @@ const StatusBar = React.memo(function StatusBar({ model, data, loading, error, w
                     </>
                 )}
                 <span className="ml-auto whitespace-pre">
-                    Procs <span className="font-mono text-[11px]">{procCountValue}</span>
+                    {isChinese ? "进程数 " : "Procs "}
+                    <span className="font-mono text-[11px]">{procCountValue}</span>
                 </span>
                 <Tooltip content={searchTooltip} placement="bottom">
                     <button
@@ -786,7 +392,7 @@ const StatusBar = React.memo(function StatusBar({ model, data, loading, error, w
             <div className="flex flex-row flex-1 min-w-0 items-center">
                 {hasSummaryLoad && (
                     <div className="flex flex-col shrink-0 w-[100px] mr-1">
-                        <div>Load</div>
+                        <div>{isChinese ? "负载" : "Load"}</div>
                         <div className="font-mono text-[11px] whitespace-pre">
                             {fmtLoad(summary.load1)} {fmtLoad(summary.load5)} {fmtLoad(summary.load15)}
                         </div>
@@ -795,7 +401,7 @@ const StatusBar = React.memo(function StatusBar({ model, data, loading, error, w
                 {hasSummaryLoad && <div className="flex-1 max-w-3" />}
                 {hasSummaryMem && (
                     <div className="flex flex-col shrink-0 w-[95px] mr-1">
-                        <div>Mem</div>
+                        <div>{isChinese ? "内存" : "Mem"}</div>
                         <div className="font-mono text-[11px] whitespace-pre">
                             {memUsedFmt} / {memTotalFmt}
                         </div>
@@ -805,7 +411,11 @@ const StatusBar = React.memo(function StatusBar({ model, data, loading, error, w
                 {hasSummaryCpu && (
                     <div className="flex flex-col shrink-0 w-[55px] mr-1">
                         <Tooltip
-                            content={`100% per core · ${summary.numcpu} ${summary.numcpu === 1 ? "core" : "cores"} = ${summary.numcpu * 100}% max`}
+                            content={
+                                isChinese
+                                    ? `单核 100% · 共 ${summary.numcpu} 核 = 上限 ${summary.numcpu * 100}%`
+                                    : `100% per core · ${summary.numcpu} ${summary.numcpu === 1 ? "core" : "cores"} = ${summary.numcpu * 100}% max`
+                            }
                             placement="bottom"
                         >
                             <div className="cursor-default">
@@ -817,8 +427,8 @@ const StatusBar = React.memo(function StatusBar({ model, data, loading, error, w
                 )}
                 {hasSummaryCpu && <div className="flex-1 max-w-3" />}
                 <div className="flex-1" />
-                <div className="flex flex-col w-[38px] shrink-0">
-                    <div>Procs</div>
+                <div className="flex flex-col w-[42px] shrink-0">
+                    <div>{isChinese ? "进程" : "Procs"}</div>
                     <div className="font-mono text-[11px] whitespace-pre">{procCountValue}</div>
                 </div>
                 <Tooltip content={searchTooltip} placement="bottom">
@@ -836,6 +446,7 @@ const StatusBar = React.memo(function StatusBar({ model, data, loading, error, w
 StatusBar.displayName = "StatusBar";
 
 const SearchBar = React.memo(function SearchBar({ model }: { model: ProcessViewerViewModel }) {
+    const isChinese = useIsUiChinese();
     const searchOpen = jotai.useAtomValue(model.searchOpenAtom);
     const textSearch = jotai.useAtomValue(model.textSearchAtom);
     const inputRef = React.useRef<HTMLInputElement>(null);
@@ -855,7 +466,7 @@ const SearchBar = React.memo(function SearchBar({ model }: { model: ProcessViewe
                 ref={inputRef}
                 type="text"
                 value={textSearch}
-                placeholder="Filter processes…"
+                placeholder={isChinese ? "筛选进程…" : "Filter processes…"}
                 className="flex-1 bg-transparent text-xs text-primary placeholder-secondary outline-none min-w-0"
                 onChange={(e) => model.setTextSearch(e.target.value)}
                 onKeyDown={(e) => {
@@ -878,6 +489,7 @@ SearchBar.displayName = "SearchBar";
 
 export const ProcessViewerView: React.FC<ViewComponentProps<ProcessViewerViewModel>> = React.memo(
     function ProcessViewerView({ blockId: _blockId, blockRef: _blockRef, contentRef: _contentRef, model }) {
+        const isChinese = useIsUiChinese();
         const data = jotai.useAtomValue(model.dataAtom);
         const sortBy = jotai.useAtomValue(model.sortByAtom);
         const sortDesc = jotai.useAtomValue(model.sortDescAtom);
@@ -918,7 +530,7 @@ export const ProcessViewerView: React.FC<ViewComponentProps<ProcessViewerViewMod
 
                 const menu: ContextMenuItem[] = [
                     {
-                        label: "Copy PID",
+                        label: uiText("Copy PID", "复制 PID"),
                         click: () => navigator.clipboard.writeText(String(pid)),
                     },
                     { type: "separator" },
@@ -926,7 +538,7 @@ export const ProcessViewerView: React.FC<ViewComponentProps<ProcessViewerViewMod
 
                 if (!isWindows) {
                     menu.push({
-                        label: "Signal",
+                        label: uiText("Signal", "发送信号"),
                         type: "submenu",
                         submenu: [
                             { label: "SIGTERM", click: () => model.sendSignal(pid, "SIGTERM") },
@@ -939,7 +551,10 @@ export const ProcessViewerView: React.FC<ViewComponentProps<ProcessViewerViewMod
                     });
                 }
                 menu.push({ type: "separator" });
-                menu.push({ label: "End process…", click: () => model.sendSignal(pid, "SIGTERM", true) });
+                menu.push({
+                    label: uiText("End process…", "结束进程…"),
+                    click: () => model.sendSignal(pid, "SIGTERM", true),
+                });
 
                 menu.push({ type: "separator" });
                 menu.push(...model.getSettingsMenuItems());
@@ -991,7 +606,7 @@ export const ProcessViewerView: React.FC<ViewComponentProps<ProcessViewerViewMod
                 <div className="flex-1 overflow-x-auto overflow-y-hidden">
                     {!connStatus?.connected ? (
                         <div className="flex items-center justify-center h-full text-secondary text-sm">
-                            Waiting for connection…
+                            {isChinese ? "正在等待连接…" : "Waiting for connection…"}
                         </div>
                     ) : (
                         <div className="flex flex-col h-full min-w-full w-max">

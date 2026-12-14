@@ -227,6 +227,9 @@ function getSettingsKeyAtom<T extends keyof SettingsType>(key: T): Atom<Settings
     let settingsKeyAtom = settingsAtomCache.get(key) as Atom<SettingsType[T]>;
     if (settingsKeyAtom == null) {
         settingsKeyAtom = atom((get) => {
+            if (atoms?.settingsAtom == null) {
+                return null;
+            }
             const settings = get(atoms.settingsAtom);
             if (settings == null) {
                 return null;
@@ -418,6 +421,22 @@ async function createBlockSplitVertically(
     return newBlockId;
 }
 
+function getBlockMetaForPlacement(existingBlockId: string): MetaType {
+    const block = globalStore.get(WOS.getTermoveObjectAtom<Block>(WOS.makeORef("block", existingBlockId)));
+    const meta = block?.meta;
+    if (meta?.view === "preview") {
+        const previewModel = blockComponentModelMap.get(existingBlockId)?.viewModel as {
+            loadableFileInfo?: Atom<Loadable<FileInfo>>;
+        };
+        const loadableInfo = previewModel?.loadableFileInfo ? globalStore.get(previewModel.loadableFileInfo) : null;
+        const info = loadableInfo?.state === "hasData" ? loadableInfo.data : null;
+        if (info != null && !info.isdir && info.dir) {
+            return { ...meta, file: info.dir, edit: false };
+        }
+    }
+    return meta;
+}
+
 async function createBlock(
     blockDef: BlockDef,
     magnified = false,
@@ -427,16 +446,12 @@ async function createBlock(
     const layoutModel = getLayoutModelForStaticTab();
     const resolvedPlacement = placement ?? getPlacementForBlockDef(blockDef);
     const rtOpts: RuntimeOpts = { termsize: { rows: 25, cols: 80 } };
-    const getBlockMeta = (existingBlockId: string) => {
-        const block = globalStore.get(WOS.getTermoveObjectAtom<Block>(WOS.makeORef("block", existingBlockId)));
-        return block?.meta;
-    };
     const resolvedBlockDef = applyInheritedBlockLocation(
         blockDef,
         layoutModel.treeState?.rootNode,
         layoutModel.treeState?.focusedNodeId,
         resolvedPlacement,
-        getBlockMeta,
+        getBlockMetaForPlacement,
         layoutModel.focusedNodeIdHistory
     );
     const blockId = await ObjectService.CreateBlock(resolvedBlockDef, rtOpts);
@@ -452,7 +467,7 @@ async function createBlock(
               layoutModel.treeState?.rootNode,
               newNode,
               resolvedPlacement,
-              getBlockMeta,
+              getBlockMetaForPlacement,
               layoutModel.displayContainerRef.current?.getBoundingClientRect().width
           );
     const insertNodeAction: LayoutTreeInsertNodeAction = {
@@ -472,14 +487,10 @@ async function createBlockAtLayoutPosition(
     placement: CreateBlockPlacement = "default"
 ): Promise<string> {
     const layoutModel = getLayoutModelForStaticTab();
-    const getBlockMeta = (existingBlockId: string) => {
-        const block = globalStore.get(WOS.getTermoveObjectAtom<Block>(WOS.makeORef("block", existingBlockId)));
-        return block?.meta;
-    };
     return createBlockAtLayoutPositionWithDeps(blockDef, targetNodeId, direction, placement, {
         layoutModel,
         createBlockObject: (resolvedBlockDef, rtOpts) => ObjectService.CreateBlock(resolvedBlockDef, rtOpts),
-        getBlockMeta,
+        getBlockMeta: getBlockMetaForPlacement,
     });
 }
 

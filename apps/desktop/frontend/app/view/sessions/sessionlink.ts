@@ -1,6 +1,7 @@
 // Copyright 2026, Nanming Tech.
 // SPDX-License-Identifier: Apache-2.0
 
+import { uiText } from "@/app/store/ui-language";
 import { DefaultSessionConnection, SessionConnection, validateSessionConnection } from "./sessionconfig";
 
 const SessionId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -37,6 +38,13 @@ export function connectionToShare(
     windows = false
 ): SessionConnection {
     const config = configs?.[connection];
+    if (config?.["relay:endpoint"]?.trim()) {
+        return {
+            ...DefaultSessionConnection,
+            mode: "relay",
+            relayEndpoint: config["relay:endpoint"].trim(),
+        };
+    }
     const parsedTarget = parseConnectionEndpoint(connection);
     const firstJump = config?.["ssh:proxyjump"]?.[0];
     const jump = firstJump ? configs?.[firstJump] : undefined;
@@ -54,6 +62,49 @@ export function connectionToShare(
     };
 }
 
+export function readRelayLink(source: string): { endpoint: string; sessionId: string | null } {
+    if (source.length > 2048) throw new Error(uiText("Connection link is too long.", "连接链接过长。"));
+    const url = new URL(source.trim());
+    if (
+        url.protocol !== "termove:" ||
+        url.hostname !== "relay" ||
+        url.pathname !== "/v1" ||
+        url.username ||
+        url.password ||
+        url.port ||
+        url.hash
+    ) {
+        throw new Error(uiText("Choose a Termove personal relay link.", "请输入有效的 Termove 个人中继链接。"));
+    }
+    const p = url.searchParams;
+    for (const key of p.keys()) {
+        if ((key !== "endpoint" && key !== "id") || p.getAll(key).length !== 1) {
+            throw new Error(uiText("Invalid personal relay link fields.", "个人中继链接参数无效。"));
+        }
+    }
+    const rawEndpoint = p.get("endpoint") ?? "";
+    const parsedOrigin = new URL(rawEndpoint);
+    const isLoopback =
+        parsedOrigin.hostname === "localhost" ||
+        parsedOrigin.hostname === "127.0.0.1" ||
+        parsedOrigin.hostname === "[::1]";
+    if (
+        (parsedOrigin.protocol !== "https:" && !(parsedOrigin.protocol === "http:" && isLoopback)) ||
+        !parsedOrigin.hostname ||
+        parsedOrigin.pathname !== "/" ||
+        parsedOrigin.username ||
+        parsedOrigin.password ||
+        parsedOrigin.search ||
+        parsedOrigin.hash
+    ) {
+        throw new Error(uiText("Invalid personal relay origin.", "个人中继服务地址无效。"));
+    }
+    const sessionId = p.get("id");
+    if (sessionId != null && !SessionId.test(sessionId))
+        throw new Error(uiText("Invalid session ID.", "会话 ID 无效。"));
+    return { endpoint: parsedOrigin.origin, sessionId };
+}
+
 export function relayPairingLink(endpoint: string, id?: string) {
     const origin = new URL(endpoint.trim());
     if (
@@ -65,8 +116,11 @@ export function relayPairingLink(endpoint: string, id?: string) {
         origin.search ||
         origin.hash
     )
-        throw new Error("Enter the HTTPS origin of your personal relay.");
-    if (id && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) throw new Error("Invalid task ID.");
+        throw new Error(
+            uiText("Enter the HTTPS origin of your personal relay.", "请输入个人中继服务的 HTTPS 地址。")
+        );
+    if (id && !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id))
+        throw new Error(uiText("Invalid task ID.", "任务 ID 无效。"));
     const link = new URL("termove://relay/v1");
     link.searchParams.set("endpoint", origin.origin);
     if (id) link.searchParams.set("id", id);
@@ -76,8 +130,13 @@ export function relayPairingLink(endpoint: string, id?: string) {
 export function sessionLink(draft: SessionConnection, sessionId?: string): string {
     validateSessionConnection(draft);
     if (draft.mode === "local" || draft.jumpConnection)
-        throw new Error("Enter the SSH address and user reachable from the other device.");
-    if (sessionId && !SessionId.test(sessionId)) throw new Error("Invalid session ID.");
+        throw new Error(
+            uiText(
+                "Enter the SSH address and user reachable from the other device.",
+                "请填写另一台设备可直接访问的 SSH 地址与用户名。"
+            )
+        );
+    if (sessionId && !SessionId.test(sessionId)) throw new Error(uiText("Invalid session ID.", "会话 ID 无效。"));
     const url = new URL("termove://session/v1");
     const fields = url.searchParams;
     fields.set("host", draft.host);
@@ -94,7 +153,7 @@ export function sessionLink(draft: SessionConnection, sessionId?: string): strin
 }
 
 export function readSessionLink(source: string) {
-    if (source.length > 2048) throw new Error("Connection link is too long.");
+    if (source.length > 2048) throw new Error(uiText("Connection link is too long.", "连接链接过长。"));
     const url = new URL(source.trim());
     if (
         url.protocol !== "termove:" ||
@@ -105,14 +164,16 @@ export function readSessionLink(source: string) {
         url.port ||
         url.hash
     )
-        throw new Error("Choose a Termove session link.");
+        throw new Error(uiText("Choose a Termove session link.", "请输入有效的 Termove 会话链接。"));
     const p = url.searchParams;
     const known = new Set(["host", "user", "port", "id", "jumpHost", "jumpUser", "jumpPort", "platform"]);
     for (const key of p.keys()) {
-        if (!known.has(key) || p.getAll(key).length !== 1) throw new Error("Invalid connection link fields.");
+        if (!known.has(key) || p.getAll(key).length !== 1)
+            throw new Error(uiText("Invalid connection link fields.", "连接链接参数无效。"));
     }
     const platform = p.get("platform") || "posix";
-    if (platform !== "posix" && platform !== "windows") throw new Error("Invalid target operating system.");
+    if (platform !== "posix" && platform !== "windows")
+        throw new Error(uiText("Invalid target operating system.", "目标操作系统类型无效。"));
     const draft: SessionConnection = {
         ...DefaultSessionConnection,
         platform,
@@ -124,9 +185,11 @@ export function readSessionLink(source: string) {
         jumpUser: p.get("jumpUser") ?? "",
         jumpPort: p.get("jumpPort") ?? "22",
     };
-    if (draft.mode !== "jump" && (p.has("jumpUser") || p.has("jumpPort"))) throw new Error("Missing jump host.");
+    if (draft.mode !== "jump" && (p.has("jumpUser") || p.has("jumpPort")))
+        throw new Error(uiText("Missing jump host.", "缺少跳板机地址。"));
     validateSessionConnection(draft);
     const sessionId = p.get("id");
-    if (sessionId != null && !SessionId.test(sessionId)) throw new Error("Invalid session ID.");
+    if (sessionId != null && !SessionId.test(sessionId))
+        throw new Error(uiText("Invalid session ID.", "会话 ID 无效。"));
     return { draft, sessionId };
 }

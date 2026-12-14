@@ -20,6 +20,7 @@ export async function handleTermoveAIContextMenu(e: React.MouseEvent, showCopy: 
         const hasSelection = waveAIHasSelection();
         if (hasSelection) {
             menu.push({
+                label: uiText("Copy", "复制"),
                 role: "copy",
             });
             menu.push({ type: "separator" });
@@ -73,7 +74,7 @@ export async function handleTermoveAIContextMenu(e: React.MouseEvent, showCopy: 
     } else {
         if (isDev()) {
             maxTokensSubmenu.push({
-                label: "1k (Dev Testing)",
+                label: uiText("1k (Dev Testing)", "1k（开发测试）"),
                 type: "checkbox",
                 checked: currentMaxTokens === 1024,
                 click: () => {

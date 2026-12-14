@@ -2,10 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { globalStore } from "@/app/store/jotaiStore";
+import { useUiText } from "@/app/store/ui-language";
 import { useAtomValue } from "jotai";
 import type { TermoveConfigViewModel } from "./waveconfig-model";
 
 export function GeneralSettings({ model }: { model: TermoveConfigViewModel }) {
+    const t = useUiText();
     const raw = useAtomValue(model.fileContentAtom);
     const changed = useAtomValue(model.hasEditedAtom);
     const defaults = useAtomValue(model.env.atoms.fullConfigAtom)?.settings ?? {};
@@ -14,7 +16,7 @@ export function GeneralSettings({ model }: { model: TermoveConfigViewModel }) {
         settings = JSON.parse(raw?.trim() || "{}");
         if (!settings || typeof settings !== "object" || Array.isArray(settings)) throw Error();
     } catch {
-        return <p className="p-4">Open Raw JSON to correct the settings file.</p>;
+        return <p className="p-4">{t("Open Raw JSON to correct the settings file.", "请先切换到「原始 JSON」修正设置文件。")}</p>;
     }
     const current: SettingsType = {...defaults, ...settings};
     const language = current["app:language"] || "system";

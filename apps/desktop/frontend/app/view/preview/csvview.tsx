@@ -14,6 +14,7 @@ import Papa from "papaparse";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { useDimensionsWithExistingRef } from "@/app/hook/useDimensions";
+import { useIsUiChinese } from "@/app/store/ui-language";
 import "./csvview.scss";
 
 const MAX_DATA_SIZE = 10 * 1024 * 1024; // 10MB in bytes
@@ -39,6 +40,7 @@ const columnHelper = createColumnHelper<any>();
 
 // TODO remove parentRef dependency -- use own height
 const CSVView = ({ parentRef, filename, content }: CSVViewProps) => {
+    const isChinese = useIsUiChinese();
     const csvCacheRef = useRef(new Map<string, string>());
     const rowRef = useRef<(HTMLTableRowElement | null)[]>([]);
     const headerRef = useRef<HTMLTableRowElement | null>(null);
@@ -77,7 +79,9 @@ const CSVView = ({ parentRef, filename, content }: CSVViewProps) => {
         // Check for non-header CSVs
         if (!hasHeaders && Array.isArray(results.data) && Array.isArray(results.data[0])) {
             const dataArray = results.data as string[][]; // Asserting the type
-            const headers = Array.from({ length: dataArray[0].length }, (_, i) => `Column ${i + 1}`);
+            const headers = Array.from({ length: dataArray[0].length }, (_, i) =>
+                isChinese ? `第 ${i + 1} 列` : `Column ${i + 1}`
+            );
             results.data = dataArray.map((row) => {
                 const newRow: CSVRow = {};
                 row.forEach((value, index) => {
@@ -100,7 +104,7 @@ const CSVView = ({ parentRef, filename, content }: CSVViewProps) => {
                 })
             ) as CSVRow;
         });
-    }, [content, headerMode]);
+    }, [content, headerMode, isChinese]);
 
     // Column Definitions
     const columns = useMemo(() => {
@@ -151,9 +155,18 @@ const CSVView = ({ parentRef, filename, content }: CSVViewProps) => {
 
     return (
         <div className={clsx("csv-view ellipsis", { show: tableLoaded })} style={{ height: "auto" }}>
-            <label>First row <select aria-label="CSV header row" value={headerMode} onChange={e => setHeaderMode(e.target.value)}>
-                <option value="auto">Detect header</option><option value="yes">Column names</option><option value="no">Data</option>
-            </select></label>
+            <label>
+                {isChinese ? "首行处理 " : "First row "}
+                <select
+                    aria-label={isChinese ? "CSV 表头行模式" : "CSV header row"}
+                    value={headerMode}
+                    onChange={(e) => setHeaderMode(e.target.value)}
+                >
+                    <option value="auto">{isChinese ? "自动识别表头" : "Detect header"}</option>
+                    <option value="yes">{isChinese ? "作为列名" : "Column names"}</option>
+                    <option value="no">{isChinese ? "作为数据行" : "Data"}</option>
+                </select>
+            </label>
             <table className="probe">
                 <tbody>
                     <tr ref={probeRef}>

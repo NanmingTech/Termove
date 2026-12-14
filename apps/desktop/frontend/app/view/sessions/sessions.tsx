@@ -1,11 +1,11 @@
 // Copyright 2026, Nanming Tech.
 // SPDX-License-Identifier: Apache-2.0
 
-import { useUiText } from "@/app/store/ui-language";
+import { useIsTabAndDocumentVisible } from "@/app/hook/useTabVisible";
 import { globalStore } from "@/app/store/jotaiStore";
+import { useIsUiChinese, useUiText } from "@/app/store/ui-language";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
-import { TermoveEnv } from "@/app/waveenv/waveenv";
-import { atom, useAtom, useAtomValue } from "jotai";
+import { useAtom, useAtomValue } from "jotai";
 import { useEffect, useState } from "react";
 import { HostArchiveView } from "./hostarchiveview";
 import type { ArchivedHost } from "./hostarchive";
@@ -13,192 +13,22 @@ import { PairDevice } from "./pairdevice";
 import { RelayDevices } from "./relaydevices";
 import {
     DefaultSessionConnection,
+    relaySecretName,
     savedSessionConnections,
     SessionConnection,
-    sessionTerminal,
     validateSessionConnection,
 } from "./sessionconfig";
-import { connectionToShare, readSessionLink } from "./sessionlink";
+import { connectionToShare, readRelayLink, readSessionLink } from "./sessionlink";
+import { SessionsViewModel } from "./sessions-model";
 import { connectionHint, taskStatus } from "./sessionwatch";
 import { TeamAccess } from "./teamaccess";
 
-export class SessionsViewModel implements ViewModel {
-    viewType = "sessions";
-    viewIcon = atom("laptop-mobile");
-    viewName = atom("Cross-device sessions");
-    draft = atom<SessionConnection>({ ...DefaultSessionConnection });
-    connection = atom("");
-    helper = atom("");
-    sessions = atom<SessionInfo[]>([]);
-    busy = atom(false);
-    error = atom("");
-    name = atom("Shell");
-    hostName = atom("");
-    message = atom("");
-    cwd = atom("");
-    connected = atom(false);
-    editing = atom(false);
-    advanced = atom(false);
-    chosen = atom("");
-    knownConnections = atom<string[]>([]);
-    savedAlias = `termove-session-${crypto.randomUUID()}`;
-    env: TermoveEnv;
-    blockId: string;
+export { SessionsViewModel };
 
-    constructor({ waveEnv, blockId }: ViewModelInitType) {
-        this.env = waveEnv;
-        this.blockId = blockId;
-    }
-    get viewComponent(): ViewComponent {
-        return SessionsView;
-    }
-
-    async run(action: () => Promise<void>) {
-        if (globalStore.get(this.busy)) return;
-        globalStore.set(this.busy, true);
-        globalStore.set(this.error, "");
-        try {
-            await action();
-        } catch (e) {
-            globalStore.set(this.error, String(e));
-        } finally {
-            globalStore.set(this.busy, false);
-        }
-    }
-
-    async loadConnections() {
-        const names = await this.env.rpc.ConnListCommand(TabRpcClient, { timeout: 5000 });
-        globalStore.set(this.knownConnections, names ?? []);
-        if (!globalStore.get(this.chosen)) {
-            globalStore.set(this.chosen, "local");
-        }
-    }
-
-    addConnection() {
-        this.savedAlias = `termove-session-${crypto.randomUUID()}`;
-        globalStore.set(this.draft, { ...DefaultSessionConnection });
-        globalStore.set(this.hostName, "");
-        globalStore.set(this.message, "");
-        globalStore.set(this.advanced, false);
-        globalStore.set(this.editing, true);
-        globalStore.set(this.error, "");
-        globalStore.set(this.connected, false);
-    }
-
-    async connectSelected() {
-        const selected = globalStore.get(this.chosen);
-        if (!selected) throw new Error("Choose a saved connection or add a host first.");
-        globalStore.set(this.connected, false);
-        globalStore.set(this.connection, selected === "local" ? "" : selected);
-        await this.refresh();
-    }
-
-    async refresh() {
-        const data = await this.env.rpc.SessionListCommand(
-            TabRpcClient,
-            { connection: globalStore.get(this.connection) },
-            { timeout: 60000 }
-        );
-        globalStore.set(this.sessions, data.sessions ?? []);
-        globalStore.set(this.helper, data.helper);
-        globalStore.set(this.connected, true);
-    }
-
-    async connect(saveOnly = false) {
-        globalStore.set(this.connected, false);
-        const draft = globalStore.get(this.draft);
-        validateSessionConnection(draft);
-        if (draft.mode === "local") {
-            globalStore.set(this.connection, "");
-        } else {
-            const alias = this.savedAlias;
-            const allConnections = globalStore.get(this.env.atoms.fullConfigAtom)?.connections ?? {};
-            const original = allConnections[alias];
-            const internalJumpAlias = `${alias}-jump`;
-            const keywords: ConnKeywords = {
-                "display:name": globalStore.get(this.hostName).trim(),
-                "ssh:hostname": draft.host.replace(/^\[|\]$/g, ""),
-                "ssh:user": draft.user,
-                "ssh:port": draft.port,
-                "conn:wshenabled": true,
-                "ssh:proxyjump": [],
-                "ssh:identityfile": [],
-            };
-            keywords["ssh:identityfile"] = [
-                ...(draft.identity ? [draft.identity] : []),
-                ...(original?.["ssh:identityfile"]?.slice(1) || []),
-            ];
-            if (draft.mode === "jump") {
-                if (draft.jumpConnection === alias) {
-                    throw new Error("A host cannot use itself as a jump host.");
-                }
-                const jumpAlias = draft.jumpConnection || internalJumpAlias;
-                if (!draft.jumpConnection) {
-                    await this.env.rpc.SetConnectionsConfigCommand(TabRpcClient, {
-                        host: jumpAlias,
-                        metamaptype: {
-                            "display:hidden": true,
-                            "ssh:hostname": draft.jumpHost.replace(/^\[|\]$/g, ""),
-                            "ssh:user": draft.jumpUser,
-                            "ssh:port": draft.jumpPort,
-                            "ssh:identityfile": draft.jumpIdentity ? [draft.jumpIdentity] : [],
-                        } as unknown as MetaType,
-                    });
-                } else if (allConnections[internalJumpAlias]) {
-                    await this.env.rpc.SetConnectionsConfigCommand(TabRpcClient, {
-                        host: internalJumpAlias,
-                        remove: true,
-                        metamaptype: {},
-                    });
-                }
-                keywords["ssh:proxyjump"] = [jumpAlias, ...(original?.["ssh:proxyjump"]?.slice(1) || [])];
-            } else if (allConnections[internalJumpAlias]) {
-                await this.env.rpc.SetConnectionsConfigCommand(TabRpcClient, {
-                    host: internalJumpAlias,
-                    remove: true,
-                    metamaptype: {},
-                });
-            }
-            if (original || globalStore.get(this.knownConnections).includes(alias)) {
-                await this.env.rpc.ConnDisconnectCommand(TabRpcClient, alias, { timeout: 10000 }).catch(() => {});
-            }
-            await this.env.rpc.SetConnectionsConfigCommand(TabRpcClient, { host: alias, metamaptype: keywords });
-            globalStore.set(this.connection, alias);
-            globalStore.set(this.chosen, alias);
-            globalStore.set(this.knownConnections, [...new Set([...globalStore.get(this.knownConnections), alias])]);
-            globalStore.set(this.message, "Host saved.");
-            if (!saveOnly) await this.env.rpc.ConnConnectCommand(TabRpcClient, { host: alias, keywords }, { timeout: 120000 });
-        }
-        if (!saveOnly) await this.refresh();
-        globalStore.set(this.editing, false);
-    }
-
-    async open(id?: string, action: "attach" | "preview" | "team" | "devices" = "attach") {
-        await this.env.createBlock(
-            sessionTerminal(globalStore.get(this.helper), globalStore.get(this.connection), id, action),
-            false,
-            false,
-            "preview"
-        );
-    }
-
-    async create() {
-        const item = await this.env.rpc.SessionCreateCommand(
-            TabRpcClient,
-            {
-                connection: globalStore.get(this.connection),
-                name: globalStore.get(this.name),
-                cwd: globalStore.get(this.cwd),
-            },
-            { timeout: 30000 }
-        );
-        await this.refresh();
-        await this.open(item.id);
-    }
-}
-
-function SessionsView({ model }: { model: SessionsViewModel }) {
+export function SessionsView({ model }: { model: SessionsViewModel }) {
     const ui = useUiText();
+    const isChinese = useIsUiChinese();
+    const isTabVisible = useIsTabAndDocumentVisible();
     const [draft, setDraft] = useAtom(model.draft);
     const [hostName, setHostName] = useAtom(model.hostName);
     const hint = useAtomValue(model.message);
@@ -231,7 +61,22 @@ function SessionsView({ model }: { model: SessionsViewModel }) {
     const [importedHosts, setImportedHosts] = useState<ArchivedHost[]>([]);
     const [importingHost, setImportingHost] = useState<ArchivedHost>();
     function reviewLink(source: string, group = "") {
-        if (/^termove:\/\/relay\/v1(?:\?|$)/i.test(source.trim())) throw Error("Open this personal relay link on Android, iPhone or iPad. To connect this desktop, ask for its SSH connection link.");
+        if (/^termove:\/\/relay\/v1(?:\?|$)/i.test(source.trim())) {
+            const relayImported = readRelayLink(source);
+            model.addConnection();
+            setDraft({
+                ...DefaultSessionConnection,
+                mode: "relay",
+                relayEndpoint: relayImported.endpoint,
+                relayToken: "",
+            });
+            setTargetId(relayImported.sessionId || "");
+            setImportGroup(group);
+            setPair(null);
+            setImporting(false);
+            setLink("");
+            return;
+        }
         const imported = readSessionLink(source);
         model.addConnection();
         setDraft(imported.draft);
@@ -272,6 +117,9 @@ function SessionsView({ model }: { model: SessionsViewModel }) {
     const [watches, setWatches] = useState<SessionWatchStatus[]>([]);
     const [watchError, setWatchError] = useState("");
     useEffect(() => {
+        if (!isTabVisible) {
+            return;
+        }
         let active = true;
         const refresh = () =>
             model.env.electron
@@ -291,7 +139,7 @@ function SessionsView({ model }: { model: SessionsViewModel }) {
             active = false;
             clearInterval(timer);
         };
-    }, [model]);
+    }, [model, isTabVisible]);
     async function watch(action: SessionWatchAction) {
         try {
             setWatchError("");
@@ -334,12 +182,15 @@ function SessionsView({ model }: { model: SessionsViewModel }) {
                             className="mt-2 flex flex-wrap items-start justify-between gap-2"
                         >
                             <div>
-                                <strong>{w.name}</strong> · {w.connection || "This computer"} · {w.id.slice(0, 8)}
+                                <strong>{w.name}</strong> · {w.connection || ui("This computer", "本机")} · {w.id.slice(0, 8)}
                                 <div>
                                     {w.availability === "offline"
                                         ? ui("Host disconnected; monitoring paused.", "主机已断开，监测已暂停。")
                                         : w.availability === "missing"
-                                          ? "Task no longer listed; final state may be unavailable."
+                                          ? ui(
+                                                "Task no longer listed; final state may be unavailable.",
+                                                "主机列表中已不存在该任务，最终退出状态可能不可用。"
+                                            )
                                           : w.status}
                                 </div>
                                 {w.gap && (
@@ -453,6 +304,9 @@ function SessionsView({ model }: { model: SessionsViewModel }) {
                         {deleteHost && <div role="group"><p>{ui("Remove", "移除")} {choices.find(c => c.value === deleteHost)?.label || deleteHost} {ui("from Termove? Existing host sessions keep running.", "？现有主机会话会继续运行。")}</p>
                             <button disabled={busy} onClick={() => model.run(async () => {
                                 await model.env.rpc.ConnDisconnectCommand(TabRpcClient, deleteHost, { timeout: 10000 }).catch(() => {});
+                                await model.env.rpc
+                                    .SetSecretsCommand(TabRpcClient, { [relaySecretName(deleteHost)]: null })
+                                    .catch(() => {});
                                 await model.env.rpc.SetConnectionsConfigCommand(TabRpcClient, {host: deleteHost, remove: true, metamaptype: {}});
                                 const internalJump = `${deleteHost}-jump`;
                                 if (fullConfig?.connections?.[internalJump]) {
@@ -461,7 +315,8 @@ function SessionsView({ model }: { model: SessionsViewModel }) {
                                 }
                                 const next = {...groups}; delete next[deleteHost]; setGroups(next); localStorage.setItem("termove:hostgroups", JSON.stringify(next));
                                 setChosen("local"); setDeleteHost(""); globalStore.set(model.connected, false);
-                                await model.loadConnections(); globalStore.set(model.message, "Saved host removed.");
+                                await model.loadConnections();
+                                globalStore.set(model.message, ui("Saved host removed.", "已移除保存的主机。"));
                             })}>{ui("Confirm removal", "确认移除")}</button>
                             <button onClick={() => setDeleteHost("")}>{ui("Cancel", "取消")}</button>
                         </div>}
@@ -489,13 +344,24 @@ function SessionsView({ model }: { model: SessionsViewModel }) {
                         {chosen === "local" && (
                             <p className="text-sm text-secondary">{ui("To continue from your phone, enable SSH on this computer and pair it using an address the phone can reach.", "要在手机上接续，请在这台电脑上启用 SSH，并使用手机可访问的地址配对。")}</p>
                         )}
-                        <button
-                            className={buttonClass}
-                            disabled={busy || !chosen}
-                            onClick={() => model.run(() => model.connectSelected())}
-                        >
-                            {busy ? ui("Connecting…", "正在连接…") : ui("Connect and list sessions", "连接并查看会话")}
-                        </button>
+                        <div className="flex flex-wrap gap-2">
+                            <button
+                                className={buttonClass}
+                                disabled={busy || !chosen}
+                                onClick={() => model.run(() => model.connectSelected())}
+                            >
+                                {busy ? ui("Connecting…", "正在连接…") : ui("Connect and list sessions", "连接并查看会话")}
+                            </button>
+                            <button
+                                type="button"
+                                className="cursor-pointer rounded border border-white/20 px-3 py-2 text-primary transition-colors hover:bg-white/10 disabled:opacity-50"
+                                disabled={busy || !chosen}
+                                onClick={() => model.run(() => model.openFiles(chosen === "local" ? "" : chosen, "~"))}
+                            >
+                                <i className="fa-solid fa-folder-open mr-1.5" />
+                                {ui("Open files", "打开文件")}
+                            </button>
+                        </div>
                         <div className="flex flex-wrap gap-4 text-sm">
                             <button
                                 className="cursor-pointer text-accent disabled:opacity-50"
@@ -527,10 +393,53 @@ function SessionsView({ model }: { model: SessionsViewModel }) {
                                 <option value="direct">{ui("Direct SSH to a host", "直接 SSH 到主机")}</option>
                                 <option value="jump">{ui("Through my Mac / SSH jump host", "通过 SSH 跳板连接")}</option>
                                 <option value="mac">{ui("SSH to my Mac (including Tailscale)", "SSH 到我的 Mac（包括 Tailscale）")}</option>
+                                <option value="relay">{ui("Personal Relay (HTTPS)", "个人中继（HTTPS）")}</option>
                             </select>
                         </label>
+                        {draft.mode === "relay" ? (
+                            <div className="grid grid-cols-1 gap-3">
+                                <label className="flex flex-col gap-1 text-sm">
+                                    {ui("Personal Relay HTTPS URL", "个人中继 HTTPS 地址")}
+                                    <input
+                                        className={fieldClass}
+                                        value={draft.relayEndpoint || ""}
+                                        disabled={busy}
+                                        placeholder="https://relay.example.com:9443"
+                                        onChange={(e) => {
+                                            setDraft({ ...draft, relayEndpoint: e.target.value });
+                                            globalStore.set(model.connected, false);
+                                        }}
+                                    />
+                                </label>
+                                <label className="flex flex-col gap-1 text-sm">
+                                    {ui("Device credential token", "设备访问凭据（Token）")}
+                                    <input
+                                        type="password"
+                                        className={fieldClass}
+                                        value={draft.relayToken || ""}
+                                        disabled={busy}
+                                        placeholder={ui("Paste owner device token", "粘贴主人设备配对凭据")}
+                                        onChange={(e) => {
+                                            setDraft({ ...draft, relayToken: e.target.value });
+                                            globalStore.set(model.connected, false);
+                                        }}
+                                    />
+                                </label>
+                                <p className="text-sm text-secondary">
+                                    {ui(
+                                        "Personal Relay credentials stay stored in your local encrypted secret store and are rejected immediately if revoked on the host.",
+                                        "个人中继凭据保存在本机加密密钥库中；若主机端撤销该设备，文件与会话请求将立即被拒绝。"
+                                    )}
+                                </p>
+                            </div>
+                        ) : (
+                        <>
                         <div className="grid grid-cols-1 gap-3 @md:grid-cols-2">
-                            {field("host", ui("Target host", "目标主机"), "server.example.com / Mac Tailscale address")}
+                            {field(
+                                "host",
+                                ui("Target host", "目标主机"),
+                                ui("server.example.com / Mac Tailscale address", "例如：server.example.com 或内网 IP")
+                            )}
                             {field("user", ui("Target SSH user", "目标 SSH 用户"))}
                         </div>
                         {draft.mode === "jump" && (
@@ -553,7 +462,11 @@ function SessionsView({ model }: { model: SessionsViewModel }) {
                                 </label>
                                 {!draft.jumpConnection && (
                                     <div className="grid grid-cols-1 gap-3 @md:grid-cols-2">
-                                        {field("jumpHost", ui("Jump host", "跳板主机"), "Mac Tailscale address")}
+                                        {field(
+                                            "jumpHost",
+                                            ui("Jump host", "跳板主机"),
+                                            ui("Mac Tailscale address", "例如：跳板机域名或 Tailscale 地址")
+                                        )}
                                         {field("jumpUser", ui("Jump SSH user", "跳板 SSH 用户"))}
                                     </div>
                                 )}
@@ -580,9 +493,12 @@ function SessionsView({ model }: { model: SessionsViewModel }) {
                             </div>
                         )}
                         <p className="text-sm text-secondary">{ui("SSH uses port 22 by default. Passwords and key passphrases are requested when you connect.", "SSH 默认端口为 22。连接时按需输入密码或密钥口令。")}</p>
+                        </>
+                        )}
                         <label>{ui("Host name", "主机名称")}<input className={fieldClass} value={hostName} onChange={e => setHostName(e.target.value)} /></label>
                         <label>{ui("Host group", "主机分组")}<input className={fieldClass} value={importGroup} onChange={e => setImportGroup(e.target.value)} /></label>
                         <div className="flex gap-3">
+                            {draft.mode !== "relay" && (
                             <button disabled={busy} onClick={() => model.run(async () => {
                                 validateSessionConnection(draft);
                                 let endpoint = draft.host;
@@ -598,8 +514,16 @@ function SessionsView({ model }: { model: SessionsViewModel }) {
                                     }
                                 }
                                 const result = await model.env.electron.remoteTools({op:"diagnose",host:endpoint,port:Number(port)});
-                                globalStore.set(model.message, result.message + " SSH authentication is checked when connecting.");
+                                globalStore.set(
+                                    model.message,
+                                    result.message +
+                                        ui(
+                                            " SSH authentication is checked when connecting.",
+                                            " 连接时将进一步验证 SSH 登录凭据。"
+                                        )
+                                );
                             })}>{ui("Test TCP connection", "测试 TCP 连接")}</button>
+                            )}
                             <button disabled={busy} onClick={() => model.run(async () => {
                                 await model.connect(true);
                                 if (importingHost) { setImportedHosts(importedHosts.filter(h=>h!==importingHost)); setImportingHost(undefined); }
@@ -649,12 +573,21 @@ function SessionsView({ model }: { model: SessionsViewModel }) {
                 {hint && <p role="status">{hint}</p>}
                 {error && (
                     <p role="alert" className="break-words text-red-400">
-                        {connectionHint(error, draft.mode === "jump")} {error}
+                        {connectionHint(error, draft.mode === "jump", isChinese)} {error}
                     </p>
                 )}
                 {connected && (
                     <>
                         <div className="flex flex-wrap gap-4">
+                            <button
+                                type="button"
+                                className="cursor-pointer text-accent"
+                                disabled={busy}
+                                onClick={() => model.run(() => model.openFiles(openedConnection, "~"))}
+                            >
+                                <i className="fa-solid fa-folder-open mr-1.5" />
+                                {ui("Open files", "打开文件")}
+                            </button>
                             <button
                                 className="cursor-pointer text-accent"
                                 onClick={() => {
@@ -716,14 +649,29 @@ function SessionsView({ model }: { model: SessionsViewModel }) {
                             >
                                 <div className="min-w-0 flex-1">
                                     <div className="truncate">{item.name}</div>
+                                    {item.cwd && (
+                                        <div className="truncate font-mono text-xs text-secondary">{item.cwd}</div>
+                                    )}
                                     <div className="text-xs text-secondary">
-                                        {taskStatus(item)} ·{" "}
+                                        {taskStatus(item, isChinese)} ·{" "}
                                         {item.device || ui("Controller unknown", "控制设备未知")} ·{" "}
                                         {item.id.slice(0, 8)}
                                         {item.pendingapprovals > 0 &&
-                                            " · Awaiting team approval (" + item.pendingapprovals + ")"}
+                                            ui(
+                                                " · Awaiting team approval (" + item.pendingapprovals + ")",
+                                                " · 待审批团队申请（" + item.pendingapprovals + "）"
+                                            )}
                                     </div>
                                 </div>
+                                <button
+                                    type="button"
+                                    className="cursor-pointer rounded border border-white/20 px-3 py-2 text-sm text-primary transition-colors hover:bg-white/10 disabled:opacity-50"
+                                    disabled={busy}
+                                    onClick={() => model.run(() => model.openFiles(openedConnection, item.cwd || "~"))}
+                                >
+                                    <i className="fa-solid fa-folder-open mr-1.5" />
+                                    {ui("Open files", "打开文件")}
+                                </button>
                                 <button
                                     className={buttonClass}
                                     disabled={busy}
@@ -734,7 +682,9 @@ function SessionsView({ model }: { model: SessionsViewModel }) {
                                 >{ui("Preview session", "预览会话")}</button>
                                 {preview?.id === item.id && <section className="w-full rounded border border-white/15 p-2">
                                     <h4>{ui("Recent output ·", "最近输出 ·")} {item.name}</h4>
-                                    <pre className="max-h-64 overflow-auto whitespace-pre-wrap">{preview.text || "No output yet."}</pre>
+                                    <pre className="max-h-64 overflow-auto whitespace-pre-wrap">
+                                        {preview.text || ui("No output yet.", "暂无输出。")}
+                                    </pre>
                                     {item.running && <button className={buttonClass} onClick={() => setConfirmTask({item, end:false})}>{ui("Take control…", "接管…")}</button>}
                                     <button onClick={() => setPreview(undefined)}>{ui("Close preview", "关闭预览")}</button>
                                 </section>}
@@ -744,7 +694,13 @@ function SessionsView({ model }: { model: SessionsViewModel }) {
                                     <button disabled={busy} onClick={() => model.run(async () => {
                                         if (confirmTask.end) {
                                             await model.env.rpc.SessionTaskCommand(TabRpcClient,{connection:openedConnection,id:item.id,action:"end"});
-                                            globalStore.set(model.message, "Termination requested for " + item.name);
+                                            globalStore.set(
+                                                model.message,
+                                                ui(
+                                                    "Termination requested for " + item.name,
+                                                    "已请求结束任务：" + item.name
+                                                )
+                                            );
                                             await model.refresh();
                                         } else { await model.open(item.id, "attach"); }
                                         setConfirmTask(undefined);
@@ -796,14 +752,17 @@ function SessionsView({ model }: { model: SessionsViewModel }) {
                                 className={fieldClass}
                                 value={name}
                                 onChange={(e) => setName(e.target.value)}
-                                placeholder="Session name"
+                                placeholder={ui("Session name", "会话名称")}
                             />
                             <input
                                 aria-label={ui("Working directory on host", "主机工作目录")}
                                 className={fieldClass}
                                 value={cwd}
                                 onChange={(e) => setCwd(e.target.value)}
-                                placeholder="Working directory on host (empty = home)"
+                                placeholder={ui(
+                                    "Working directory on host (empty = home)",
+                                    "主机工作目录（留空则使用主目录 ~）"
+                                )}
                             />
                             <div className="flex flex-wrap gap-2">
                                 <button

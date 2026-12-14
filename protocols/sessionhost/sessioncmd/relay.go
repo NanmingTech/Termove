@@ -83,7 +83,8 @@ func relayHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		gitRequest := r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/git")
-		if !gitRequest && r.Method != http.MethodGet {
+		filesRequest := r.Method == http.MethodPost && (r.URL.Path == "/v1/files" || strings.HasSuffix(r.URL.Path, "/files"))
+		if !gitRequest && !filesRequest && r.Method != http.MethodGet {
 			http.Error(w, "GET required", 405)
 			return
 		}
@@ -95,6 +96,10 @@ func relayHandler() http.Handler {
 		device, ok := sh.AuthenticateRelayDevice(auth)
 		if !ok {
 			http.Error(w, "device credential invalid or revoked", 401)
+			return
+		}
+		if r.URL.Path == "/v1/files" && filesRequest {
+			relayFiles(w, r, "")
 			return
 		}
 		if r.URL.Path == "/v1/sessions" {
@@ -113,8 +118,12 @@ func relayHandler() http.Handler {
 			return
 		}
 		id := parts[2]
-		if gitRequest {
+		if gitRequest && parts[3] == "git" {
 			relayGit(w, r, id)
+			return
+		}
+		if filesRequest && parts[3] == "files" {
+			relayFiles(w, r, id)
 			return
 		}
 		if parts[3] == "preview" {

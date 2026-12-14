@@ -1,7 +1,7 @@
 // Copyright 2026, Nanming Tech.
 // SPDX-License-Identifier: Apache-2.0
 
-import { useUiText } from "@/app/store/ui-language";
+import { uiText, useUiText } from "@/app/store/ui-language";
 import { useId, useState } from "react";
 
 export const RemoteInputClass =
@@ -21,7 +21,8 @@ export const RemoteDangerBtnClass =
 
 export function port(input: string) {
     const value = Number(input);
-    if (!Number.isInteger(value) || value < 1 || value > 65535) throw new Error("Enter a port between 1 and 65535.");
+    if (!Number.isInteger(value) || value < 1 || value > 65535)
+        throw new Error(uiText("Enter a port between 1 and 65535.", "请输入 1 到 65535 之间的端口号。"));
     return value;
 }
 

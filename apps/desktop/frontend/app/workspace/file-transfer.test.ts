@@ -9,6 +9,7 @@ import {
     formatTransferDetail,
     makeTransferEntry,
     uploadFileChunks,
+    uploadStagedFileWithProtection,
 } from "./file-transfer";
 
 function bytesFromCall(call: any[]): number[] {
@@ -104,5 +105,74 @@ describe("file transfer helpers", () => {
         expect(updated.speedBytesPerSecond).toBe(256);
         expect(updated.etaSeconds).toBe(2);
         expect(formatTransferDetail(updated)).toBe("50% · 512 B / 1.0 KiB · 256 B/s · ETA 2s");
+    });
+
+    it("protects existing files on duplicate upload and cleans up staging .part files on cancel", async () => {
+        const file = new File([new Uint8Array([10, 20, 30])], "diagram.png");
+        const existingMap = new Map<string, boolean>([["wsh://winhost/C:/work/diagram.png", true]]);
+        const rpc = {
+            FileInfoCommand: vi.fn(async (_client: unknown, data: FileData) => ({
+                path: data.info.path,
+                notfound: !existingMap.get(data.info.path),
+                size: 128,
+                remoteplatform: "windows",
+                homedir: "C:/Users/Alienware",
+            })),
+            FileWriteCommand: vi.fn().mockResolvedValue(undefined),
+            FileAppendCommand: vi.fn().mockResolvedValue(undefined),
+            FileMoveCommand: vi.fn().mockResolvedValue(undefined),
+            FileDeleteCommand: vi.fn().mockResolvedValue(undefined),
+        };
+
+        const skipped = await uploadStagedFileWithProtection({
+            client: null,
+            rpc,
+            file,
+            destinationDir: "C:/work",
+            formatRemotePath: async (p) => `wsh://winhost/${p}`,
+            onDuplicate: async () => ({ action: "skip" }),
+        });
+        expect(skipped).toBeNull();
+        expect(rpc.FileWriteCommand).not.toHaveBeenCalled();
+
+        const renamed = await uploadStagedFileWithProtection({
+            client: null,
+            rpc,
+            file,
+            destinationDir: "C:/work",
+            formatRemotePath: async (p) => `wsh://winhost/${p}`,
+            onDuplicate: async (info) => ({ action: "rename", newName: info.suggestedName }),
+        });
+        expect(renamed).toMatchObject({
+            fileName: "diagram (1).png",
+            destinationPath: "C:/work/diagram (1).png",
+            remotePlatform: "windows",
+        });
+        expect(rpc.FileMoveCommand).toHaveBeenCalledTimes(1);
+        const moveArgs = rpc.FileMoveCommand.mock.calls[0][1];
+        expect(moveArgs.srcuri).toMatch(/^wsh:\/\/winhost\/C:\/work\/\.termove-upload-.*\.part$/);
+        expect(moveArgs.desturi).toBe("wsh://winhost/C:/work/diagram (1).png");
+        expect(moveArgs.opts.overwrite).toBe(false);
+
+        const controller = new AbortController();
+        rpc.FileAppendCommand.mockImplementationOnce(async () => {
+            controller.abort();
+        });
+        const twoChunkFile = new File([new Uint8Array([1, 2, 3, 4])], "fresh.png");
+        await expect(
+            uploadStagedFileWithProtection({
+                client: null,
+                rpc,
+                file: twoChunkFile,
+                destinationDir: "C:/work",
+                formatRemotePath: async (p) => `wsh://winhost/${p}`,
+                chunkSize: 2,
+                signal: controller.signal,
+            })
+        ).rejects.toThrow();
+        expect(rpc.FileDeleteCommand).toHaveBeenCalledTimes(1);
+        expect(rpc.FileDeleteCommand.mock.calls[0][1].path).toMatch(
+            /^wsh:\/\/winhost\/C:\/work\/\.termove-upload-.*\.part$/
+        );
     });
 });

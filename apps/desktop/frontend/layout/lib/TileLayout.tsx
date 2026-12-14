@@ -132,6 +132,7 @@ function TileLayoutComponent({ tabAtom, contents, getCursorPoint }: TileLayoutPr
 
     const gapSizePx = useAtomValue(layoutModel.gapSizePx);
     const animationTimeS = useAtomValue(layoutModel.animationTimeS);
+    const layoutOverflow = useAtomValue(layoutModel.layoutOverflowAtom);
     const tileStyle = useMemo(
         () =>
             ({
@@ -140,14 +141,30 @@ function TileLayoutComponent({ tabAtom, contents, getCursorPoint }: TileLayoutPr
             }) as CSSProperties,
         [gapSizePx, animationTimeS]
     );
+    const displayContainerStyle = useMemo<CSSProperties | undefined>(
+        () =>
+            layoutOverflow.isOverflowing && layoutOverflow.contentWidth > 0
+                ? { width: `${layoutOverflow.contentWidth}px` }
+                : undefined,
+        [layoutOverflow.isOverflowing, layoutOverflow.contentWidth]
+    );
 
     return (
         <Suspense>
             <div
-                className={clsx("tile-layout", contents.className, { animate: animate && !isResizing })}
+                ref={layoutModel.tileLayoutRef}
+                className={clsx("tile-layout", contents.className, {
+                    animate: animate && !isResizing,
+                    "is-overflowing": layoutOverflow.isOverflowing,
+                })}
                 style={tileStyle}
             >
-                <div key="display" ref={layoutModel.displayContainerRef} className="display-container">
+                <div
+                    key="display"
+                    ref={layoutModel.displayContainerRef}
+                    className="display-container"
+                    style={displayContainerStyle}
+                >
                     <EmptyLayoutDropTarget layoutModel={layoutModel} />
                     <ResizeHandleWrapper layoutModel={layoutModel} />
                     <DisplayNodesWrapper layoutModel={layoutModel} />

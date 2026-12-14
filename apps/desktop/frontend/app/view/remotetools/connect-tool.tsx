@@ -5,7 +5,7 @@ import { useUiText } from "@/app/store/ui-language";
 import type { TermoveEnv } from "@/app/waveenv/waveenv";
 import { cn } from "@/util/util";
 import { atom, useAtomValue } from "jotai";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import {
     type HostChoice,
     HostField,
@@ -17,7 +17,8 @@ import {
     RemoteSelectClass,
     useRemoteAction,
 } from "./remote-form";
-import { VncScreen } from "./vnc";
+
+const VncScreen = lazy(() => import("./vnc").then((m) => ({ default: m.VncScreen })));
 
 const EmptyFullConfigAtom = atom<FullConfigType>(null);
 
@@ -146,8 +147,15 @@ export function ConnectTool({
         if (protocol === "Web gateway") {
             const url = new URL(trimmedGateway);
             if (url.protocol !== "https:" || url.username || url.password)
-                throw new Error("Enter your gateway's HTTPS URL, without embedded credentials.");
-            await env.createBlock({ meta: { view: "web", url: url.href, "frame:title": "Remote desktop" } });
+                throw new Error(
+                    ui(
+                        "Enter your gateway's HTTPS URL, without embedded credentials.",
+                        "请输入网关的 HTTPS URL，且不要内嵌账号或密码。"
+                    )
+                );
+            await env.createBlock({
+                meta: { view: "web", url: url.href, "frame:title": ui("Remote desktop", "远程桌面") },
+            });
         } else if (protocol === "VNC") {
             const targetHost = resolveEndpointHost(trimmedHost);
             setVnc({ host: targetHost, port: port(trimmedPort) });
@@ -224,16 +232,21 @@ export function ConnectTool({
             );
         } else {
             if (!/^\d{1,7}$/.test(trimmedBaud) || Number(trimmedBaud) < 1 || Number(trimmedBaud) > 4_000_000)
-                throw new Error("Enter a baud rate between 1 and 4,000,000 supported by your device.");
+                throw new Error(
+                    ui(
+                        "Enter a baud rate between 1 and 4,000,000 supported by your device.",
+                        "请输入设备支持的波特率（1 到 4,000,000）。"
+                    )
+                );
             const windows = env.isWindows();
             if (windows && !/^COM[1-9]\d{0,3}$/i.test(trimmedSerial))
-                throw new Error("Enter a COM port, for example COM3.");
+                throw new Error(ui("Enter a COM port, for example COM3.", "请输入有效的 COM 端口号，例如 COM3。"));
             if (!windows && (!/^\/dev\/[a-zA-Z0-9_./-]+$/.test(trimmedSerial) || trimmedSerial.includes("..")))
-                throw new Error("Enter a serial device path under /dev.");
+                throw new Error(ui("Enter a serial device path under /dev.", "请输入 /dev 下的串口设备路径。"));
             const helper = env.electron.getDataDir() + (windows ? "\\bin\\wsh.exe" : "/bin/wsh");
             const executable = (windows ? "& " : "") + quote(helper, windows);
             await terminal(
-                "Serial · " + trimmedSerial,
+                ui("Serial · ", "串口 · ") + trimmedSerial,
                 executable + " serial --baud " + trimmedBaud + " -- " + quote(trimmedSerial, windows)
             );
         }
@@ -246,7 +259,11 @@ export function ConnectTool({
     }
 
     if (vnc) {
-        return <VncScreen env={env} {...vnc} close={() => setVnc(null)} />;
+        return (
+            <Suspense fallback={null}>
+                <VncScreen env={env} {...vnc} close={() => setVnc(null)} />
+            </Suspense>
+        );
     }
 
     return (
@@ -447,7 +464,7 @@ export function ConnectTool({
                                         <input
                                             value={host}
                                             onChange={(e) => setHost(e.target.value)}
-                                            placeholder="192.168.1.10 or host.example.com"
+                                            placeholder={ui("192.168.1.10 or host.example.com", "例如：192.168.1.10 或 host.example.com")}
                                             className={cn(RemoteInputClass, "font-mono")}
                                         />
                                     </label>
@@ -601,7 +618,10 @@ export function ConnectTool({
                                             url.hash
                                         )
                                             throw Error(
-                                                "Use a public HTTPS gateway address without credentials, query or fragment."
+                                                ui(
+                                                    "Use a public HTTPS gateway address without credentials, query or fragment.",
+                                                    "请使用不带凭据、查询参数或锚点的 HTTPS 网关地址。"
+                                                )
                                             );
                                     }
                                     const name = presetName.trim();

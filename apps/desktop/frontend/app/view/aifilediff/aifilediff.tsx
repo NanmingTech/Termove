@@ -3,13 +3,17 @@
 
 import type { BlockNodeModel } from "@/app/block/blocktypes";
 import type { TabModel } from "@/app/store/tab-model";
+import { uiText, uiTextForGetter, useIsUiChinese } from "@/app/store/ui-language";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
-import { DiffViewer } from "@/app/view/codeeditor/diffviewer";
 import type { TermoveEnv, TermoveEnvSubset } from "@/app/waveenv/waveenv";
 import { globalStore } from "@/store/jotaiStore";
 import { base64ToString } from "@/util/util";
 import * as jotai from "jotai";
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
+
+const DiffViewer = lazy(() =>
+    import("@/app/view/codeeditor/diffviewer").then((m) => ({ default: m.DiffViewer }))
+);
 
 type DiffData = {
     original: string;
@@ -48,7 +52,7 @@ export class AiFileDiffViewModel implements ViewModel {
         this.errorAtom = jotai.atom(null) as jotai.PrimitiveAtom<string | null>;
         this.loadingAtom = jotai.atom<boolean>(true);
         this.viewIcon = jotai.atom("file-lines");
-        this.viewName = jotai.atom("AI Diff Viewer");
+        this.viewName = jotai.atom((get) => uiTextForGetter(get, "AI Diff Viewer", "AI 差异对比"));
         this.viewText = jotai.atom((get) => {
             const diffData = get(this.diffDataAtom);
             return diffData?.fileName ?? "";
@@ -61,6 +65,7 @@ export class AiFileDiffViewModel implements ViewModel {
 }
 
 function AiFileDiffView({ blockId, model }: ViewComponentProps<AiFileDiffViewModel>) {
+    const isChinese = useIsUiChinese();
     const blockData = jotai.useAtomValue(model.blockAtom);
     const diffData = jotai.useAtomValue(model.diffDataAtom);
     const error = jotai.useAtomValue(model.errorAtom);
@@ -73,13 +78,19 @@ function AiFileDiffView({ blockId, model }: ViewComponentProps<AiFileDiffViewMod
             const fileName = blockData?.meta?.file;
 
             if (!chatId || !toolCallId) {
-                globalStore.set(model.errorAtom, "Missing chatId or toolCallId in block metadata");
+                globalStore.set(
+                    model.errorAtom,
+                    uiText("Missing chatId or toolCallId in block metadata", "面板元数据缺少对话 ID 或工具调用 ID")
+                );
                 globalStore.set(model.loadingAtom, false);
                 return;
             }
 
             if (!fileName) {
-                globalStore.set(model.errorAtom, "Missing file name in block metadata");
+                globalStore.set(
+                    model.errorAtom,
+                    uiText("Missing file name in block metadata", "面板元数据缺少文件名")
+                );
                 globalStore.set(model.loadingAtom, false);
                 return;
             }
@@ -91,7 +102,10 @@ function AiFileDiffView({ blockId, model }: ViewComponentProps<AiFileDiffViewMod
                 });
 
                 if (!result) {
-                    globalStore.set(model.errorAtom, "No diff data returned from server");
+                    globalStore.set(
+                        model.errorAtom,
+                        uiText("No diff data returned from server", "服务端未返回差异数据")
+                    );
                     globalStore.set(model.loadingAtom, false);
                     return;
                 }
@@ -107,7 +121,10 @@ function AiFileDiffView({ blockId, model }: ViewComponentProps<AiFileDiffViewMod
                 globalStore.set(model.loadingAtom, false);
             } catch (e) {
                 console.error("Error loading diff data:", e);
-                globalStore.set(model.errorAtom, `Error loading diff data: ${e.message}`);
+                globalStore.set(
+                    model.errorAtom,
+                    uiText(`Error loading diff data: ${e.message}`, `加载差异数据出错：${e.message}`)
+                );
                 globalStore.set(model.loadingAtom, false);
             }
         }
@@ -118,7 +135,7 @@ function AiFileDiffView({ blockId, model }: ViewComponentProps<AiFileDiffViewMod
     if (loading) {
         return (
             <div className="flex items-center justify-center w-full h-full">
-                <div className="text-secondary">Loading diff...</div>
+                <div className="text-secondary">{isChinese ? "正在加载差异..." : "Loading diff..."}</div>
             </div>
         );
     }
@@ -134,18 +151,20 @@ function AiFileDiffView({ blockId, model }: ViewComponentProps<AiFileDiffViewMod
     if (!diffData) {
         return (
             <div className="flex items-center justify-center w-full h-full">
-                <div className="text-secondary">No diff data available</div>
+                <div className="text-secondary">{isChinese ? "暂无差异数据" : "No diff data available"}</div>
             </div>
         );
     }
 
     return (
-        <DiffViewer
-            blockId={blockId}
-            original={diffData.original}
-            modified={diffData.modified}
-            fileName={diffData.fileName}
-        />
+        <Suspense fallback={null}>
+            <DiffViewer
+                blockId={blockId}
+                original={diffData.original}
+                modified={diffData.modified}
+                fileName={diffData.fileName}
+            />
+        </Suspense>
     );
 }
 

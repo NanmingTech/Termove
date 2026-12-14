@@ -20,6 +20,7 @@ import {
     setWasActive,
 } from "./emain-activity";
 import { createBuilderWindow, getAllBuilderWindows, getBuilderWindowByWebContentsId } from "./emain-builder";
+import { emainText, setEmainAppLanguageFromConfig } from "./emain-i18n";
 import { callWithOriginalXdgCurrentDesktopAsync, unamePlatform } from "./emain-platform";
 import { getTermoveTabViewByWebContentsId } from "./emain-tabview";
 import { registerCodexPanel } from "./codex-panel";
@@ -168,9 +169,14 @@ function saveImageFileWithNativeDialog(
     defaultFileName = addExtensionIfNeeded(defaultFileName, mimeType);
     electron.dialog
         .showSaveDialog(ww, {
-            title: "Save Image",
+            title: emainText("Save Image", "保存图片"),
             defaultPath: defaultFileName,
-            filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "gif", "webp", "bmp", "tiff", "heic"] }],
+            filters: [
+                {
+                    name: emainText("Images", "图片"),
+                    extensions: ["png", "jpg", "jpeg", "gif", "webp", "bmp", "tiff", "heic"],
+                },
+            ],
         })
         .then((file) => {
             if (file.canceled) {
@@ -203,30 +209,77 @@ export function initIpcHandlers() {
     registerSessionWatches();
     electron.ipcMain.handle("test-saved-model", async (event, id: string, expectedEndpoint: string) => {
         if (!getTermoveTabViewByWebContentsId(event.sender.id) || event.senderFrame !== event.sender.mainFrame)
-            throw new Error("Open model settings in a workspace.");
-        const mode = (await RpcApi.GetFullConfigCommand(ElectronWshClient)).waveai?.[id];
+            throw new Error(emainText("Open model settings in a workspace.", "请在工作区中打开模型设置。"));
+        const fullCfg = await RpcApi.GetFullConfigCommand(ElectronWshClient);
+        setEmainAppLanguageFromConfig(fullCfg);
+        const mode = fullCfg.waveai?.[id];
         if (!mode || !expectedEndpoint || mode["ai:endpoint"] !== expectedEndpoint || mode["ai:provider"] === "wave")
-            return "Save the model and check the selected endpoint before testing.";
+            return emainText(
+                "Save the model and check the selected endpoint before testing.",
+                "请先保存模型并检查所选接口地址，再进行测试。",
+                fullCfg
+            );
         const url = new URL(expectedEndpoint);
-        if (url.username || url.password || url.search || url.hash ||
-            (url.protocol !== "https:" && !(url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))))
-            return "Use HTTPS or a loopback HTTP endpoint.";
-        if (!/\/(chat\/completions|responses)\/?$/.test(url.pathname)) return "This endpoint does not advertise an OpenAI-compatible model list.";
+        if (
+            url.username ||
+            url.password ||
+            url.search ||
+            url.hash ||
+            (url.protocol !== "https:" &&
+                !(url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)))
+        )
+            return emainText(
+                "Use HTTPS or a loopback HTTP endpoint.",
+                "请使用 HTTPS 地址，或本机回环 HTTP 地址。",
+                fullCfg
+            );
+        if (!/\/(chat\/completions|responses)\/?$/.test(url.pathname))
+            return emainText(
+                "This endpoint does not advertise an OpenAI-compatible model list.",
+                "此接口地址未提供兼容 OpenAI 的模型列表。",
+                fullCfg
+            );
         url.pathname = url.pathname.replace(/\/(chat\/completions|responses)\/?$/, "/models");
         let token = mode["ai:apitoken"];
         const name = mode["ai:apitokensecretname"];
         if (!token && name) {
             token = (await RpcApi.GetSecretsCommand(ElectronWshClient, [name]))[name];
-            if (!token) return "The selected credential is missing. Open Secrets to add it.";
+            if (!token)
+                return emainText(
+                    "The selected credential is missing. Open Secrets to add it.",
+                    "未找到所选凭据，请在「凭据」页中添加。",
+                    fullCfg
+                );
         }
         try {
-            const response = await electron.net.fetch(url.href, { headers: token ? { Authorization: `Bearer ${token}` } : {},
-                redirect: "error", credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(8000) });
-            if (!response.ok) return `The provider returned HTTP ${response.status} for its model list.`;
+            const response = await electron.net.fetch(url.href, {
+                headers: token ? { Authorization: `Bearer ${token}` } : {},
+                redirect: "error",
+                credentials: "omit",
+                cache: "no-store",
+                signal: AbortSignal.timeout(8000),
+            });
+            if (!response.ok)
+                return emainText(
+                    `The provider returned HTTP ${response.status} for its model list.`,
+                    `服务商的模型列表接口返回了 HTTP ${response.status}。`,
+                    fullCfg
+                );
             const body = await response.json();
             return Array.isArray(body.data) && body.data.some((m) => m.id === mode["ai:model"])
-                ? "Connected. The provider lists this model." : "Connected, but this model ID was not listed.";
-        } catch { return "Model list unavailable. Check the URL, certificate and local server."; }
+                ? emainText("Connected. The provider lists this model.", "连接成功，服务商已列出此模型。", fullCfg)
+                : emainText(
+                      "Connected, but this model ID was not listed.",
+                      "已连通接口，但模型列表中未包含该模型 ID。",
+                      fullCfg
+                  );
+        } catch {
+            return emainText(
+                "Model list unavailable. Check the URL, certificate and local server.",
+                "无法获取模型列表，请检查接口地址、证书或本地服务状态。",
+                fullCfg
+            );
+        }
     });
     electron.ipcMain.on("open-external", (event, url) => {
         if (url && typeof url === "string") {
@@ -250,7 +303,7 @@ export function initIpcHandlers() {
         }
         menu.append(
             new electron.MenuItem({
-                label: "Save Image",
+                label: emainText("Save Image", "保存图片"),
                 click: () => {
                     const resultP = getUrlInSession(event.sender.session, payload.src);
                     resultP
@@ -288,12 +341,13 @@ export function initIpcHandlers() {
 
     electron.ipcMain.handle("verify-personal-openai-key", async (event, key: string, model: string) => {
         if (!getTermoveTabViewByWebContentsId(event.sender.id) || event.senderFrame !== event.sender.mainFrame) {
-            return "Open AI settings in your Termove workspace.";
+            return emainText("Open AI settings in your Termove workspace.", "请在 Termove 工作区中打开 AI 设置。");
         }
         if (typeof key !== "string" || !key || key.length > 4096 || /\s/.test(key)) {
-            return "Enter a valid OpenAI API key.";
+            return emainText("Enter a valid OpenAI API key.", "请输入有效的 OpenAI API 密钥。");
         }
-        if (typeof model !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,199}$/.test(model)) return "Choose a valid OpenAI model in Settings.";
+        if (typeof model !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,199}$/.test(model))
+            return emainText("Choose a valid OpenAI model in Settings.", "请在设置中选择有效的 OpenAI 模型。");
         try {
             const response = await electron.net.fetch(`https://api.openai.com/v1/models/${encodeURIComponent(model)}`, {
                 headers: { Authorization: `Bearer ${key}` },
@@ -302,14 +356,23 @@ export function initIpcHandlers() {
                 cache: "no-store",
                 signal: AbortSignal.timeout(10000),
             });
-            if (response.status === 401) return "OpenAI rejected this key. Check it and try again.";
-            if (response.status === 403 || response.status === 404) return `This key cannot look up ${model}. Check its model access and permissions.`;
-            if (response.status === 429) return "OpenAI is rate limiting requests. Try again later.";
+            if (response.status === 401)
+                return emainText("OpenAI rejected this key. Check it and try again.", "OpenAI 拒绝了此密钥，请核对后重试。");
+            if (response.status === 403 || response.status === 404)
+                return emainText(
+                    `This key cannot look up ${model}. Check its model access and permissions.`,
+                    `此密钥无法访问模型 ${model}，请检查模型访问权限。`
+                );
+            if (response.status === 429)
+                return emainText("OpenAI is rate limiting requests. Try again later.", "OpenAI 请求频率受限，请稍后重试。");
             if (response.ok && (await response.json()).id === model) return null;
         } catch {
-            return "Could not reach OpenAI. Check your network and try again.";
+            return emainText("Could not reach OpenAI. Check your network and try again.", "无法连接 OpenAI，请检查网络后重试。");
         }
-        return `OpenAI could not verify access to ${model}. Try again later.`;
+        return emainText(
+            `OpenAI could not verify access to ${model}. Try again later.`,
+            `OpenAI 暂时无法验证对 ${model} 的访问权限，请稍后重试。`
+        );
     });
 
     electron.ipcMain.handle("show-save-file-dialog", async (event, defaultPath: string) => {
@@ -318,7 +381,7 @@ export function initIpcHandlers() {
             return null;
         }
         const result = await electron.dialog.showSaveDialog(ww, {
-            title: "Save File",
+            title: emainText("Save File", "保存文件"),
             defaultPath: path.basename(defaultPath || "download"),
         });
         if (result.canceled || !result.filePath) {
@@ -621,9 +684,9 @@ export function initIpcHandlers() {
             return false;
         }
         const result = await electron.dialog.showSaveDialog(ww, {
-            title: "Save Scrollback",
+            title: emainText("Save Scrollback", "保存终端回滚记录"),
             defaultPath: fileName || "session.log",
-            filters: [{ name: "Text Files", extensions: ["txt", "log"] }],
+            filters: [{ name: emainText("Text Files", "文本文件"), extensions: ["txt", "log"] }],
         });
         if (result.canceled || !result.filePath) {
             return false;

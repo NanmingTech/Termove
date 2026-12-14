@@ -412,8 +412,10 @@ private struct DraftEditor: UIViewControllerRepresentable {
 
 struct TerminalScreen: View {
   @State private var gitOpen = false
+  @State private var filesOpen = false
   let relay: Relay
   let session: RemoteSession
+  var initialDraft: String = ""
   @Binding var incomingLink: URL?
   var onConfirmLink: ((URL) -> Void)? = nil
   @StateObject private var connection = TerminalConnection()
@@ -428,11 +430,13 @@ struct TerminalScreen: View {
   init(
     relay: Relay,
     session: RemoteSession,
+    initialDraft: String = "",
     incomingLink: Binding<URL?> = .constant(nil),
     onConfirmLink: ((URL) -> Void)? = nil
   ) {
     self.relay = relay
     self.session = session
+    self.initialDraft = initialDraft
     self._incomingLink = incomingLink
     self.onConfirmLink = onConfirmLink
   }
@@ -532,7 +536,10 @@ struct TerminalScreen: View {
         ToolbarItemGroup(placement: .navigationBarLeading) {
           Button { openComposer() } label: { Label("Compose or paste text…", systemImage: "square.and.pencil") }
             .accessibilityIdentifier("open-composer")
+          Button { filesOpen = true } label: { Label("Files", systemImage: "folder") }
+            .accessibilityIdentifier("terminal-files")
           Menu {
+          Button("Files") { filesOpen = true }
           Button("Git") { gitOpen = true }
           Button("Larger text") { fontSize = min(26, fontSize + 1) }
           Button("Smaller text") { fontSize = max(10, fontSize - 1) }
@@ -548,6 +555,21 @@ struct TerminalScreen: View {
       }
     }
     .fullScreenCover(isPresented: $gitOpen) { GitScreen(relay: relay, session: session) }
+    .fullScreenCover(isPresented: $filesOpen) {
+      FilesScreen(
+        relay: relay,
+        session: session,
+        onInsertPath: { path in
+          let clean = sanitizeTerminalDraft(path)
+          if compose || !connection.connected {
+            draft += clean
+            openComposer()
+          } else {
+            connection.send(["op": "input", "data": clean])
+          }
+        }
+      )
+    }
     .confirmationDialog("Take control again?", isPresented: Binding(get: { reconnectPrompt != nil }, set: { if !$0 { reconnectPrompt = nil } })) {
       Button("Take control") { connection.reconnect(relay, session: session.id) }
       Button("Cancel", role: .cancel) {}
@@ -567,7 +589,13 @@ struct TerminalScreen: View {
     } message: { _ in
       Text("Review the host and authenticate independently before taking control.")
     }
-    .onAppear { connection.fontSize = min(26, max(10, fontSize)) }
+    .onAppear {
+      connection.fontSize = min(26, max(10, fontSize))
+      if !initialDraft.isEmpty && draft.isEmpty {
+        draft = sanitizeTerminalDraft(initialDraft)
+        openComposer()
+      }
+    }
     .onChange(of: connection.connected) { if $0 { setFont() } }
     .onChange(of: connection.pendingPaste) {
       guard let text = $0 else { return }

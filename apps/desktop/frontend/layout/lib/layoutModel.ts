@@ -71,11 +71,95 @@ interface ResizeContext {
     beforeNodeStartSize: number;
     afterNodeId: string;
     afterNodeStartSize: number;
+    isRootRow?: boolean;
+    handleIndex?: number;
+    rootChildIds?: string[];
+    rootStartWidthsPx?: number[];
+    rootMinWidthsPx?: number[];
+    rootTotalStartSize?: number;
+    startExtraCanvasPx?: number;
+    viewportWidthPx?: number;
+}
+
+export interface LayoutOverflowState {
+    isOverflowing: boolean;
+    contentWidth: number;
+    viewportWidth: number;
 }
 
 const DefaultGapSizePx = 3;
 const MinNodeSizePx = 40;
 const DefaultAnimationTimeS = 0.15;
+
+const MinColumnWidthByView: Record<string, number> = {
+    preview: 320,
+    gitdiff: 320,
+    git: 280,
+    waveconfig: 340,
+    web: 300,
+    remotetools: 300,
+    sessions: 300,
+};
+const DefaultMinColumnWidthPx = 260;
+
+export function computeWaterfillColumnWidths(
+    sizes: number[],
+    minWidths: number[],
+    viewportWidth: number,
+    extraCanvasWidthPx = 0
+): { widths: number[]; canvasWidth: number; isOverflowing: boolean } {
+    const count = sizes.length;
+    if (count === 0) {
+        return { widths: [], canvasWidth: viewportWidth, isOverflowing: false };
+    }
+    if (count === 1) {
+        return { widths: [viewportWidth], canvasWidth: viewportWidth, isOverflowing: false };
+    }
+    const safeViewport = Math.max(1, viewportWidth);
+    const minSum = minWidths.reduce((sum, w) => sum + w, 0);
+    const canvasWidth = Math.max(safeViewport + Math.max(0, extraCanvasWidthPx), minSum);
+    const safeSizes = sizes.map((s) => (Number.isFinite(s) && s > 0 ? s : DefaultNodeSize));
+
+    const widths = new Array<number>(count).fill(0);
+    let unlocked = safeSizes.map((_, idx) => idx);
+    let remainingWidth = canvasWidth;
+
+    while (unlocked.length > 0) {
+        const weightSum = unlocked.reduce((sum, idx) => sum + safeSizes[idx], 0);
+        if (weightSum <= 0) {
+            const even = remainingWidth / unlocked.length;
+            for (const idx of unlocked) {
+                widths[idx] = Math.max(minWidths[idx], even);
+            }
+            break;
+        }
+        const newlyLocked: number[] = [];
+        for (const idx of unlocked) {
+            const proposed = (safeSizes[idx] / weightSum) * remainingWidth;
+            if (proposed < minWidths[idx] - 0.01) {
+                newlyLocked.push(idx);
+            }
+        }
+        if (newlyLocked.length === 0) {
+            for (const idx of unlocked) {
+                widths[idx] = (safeSizes[idx] / weightSum) * remainingWidth;
+            }
+            break;
+        }
+        for (const idx of newlyLocked) {
+            widths[idx] = minWidths[idx];
+            remainingWidth -= minWidths[idx];
+        }
+        unlocked = unlocked.filter((idx) => !newlyLocked.includes(idx));
+    }
+
+    const totalActual = widths.reduce((sum, w) => sum + w, 0);
+    return {
+        widths,
+        canvasWidth: totalActual,
+        isOverflowing: totalActual > safeViewport + 1,
+    };
+}
 
 export class LayoutModel {
     /**
@@ -179,9 +263,18 @@ export class LayoutModel {
     ready: PrimitiveAtom<boolean>;
 
     /**
+     * RefObject for the outer .tile-layout viewport wrapper (tracks viewport width/height and horizontal scroll).
+     */
+    tileLayoutRef: React.RefObject<HTMLDivElement>;
+    /**
      * RefObject for the display container, that holds the display nodes. This is used to get the size of the whole layout.
      */
     displayContainerRef: React.RefObject<HTMLDivElement>;
+    /**
+     * Tracks whether the layout canvas currently overflows the viewport horizontally to preserve readable panel widths.
+     */
+    layoutOverflowAtom: PrimitiveAtom<LayoutOverflowState>;
+    private extraCanvasWidthPx = 0;
     /**
      * CSS properties for the placeholder element.
      */
@@ -306,21 +399,30 @@ export class LayoutModel {
             return isWindowResizing || pendingAction?.type === LayoutTreeActionType.ResizeNode;
         });
 
+        this.tileLayoutRef = createRef();
         this.displayContainerRef = createRef();
+        this.layoutOverflowAtom = atom<LayoutOverflowState>({
+            isOverflowing: false,
+            contentWidth: 0,
+            viewportWidth: 0,
+        });
         this.activeDrag = atom(false);
         this.showOverlay = atom(false);
         this.ready = atom(false);
         this.overlayTransform = atom<CSSProperties>((get) => {
             const activeDrag = get(this.activeDrag);
             const showOverlay = get(this.showOverlay);
+            const overflow = get(this.layoutOverflowAtom);
             if (this.displayContainerRef.current) {
                 const displayBoundingRect = this.displayContainerRef.current.getBoundingClientRect();
+                const effectiveWidth =
+                    overflow.contentWidth > 0 ? overflow.contentWidth : displayBoundingRect.width;
                 const newOverlayOffset = displayBoundingRect.top + 2 * displayBoundingRect.height;
                 const newTransform = setTransform(
                     {
                         top: activeDrag || showOverlay ? 0 : newOverlayOffset,
                         left: 0,
-                        width: displayBoundingRect.width,
+                        width: effectiveWidth,
                         height: displayBoundingRect.height,
                     },
                     false
@@ -752,6 +854,50 @@ export class LayoutModel {
             const resizeHandleSizePx = this.getter(this.resizeHandleSizePx);
 
             const boundingRect = this.getBoundingRect();
+            const rootNode = this.treeState.rootNode;
+            let canvasWidth = boundingRect.width;
+            let isOverflowing = false;
+            let rootColumnWidths: number[] | null = null;
+
+            if (rootNode?.flexDirection === FlexDirection.Row && (rootNode.children?.length ?? 0) > 1) {
+                const getPendingSize = (child: LayoutNode) =>
+                    resizeAction?.resizeOperations.find((op) => op.nodeId === child.id)?.size ?? child.size;
+                const sizes = rootNode.children.map((child) => getPendingSize(child));
+                const minWidths = rootNode.children.map((child) =>
+                    this.getMinColumnWidthPx(child, boundingRect.width)
+                );
+                const computed = computeWaterfillColumnWidths(
+                    sizes,
+                    minWidths,
+                    boundingRect.width,
+                    this.extraCanvasWidthPx || 0
+                );
+                rootColumnWidths = computed.widths;
+                canvasWidth = computed.canvasWidth;
+                isOverflowing = computed.isOverflowing;
+            } else if (this.extraCanvasWidthPx) {
+                this.extraCanvasWidthPx = 0;
+            }
+
+            const prevOverflow = this.getter(this.layoutOverflowAtom);
+            if (
+                prevOverflow.isOverflowing !== isOverflowing ||
+                Math.abs(prevOverflow.contentWidth - canvasWidth) > 0.5 ||
+                Math.abs(prevOverflow.viewportWidth - boundingRect.width) > 0.5
+            ) {
+                this.setter(this.layoutOverflowAtom, {
+                    isOverflowing,
+                    contentWidth: Math.round(canvasWidth),
+                    viewportWidth: Math.round(boundingRect.width),
+                });
+            }
+
+            const canvasRect: Dimensions = {
+                top: boundingRect.top,
+                left: boundingRect.left,
+                width: canvasWidth,
+                height: boundingRect.height,
+            };
 
             const magnifiedNodeSize = this.getter(this.magnifiedNodeSizeAtom);
 
@@ -763,6 +909,8 @@ export class LayoutModel {
                     resizeHandleSizePx,
                     magnifiedNodeSize,
                     boundingRect,
+                    canvasRect,
+                    rootColumnWidths,
                     resizeAction
                 );
             if (balanceTree) this.treeState.rootNode = balanceNode(this.treeState.rootNode, callback);
@@ -806,7 +954,9 @@ export class LayoutModel {
         leafs: LayoutNode[],
         resizeHandleSizePx: number,
         magnifiedNodeSizePct: number,
-        boundingRect: Dimensions,
+        viewportRect: Dimensions,
+        canvasRect: Dimensions,
+        rootColumnWidths: number[] | null,
         resizeAction?: LayoutTreeResizeNodeAction
     ) {
         if (!node.children?.length) {
@@ -815,12 +965,13 @@ export class LayoutModel {
             if (addlProps) {
                 if (this.magnifiedNodeId === node.id) {
                     const magnifiedNodeMarginPct = (1 - magnifiedNodeSizePct) / 2;
+                    const scrollLeft = this.tileLayoutRef?.current?.scrollLeft ?? 0;
                     const transform = setTransform(
                         {
-                            top: boundingRect.height * magnifiedNodeMarginPct,
-                            left: boundingRect.width * magnifiedNodeMarginPct,
-                            width: boundingRect.width * magnifiedNodeSizePct,
-                            height: boundingRect.height * magnifiedNodeSizePct,
+                            top: viewportRect.height * magnifiedNodeMarginPct,
+                            left: scrollLeft + viewportRect.width * magnifiedNodeMarginPct,
+                            width: viewportRect.width * magnifiedNodeSizePct,
+                            height: viewportRect.height * magnifiedNodeSizePct,
                         },
                         true,
                         true,
@@ -844,20 +995,28 @@ export class LayoutModel {
         const additionalProps: LayoutNodeAdditionalProps =
             node.id in additionalPropsMap ? additionalPropsMap[node.id] : { treeKey: "0" };
 
-        const nodeRect: Dimensions = node.id === this.treeState.rootNode.id ? boundingRect : additionalProps.rect;
+        const isRootNode = node.id === this.treeState.rootNode.id;
+        const nodeRect: Dimensions = isRootNode ? canvasRect : additionalProps.rect;
         const nodeIsRow = node.flexDirection === FlexDirection.Row;
         const nodePixels = nodeIsRow ? nodeRect.width : nodeRect.height;
         const totalChildrenSize = node.children.reduce((acc, child) => acc + getNodeSize(child), 0);
         const pixelToSizeRatio = totalChildrenSize / nodePixels;
+        const useRootColumnWidths =
+            isRootNode && nodeIsRow && rootColumnWidths != null && rootColumnWidths.length === node.children.length;
 
         let lastChildRect: Dimensions;
         const resizeHandles: ResizeHandleProps[] = [];
         node.children.forEach((child, i) => {
             const childSize = getNodeSize(child);
+            const childWidth = nodeIsRow
+                ? useRootColumnWidths
+                    ? rootColumnWidths[i]
+                    : childSize / pixelToSizeRatio
+                : nodeRect.width;
             const rect: Dimensions = {
                 top: !nodeIsRow && lastChildRect ? lastChildRect.top + lastChildRect.height : nodeRect.top,
                 left: nodeIsRow && lastChildRect ? lastChildRect.left + lastChildRect.width : nodeRect.left,
-                width: nodeIsRow ? childSize / pixelToSizeRatio : nodeRect.width,
+                width: childWidth,
                 height: nodeIsRow ? nodeRect.height : childSize / pixelToSizeRatio,
             };
             const transform = setTransform(rect);
@@ -906,10 +1065,105 @@ export class LayoutModel {
      * Gets normalized dimensions for the TileLayout container.
      * @returns The normalized dimensions for the TileLayout container.
      */
+    private lastValidBoundingRect: Dimensions | null = null;
+
     getBoundingRect: () => Dimensions = () => {
-        const boundingRect = this.displayContainerRef.current.getBoundingClientRect();
-        return { top: 0, left: 0, width: boundingRect.width, height: boundingRect.height };
+        const viewportEl = this.tileLayoutRef?.current;
+        if (viewportEl) {
+            const vw = viewportEl.clientWidth || viewportEl.getBoundingClientRect().width;
+            const vh = viewportEl.clientHeight || viewportEl.getBoundingClientRect().height;
+            if (vw > 0 && vh > 0) {
+                this.lastValidBoundingRect = { top: 0, left: 0, width: vw, height: vh };
+                return this.lastValidBoundingRect;
+            }
+        }
+        const boundingRect = this.displayContainerRef.current?.getBoundingClientRect();
+        if (boundingRect && boundingRect.width > 0 && boundingRect.height > 0) {
+            this.lastValidBoundingRect = { top: 0, left: 0, width: boundingRect.width, height: boundingRect.height };
+            return this.lastValidBoundingRect;
+        }
+        if (this.lastValidBoundingRect) {
+            return this.lastValidBoundingRect;
+        }
+        return {
+            top: 0,
+            left: 0,
+            width: boundingRect?.width || window.innerWidth || 1,
+            height: boundingRect?.height || window.innerHeight || 1,
+        };
     };
+
+    private getMinColumnWidthPx(columnNode: LayoutNode, viewportWidth: number): number {
+        let minWidth = DefaultMinColumnWidthPx;
+        walkNodes(columnNode, (candidate) => {
+            const blockId = candidate.data?.blockId;
+            if (!blockId || !this.getter) {
+                return;
+            }
+            try {
+                const block = this.getter(WOS.getTermoveObjectAtom<Block>(WOS.makeORef("block", blockId)));
+                const view = block?.meta?.view;
+                if (view && MinColumnWidthByView[view] != null) {
+                    minWidth = Math.max(minWidth, MinColumnWidthByView[view]);
+                }
+            } catch {
+                // Ignore uninitialized store in isolated tests
+            }
+        });
+        if (viewportWidth > 0) {
+            return Math.min(minWidth, Math.max(200, viewportWidth - 16));
+        }
+        return minWidth;
+    }
+
+    scrollNodeIntoView(nodeId: string, behavior: ScrollBehavior = "smooth") {
+        const scrollEl = this.tileLayoutRef?.current;
+        if (!scrollEl) {
+            return;
+        }
+        const addlProps = this.getter?.(this.additionalProps);
+        const rect = addlProps?.[nodeId]?.rect;
+        if (!rect) {
+            return;
+        }
+        const viewLeft = scrollEl.scrollLeft;
+        const viewWidth = scrollEl.clientWidth;
+        if (viewWidth <= 0 || scrollEl.scrollWidth <= viewWidth + 1) {
+            return;
+        }
+        const nodeLeft = rect.left;
+        const nodeRight = rect.left + rect.width;
+        if (nodeLeft < viewLeft) {
+            scrollEl.scrollTo({ left: Math.max(0, nodeLeft), behavior });
+        } else if (nodeRight > viewLeft + viewWidth) {
+            scrollEl.scrollTo({ left: Math.max(0, nodeRight - viewWidth), behavior });
+        }
+    }
+
+    resetColumnWidths() {
+        this.extraCanvasWidthPx = 0;
+        const rootNode = this.treeState?.rootNode;
+        if (rootNode?.flexDirection === FlexDirection.Row && (rootNode.children?.length ?? 0) > 1) {
+            const weights = rootNode.children.map((col) => {
+                const minPx = this.getMinColumnWidthPx(col, 1400);
+                return minPx;
+            });
+            const weightSum = weights.reduce((s, w) => s + w, 0) || 1;
+            const resizeAction: LayoutTreeResizeNodeAction = {
+                type: LayoutTreeActionType.ResizeNode,
+                resizeOperations: rootNode.children.map((col, idx) => ({
+                    nodeId: col.id,
+                    size: (weights[idx] / weightSum) * 100,
+                })),
+            };
+            this.treeReducer(resizeAction);
+            if (this.focusedNodeId) {
+                this.scrollNodeIntoView(this.focusedNodeId);
+            }
+        } else {
+            this.updateTree();
+        }
+    }
 
     /**
      * The id of the focused node in the layout.
@@ -1234,7 +1488,10 @@ export class LayoutModel {
      * @param nodeId The id of the node that is being focused.
      */
     focusNode(nodeId: string) {
-        if (this.focusedNodeId === nodeId) return;
+        if (this.focusedNodeId === nodeId) {
+            this.scrollNodeIntoView(nodeId);
+            return;
+        }
         let layoutNode = findNode(this.treeState?.rootNode, nodeId);
         if (!layoutNode) {
             const ephemeralNode = this.getter(this.ephemeralNode);
@@ -1251,6 +1508,7 @@ export class LayoutModel {
         };
 
         this.treeReducer(action);
+        this.scrollNodeIntoView(nodeId);
     }
 
     focusFirstNode() {
@@ -1353,6 +1611,7 @@ export class LayoutModel {
         if (nodeId === this.magnifiedNodeId) {
             this.magnifyNodeToggle(nodeId);
         }
+        this.extraCanvasWidthPx = 0;
         const deleteAction: LayoutTreeDeleteNodeAction = {
             type: LayoutTreeActionType.DeleteNode,
             nodeId: nodeId,
@@ -1427,10 +1686,11 @@ export class LayoutModel {
             ? magnifiedNodeSizePct * magnifiedNodeSizePct
             : magnifiedNodeSizePct;
         const ephemeralNodeMarginPct = (1 - ephemeralNodeSizePct) / 2;
+        const scrollLeft = this.tileLayoutRef?.current?.scrollLeft ?? 0;
         const transform = setTransform(
             {
                 top: boundingRect.height * ephemeralNodeMarginPct,
-                left: boundingRect.width * ephemeralNodeMarginPct,
+                left: scrollLeft + boundingRect.width * ephemeralNodeMarginPct,
                 width: boundingRect.width * ephemeralNodeSizePct,
                 height: boundingRect.height * ephemeralNodeSizePct,
             },
@@ -1457,6 +1717,11 @@ export class LayoutModel {
      * Callback that is invoked when the TileLayout container is being resized.
      */
     onContainerResize = () => {
+        const el = this.tileLayoutRef?.current ?? this.displayContainerRef.current;
+        const rect = el?.getBoundingClientRect();
+        if (!rect || rect.width <= 0 || rect.height <= 0) {
+            return;
+        }
         this.updateTree();
         this.setter(this.isContainerResizing, true);
         this.stopContainerResizing();
@@ -1487,6 +1752,11 @@ export class LayoutModel {
             const addlProps = this.getter(this.additionalProps);
             const pixelToSizeRatio = addlProps[resizeHandle.parentNodeId]?.pixelToSizeRatio;
             if (beforeNode && afterNode && pixelToSizeRatio) {
+                const isRootRow =
+                    parentIsRow &&
+                    parentNode.id === this.treeState.rootNode?.id &&
+                    (parentNode.children?.length ?? 0) > 1;
+                const viewportRect = this.getBoundingRect();
                 this.resizeContext = {
                     handleId: resizeHandle.id,
                     displayContainerRect: this.displayContainerRef.current?.getBoundingClientRect(),
@@ -1496,6 +1766,22 @@ export class LayoutModel {
                     beforeNodeStartSize: beforeNode.size,
                     afterNodeStartSize: afterNode.size,
                     pixelToSizeRatio,
+                    isRootRow,
+                    handleIndex: resizeHandle.parentIndex,
+                    rootChildIds: isRootRow ? parentNode.children.map((c) => c.id) : undefined,
+                    rootStartWidthsPx: isRootRow
+                        ? parentNode.children.map(
+                              (c) => addlProps[c.id]?.rect?.width ?? this.getMinColumnWidthPx(c, viewportRect.width)
+                          )
+                        : undefined,
+                    rootMinWidthsPx: isRootRow
+                        ? parentNode.children.map((c) => this.getMinColumnWidthPx(c, viewportRect.width))
+                        : undefined,
+                    rootTotalStartSize: isRootRow
+                        ? parentNode.children.reduce((sum, c) => sum + (c.size || DefaultNodeSize), 0)
+                        : undefined,
+                    startExtraCanvasPx: this.extraCanvasWidthPx || 0,
+                    viewportWidthPx: viewportRect.width,
                 };
             } else {
                 console.error(
@@ -1508,6 +1794,61 @@ export class LayoutModel {
         const clientPoint = parentIsRow
             ? x - this.resizeContext.displayContainerRect?.left
             : y - this.resizeContext.displayContainerRect?.top;
+
+        if (
+            this.resizeContext.isRootRow &&
+            this.resizeContext.rootChildIds &&
+            this.resizeContext.rootStartWidthsPx &&
+            this.resizeContext.rootMinWidthsPx &&
+            this.resizeContext.handleIndex != null
+        ) {
+            const deltaPx = clientPoint - this.resizeContext.resizeHandleStartPx;
+            const beforeIdx = this.resizeContext.handleIndex;
+            const afterIdx = beforeIdx + 1;
+            const nextWidths = [...this.resizeContext.rootStartWidthsPx];
+            const beforeStart = nextWidths[beforeIdx];
+            const afterStart = nextWidths[afterIdx];
+            const beforeMin = this.resizeContext.rootMinWidthsPx[beforeIdx];
+            const afterMin = this.resizeContext.rootMinWidthsPx[afterIdx];
+            const startExtra = this.resizeContext.startExtraCanvasPx ?? 0;
+            let nextExtra = startExtra;
+
+            if (deltaPx >= 0) {
+                const maxGrow = Math.max(0, (this.resizeContext.viewportWidthPx ?? 1200) * 0.85 - beforeStart + 400);
+                const clampedDelta = Math.min(deltaPx, maxGrow);
+                const shrinkAfter = Math.min(clampedDelta, Math.max(0, afterStart - afterMin));
+                const growCanvas = clampedDelta - shrinkAfter;
+                nextWidths[beforeIdx] = beforeStart + clampedDelta;
+                nextWidths[afterIdx] = afterStart - shrinkAfter;
+                nextExtra = startExtra + growCanvas;
+            } else {
+                const wantShrink = Math.min(-deltaPx, Math.max(0, beforeStart - beforeMin));
+                const reduceCanvas = Math.min(wantShrink, startExtra);
+                const growAfter = wantShrink - reduceCanvas;
+                nextWidths[beforeIdx] = beforeStart - wantShrink;
+                nextWidths[afterIdx] = afterStart + growAfter;
+                nextExtra = startExtra - reduceCanvas;
+            }
+
+            this.extraCanvasWidthPx = Math.max(0, nextExtra);
+            const totalWidth = nextWidths.reduce((sum, w) => sum + w, 0) || 1;
+            const totalSize = this.resizeContext.rootTotalStartSize || 100;
+            const resizeAction: LayoutTreeResizeNodeAction = {
+                type: LayoutTreeActionType.ResizeNode,
+                resizeOperations: this.resizeContext.rootChildIds.map((nodeId, idx) => ({
+                    nodeId,
+                    size: (nextWidths[idx] / totalWidth) * totalSize,
+                })),
+            };
+            const setPendingAction: LayoutTreeSetPendingAction = {
+                type: LayoutTreeActionType.SetPendingAction,
+                action: resizeAction,
+            };
+            this.treeReducer(setPendingAction);
+            this.updateTree(false);
+            return;
+        }
+
         const clientDiff = (this.resizeContext.resizeHandleStartPx - clientPoint) * this.resizeContext.pixelToSizeRatio;
         const minNodeSize = MinNodeSizePx * this.resizeContext.pixelToSizeRatio;
         const beforeNodeSize = this.resizeContext.beforeNodeStartSize - clientDiff;

@@ -103,5 +103,5 @@ func (ws *WshServer) GitWorkCommand(ctx context.Context, data string) (string, e
 		out, _ := json.Marshal(gitwork.Response{Data: draft})
 		return string(out), nil
 	}
-	return gitwork.JSON(ctx, data), nil
+	return gitwork.JSON(ctx, gitops.NormalizeWorkRequestJSON(data)), nil
 }

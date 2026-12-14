@@ -427,6 +427,8 @@ type ConnKeywords struct {
 	SshProxyJump                    []string `json:"ssh:proxyjump,omitempty"`
 	SshUserKnownHostsFile           []string `json:"ssh:userknownhostsfile,omitempty"`
 	SshGlobalKnownHostsFile         []string `json:"ssh:globalknownhostsfile,omitempty"`
+
+	RelayEndpoint *string `json:"relay:endpoint,omitempty"`
 }
 
 func DefaultBoolPtr(arg *bool, def bool) bool {

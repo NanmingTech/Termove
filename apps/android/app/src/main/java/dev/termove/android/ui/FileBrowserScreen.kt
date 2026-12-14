@@ -40,6 +40,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.termove.android.files.FileBrowserController
 import dev.termove.android.files.FileEntry
+import dev.termove.android.remote.RelayProfiles
+import dev.termove.android.remote.RemoteConnection
+import dev.termove.android.remote.RemoteConnections
 import dev.termove.android.terminal.TerminalWorkspace
 import java.io.File
 
@@ -49,7 +52,14 @@ private fun entryDetails(entry: FileEntry): String {
 }
 
 @Composable
-fun FileBrowserScreen(workspace: TerminalWorkspace, onTerminal: () -> Unit, onGit: (File) -> Unit, navigationEnabled: Boolean = true) {
+fun FileBrowserScreen(
+    workspace: TerminalWorkspace,
+    onTerminal: () -> Unit,
+    onGit: (File) -> Unit,
+    navigationEnabled: Boolean = true,
+    onOpenRemoteSsh: ((RemoteConnection) -> Unit)? = null,
+    onOpenRemoteRelay: ((String) -> Unit)? = null,
+) {
     val uiResources = androidx.compose.ui.platform.LocalContext.current.resources
     val browser = workspace.files
     val context = LocalContext.current
@@ -150,6 +160,8 @@ fun FileBrowserScreen(workspace: TerminalWorkspace, onTerminal: () -> Unit, onGi
             if (!browser.showingLocations && browser.moreEntries) QuietButton(onClick = browser::more) { Text("已浏览 ${browser.entries.size} 项 · 加载更多") }
             if (!browser.showingLocations && search != null) OutlinedTextField(search.orEmpty(), { search = it }, label = { Text(stringResource(R.string.mobile_search_loaded_files)) },
                 singleLine = true, trailingIcon = { QuietButton(onClick = { search = null }) { Text(stringResource(R.string.mobile_close)) } })
+            val savedSshHosts = remember(browser.showingLocations) { RemoteConnections(context, browser.home).load() }
+            val savedRelayOrigins = remember(browser.showingLocations) { RelayProfiles(context.applicationContext).addresses() }
             if (browser.showingLocations) LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
                     LocationCard("手机存储", if (browser.storageAllowed) "已授权" else "未授权") {
@@ -162,6 +174,23 @@ fun FileBrowserScreen(workspace: TerminalWorkspace, onTerminal: () -> Unit, onGi
                     LocationCard(location.label, "存储卡或 USB · 原文件") { browser.openLocal(location.root) }
                 }
                 item { LocationCard("Termove 文件", "本机") { browser.openLocal(browser.home) } }
+                if (savedSshHosts.isNotEmpty() || savedRelayOrigins.isNotEmpty()) {
+                    item {
+                        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                        Text(stringResource(R.string.mobile_remote_hosts), style = MaterialTheme.typography.titleSmall)
+                    }
+                    items(savedSshHosts, key = { "ssh-${it.id}" }) { host ->
+                        val platformBadge = if (host.platform == "windows") "Windows · SSH" else "${uiResources.getString(R.string.mobile_ssh_host)} · ${host.endpoint}"
+                        LocationCard(host.label, platformBadge) {
+                            onOpenRemoteSsh?.invoke(host)
+                        }
+                    }
+                    items(savedRelayOrigins, key = { "relay-$it" }) { origin ->
+                        LocationCard(origin.removePrefix("https://"), stringResource(R.string.mobile_personal_relay)) {
+                            onOpenRemoteRelay?.invoke(origin)
+                        }
+                    }
+                }
                 item {
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
                     Text(stringResource(R.string.mobile_other_sources), style = MaterialTheme.typography.titleSmall)

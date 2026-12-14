@@ -69,6 +69,8 @@ contextBridge.exposeInMainWorld("api", {
     closeTab: (workspaceId, tabId, confirmClose) => ipcRenderer.invoke("close-tab", workspaceId, tabId, confirmClose),
     setWindowInitStatus: (status) => ipcRenderer.send("set-window-init-status", status),
     onTermoveInit: (callback) => ipcRenderer.on("wave-init", (_event, initOpts) => callback(initOpts)),
+    onTabClosed: (callback) => ipcRenderer.on("wave-tab-closed", (_event, tabId) => callback(tabId)),
+    onClearTabCache: (callback) => ipcRenderer.on("wave-clear-tab-cache", (_event, activeTabId) => callback(activeTabId)),
     onBuilderInit: (callback) => ipcRenderer.on("builder-init", (_event, initOpts) => callback(initOpts)),
     sendLog: (log) => ipcRenderer.send("fe-log", log),
     onQuicklook: (filePath: string) => ipcRenderer.send("quicklook", filePath),
@@ -93,7 +95,9 @@ contextBridge.exposeInMainWorld("api", {
 // Custom event for "new-window"
 ipcRenderer.on("webview-new-window", (e, webContentsId, details) => {
     const event = new CustomEvent("new-window", { detail: details });
-    document.getElementById("webview").dispatchEvent(event);
+    const target =
+        document.querySelector(`webview[data-webcontentsid="${webContentsId}"]`) ?? document.getElementById("webview");
+    target?.dispatchEvent(event);
 });
 
 ipcRenderer.on("webcontentsid-from-blockid", (e, blockId, responseCh) => {

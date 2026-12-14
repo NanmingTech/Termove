@@ -29,6 +29,7 @@ struct HostScreen: View {
   @State private var prompt: Prompt?
   @State private var coverLinkPrompt: URL?
   @State private var terminalCoverPresented = false
+  @State private var hostFilesOpen = false
   @Environment(\.scenePhase) private var phase
   @Environment(\.horizontalSizeClass) private var sizeClass
   @State private var columns = NavigationSplitViewVisibility.all
@@ -89,6 +90,7 @@ struct HostScreen: View {
       credentialOrigin = endpoint
       sessions = found
       relay = client
+      UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
       openPending()
     } catch { self.error = error.localizedDescription }
   }
@@ -244,6 +246,11 @@ struct HostScreen: View {
     .onOpenURL { url in
       handleIncomingURL(url)
     }
+    .fullScreenCover(isPresented: $hostFilesOpen) {
+      if let relay {
+        FilesScreen(relay: relay)
+      }
+    }
   }
 
   var hostList: some View {
@@ -252,6 +259,11 @@ struct HostScreen: View {
           Section("Connected host") {
             Label((hosts[relay.origin.absoluteString] ?? relay.origin.absoluteString), systemImage: "desktopcomputer")
             Text(relay.origin.absoluteString).font(.caption)
+            Button {
+              hostFilesOpen = true
+            } label: {
+              Label("Browse host files", systemImage: "folder")
+            }.accessibilityIdentifier("host-files")
             Button("Change host") {
               prompt = .leave
             }.accessibilityIdentifier("change-host")
@@ -474,6 +486,8 @@ struct HostScreen: View {
 
 struct PreviewScreen: View {
   @State private var gitOpen = false
+  @State private var filesOpen = false
+  @State private var pendingInsertedPath = ""
   let relay: Relay
   let session: RemoteSession
   var close: (() -> Void)? = nil
@@ -540,7 +554,10 @@ struct PreviewScreen: View {
           ).textSelection(.enabled).accessibilityIdentifier("preview-output").id("output")
         }.onAppear { proxy.scrollTo("output", anchor: .bottomLeading) }
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        Button("Git") { gitOpen = true }.accessibilityIdentifier("session-git")
+        HStack(spacing: 12) {
+          Button("Files") { filesOpen = true }.accessibilityIdentifier("session-files")
+          Button("Git") { gitOpen = true }.accessibilityIdentifier("session-git")
+        }
         Button("Refresh preview") { Task { await preview() } }.accessibilityIdentifier("refresh-preview")
         if session.running {
           Button("Take control") { Task { await reviewTakeover() } }
@@ -568,11 +585,24 @@ struct PreviewScreen: View {
         Text("Current controller: \(takeoverController). Taking control disconnects any active controller. The task keeps running.")
       }
       .fullScreenCover(isPresented: $gitOpen) { GitScreen(relay: relay, session: session) }
+      .fullScreenCover(isPresented: $filesOpen) {
+        FilesScreen(
+          relay: relay,
+          session: session,
+          onInsertPath: session.running
+            ? { path in
+              pendingInsertedPath = path
+              Task { await reviewTakeover() }
+            }
+            : nil
+        )
+      }
       .fullScreenCover(isPresented: $attached) {
         NavigationStack {
           TerminalScreen(
             relay: relay,
             session: session,
+            initialDraft: pendingInsertedPath,
             incomingLink: $incomingLink,
             onConfirmLink: { url in
               attached = false
@@ -581,7 +611,7 @@ struct PreviewScreen: View {
               onConfirmLink?(url)
             }
           )
-        }
+        }.onAppear { pendingInsertedPath = "" }
       }
       .alert(
         "Open this pairing link?",

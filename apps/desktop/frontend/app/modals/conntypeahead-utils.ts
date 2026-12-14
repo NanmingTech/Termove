@@ -8,7 +8,8 @@ export const ConnectionChangeTimeoutMs = 60 * 60 * 1000;
 export function formatConnEndpoint(connConfig?: ConnKeywords): string {
     const rawHost = connConfig?.["ssh:hostname"]?.trim();
     if (!rawHost) {
-        return "";
+        const relayEndpoint = connConfig?.["relay:endpoint"]?.trim();
+        return relayEndpoint || "";
     }
     const cleanHost = rawHost.replace(/^\[|\]$/g, "");
     const formattedHost = cleanHost.includes(":") ? `[${cleanHost}]` : cleanHost;

@@ -16,11 +16,13 @@ import {
     setWasActive,
     setWasInFg,
 } from "./emain-activity";
+import { emainText } from "./emain-i18n";
 import { log } from "./emain-log";
 import { getElectronAppBasePath, isDev, unamePlatform } from "./emain-platform";
-import { getOrCreateWebViewForTab, getTermoveTabView, getTermoveTabViewByWebContentsId, TermoveTabView } from "./emain-tabview";
+import { getOrCreateWebViewForTab, getTermoveTabViewByWebContentsId, TermoveTabView } from "./emain-tabview";
 import { delay, ensureBoundsAreVisible, waveKeyToElectronKey } from "./emain-util";
 import { ElectronWshClient } from "./emain-wsh";
+import { cleanupRemoteToolsForClosedTab } from "./remote-tools";
 import { updater } from "./updater";
 
 const DevInitTimeoutMs = 5000;
@@ -320,10 +322,13 @@ export class TermoveBrowserWindow extends BaseWindow {
                         if (isNonEmptyUnsavedWorkspace(workspace)) {
                             const choice = dialog.showMessageBoxSync(this, {
                                 type: "question",
-                                buttons: ["Cancel", "Close Window"],
-                                title: "Confirm",
-                                message:
+                                buttons: [emainText("Cancel", "取消", fullConfig), emainText("Close Window", "关闭窗口", fullConfig)],
+                                title: emainText("Confirm", "确认", fullConfig),
+                                message: emainText(
                                     "Window has unsaved tabs, closing window will delete existing tabs.\n\nContinue?",
+                                    "窗口包含未保存的标签页，关闭窗口将删除现有标签页。\n\n是否继续？",
+                                    fullConfig
+                                ),
                             });
                             if (choice === 0) {
                                 return;
@@ -365,14 +370,25 @@ export class TermoveBrowserWindow extends BaseWindow {
         setTimeout(() => globalEvents.emit("windows-updated"), 50);
     }
 
+    private getUniqueTabViews(): Set<TermoveTabView> {
+        const views = new Set<TermoveTabView>(this.allLoadedTabViews.values());
+        if (this.activeTabView) {
+            views.add(this.activeTabView);
+        }
+        return views;
+    }
+
     private closeAllDevTools() {
-        for (const tabView of this.allLoadedTabViews.values()) {
-            if (tabView.webContents?.isDevToolsOpened()) {
+        const views = this.getUniqueTabViews();
+        for (const tabView of views) {
+            if (!tabView.isDestroyed && tabView.webContents && !tabView.webContents.isDestroyed() && tabView.webContents.isDevToolsOpened()) {
                 tabView.webContents.closeDevTools();
             }
         }
         const tabViewIds = new Set(
-            [...this.allLoadedTabViews.values()].map((tv) => tv.webContents?.id).filter((id) => id != null)
+            [...views]
+                .filter((tv) => !tv.isDestroyed && tv.webContents && !tv.webContents.isDestroyed())
+                .map((tv) => tv.webContents.id)
         );
         for (const wc of webContents.getAllWebContents()) {
             if (wc.getType() === "webview" && tabViewIds.has(wc.hostWebContents?.id)) {
@@ -384,11 +400,27 @@ export class TermoveBrowserWindow extends BaseWindow {
     }
 
     private removeAllChildViews() {
-        for (const tabView of this.allLoadedTabViews.values()) {
+        for (const tabView of this.getUniqueTabViews()) {
             if (!this.isDestroyed()) {
-                this.contentView.removeChildView(tabView);
+                try {
+                    this.contentView.removeChildView(tabView);
+                } catch {}
             }
             tabView?.destroy();
+        }
+        this.activeTabView = null;
+        this.allLoadedTabViews.clear();
+    }
+
+    async hasWorkspaceTab(tabId: string): Promise<boolean> {
+        if (!tabId || this.isDestroyed()) {
+            return false;
+        }
+        try {
+            const ws = await WorkspaceService.GetWorkspace(this.workspaceId);
+            return Boolean(ws?.tabids?.includes(tabId));
+        } catch {
+            return false;
         }
     }
 
@@ -483,35 +515,40 @@ export class TermoveBrowserWindow extends BaseWindow {
     }
 
     private async setTabViewIntoWindow(tabView: TermoveTabView, tabInitialized: boolean, primaryStartupTab = false) {
-        if (this.activeTabView == tabView) {
-            return;
-        }
         const oldActiveView = this.activeTabView;
         tabView.isActiveTab = true;
-        if (oldActiveView != null) {
+        if (oldActiveView != null && oldActiveView !== tabView) {
             oldActiveView.isActiveTab = false;
         }
         this.activeTabView = tabView;
         this.allLoadedTabViews.set(tabView.waveTabId, tabView);
         if (!tabInitialized) {
-            console.log("initializing a new tab", primaryStartupTab ? "(primary startup)" : "");
+            console.log("initializing window tab view", tabView.waveTabId, primaryStartupTab ? "(primary startup)" : "");
             await this.initializeTab(tabView, primaryStartupTab);
             this.finalizePositioning();
         } else {
-            console.log("reusing an existing tab, calling wave-init", tabView.waveTabId);
-            tabView.webContents.send("wave-init", tabView.savedInitOpts); // reinit
+            const clientId = await getClientId();
+            const switchOpts: TermoveInitOpts = {
+                tabId: tabView.waveTabId,
+                clientId,
+                windowId: this.waveWindowId,
+                activate: true,
+            };
+            tabView.savedInitOpts = { ...switchOpts, activate: false };
+            console.log("switching tab inside window renderer", tabView.waveTabId);
+            tabView.webContents.send("wave-init", switchOpts);
             this.finalizePositioning();
         }
 
-        // something is causing the new tab to lose focus so it requires manual refocusing
+        // Ensure focus stays on the active WebContentsView
         tabView.webContents.focus();
         setTimeout(() => {
-            if (tabView.webContents && this.activeTabView == tabView && !tabView.webContents.isFocused()) {
+            if (tabView.webContents && !tabView.webContents.isDestroyed() && this.activeTabView == tabView && !tabView.webContents.isFocused()) {
                 tabView.webContents.focus();
             }
         }, 10);
         setTimeout(() => {
-            if (tabView.webContents && this.activeTabView == tabView && !tabView.webContents.isFocused()) {
+            if (tabView.webContents && !tabView.webContents.isDestroyed() && this.activeTabView == tabView && !tabView.webContents.isFocused()) {
                 tabView.webContents.focus();
             }
         }, 30);
@@ -523,7 +560,7 @@ export class TermoveBrowserWindow extends BaseWindow {
         }
         const curBounds = this.getContentBounds();
         this.activeTabView?.positionTabOnScreen(curBounds);
-        for (const tabView of this.allLoadedTabViews.values()) {
+        for (const tabView of this.getUniqueTabViews()) {
             if (tabView == this.activeTabView) {
                 continue;
             }
@@ -584,18 +621,24 @@ export class TermoveBrowserWindow extends BaseWindow {
                         }
                         break;
                     case "closetab": {
-                        tabId = entry.tabId;
-                        const rtn = await WorkspaceService.CloseTab(this.workspaceId, tabId, true);
+                        const closedTabId = entry.tabId;
+                        const rtn = await WorkspaceService.CloseTab(this.workspaceId, closedTabId, true);
                         if (rtn == null) {
                             console.log(
                                 "[error] closeTab: no return value",
-                                tabId,
+                                closedTabId,
                                 this.workspaceId,
                                 this.waveWindowId
                             );
                             return;
                         }
-                        this.removeTabViewLater(tabId, 1000);
+                        this.allLoadedTabViews.delete(closedTabId);
+                        if (this.activeTabView && !this.activeTabView.isDestroyed && !this.activeTabView.webContents.isDestroyed()) {
+                            cleanupRemoteToolsForClosedTab(this.activeTabView.webContents.id, closedTabId);
+                            if (!rtn.closewindow) {
+                                this.activeTabView.notifyTabClosed(closedTabId);
+                            }
+                        }
                         if (rtn.closewindow) {
                             this.close();
                             return;
@@ -655,15 +698,20 @@ export class TermoveBrowserWindow extends BaseWindow {
             console.log("cannot remove active tab", tabId, this.waveWindowId);
             return;
         }
-        const tabView = this.allLoadedTabViews.get(tabId);
-        if (tabView == null) {
-            console.log("removeTabView -- tabView not found", tabId, this.waveWindowId);
-            // the tab was never loaded, so just return
+        this.allLoadedTabViews.delete(tabId);
+        if (!force && this.activeTabView && !this.activeTabView.isDestroyed) {
+            this.activeTabView.notifyTabClosed(tabId);
             return;
         }
-        this.contentView.removeChildView(tabView);
-        this.allLoadedTabViews.delete(tabId);
-        tabView.destroy();
+        if (force && this.activeTabView) {
+            if (!this.isDestroyed()) {
+                try {
+                    this.contentView.removeChildView(this.activeTabView);
+                } catch {}
+            }
+            this.activeTabView.destroy();
+            this.activeTabView = null;
+        }
     }
 
     destroy() {
@@ -675,10 +723,26 @@ export class TermoveBrowserWindow extends BaseWindow {
 
 export function getTermoveWindowByTabId(tabId: string): TermoveBrowserWindow {
     for (const ww of waveWindowMap.values()) {
-        if (ww.allLoadedTabViews.has(tabId)) {
+        if (ww.activeTabView?.waveTabId === tabId || ww.activeTabView?.hasLoadedTab(tabId) || ww.allLoadedTabViews.has(tabId)) {
             return ww;
         }
     }
+}
+
+export async function findTermoveWindowForTabId(tabId: string): Promise<TermoveBrowserWindow> {
+    if (!tabId) {
+        return null;
+    }
+    const loadedMatch = getTermoveWindowByTabId(tabId);
+    if (loadedMatch && !loadedMatch.isDestroyed() && (await loadedMatch.hasWorkspaceTab(tabId))) {
+        return loadedMatch;
+    }
+    for (const ww of waveWindowMap.values()) {
+        if (!ww.isDestroyed() && (await ww.hasWorkspaceTab(tabId))) {
+            return ww;
+        }
+    }
+    return null;
 }
 
 export function getTermoveWindowByWebContentsId(webContentsId: number): TermoveBrowserWindow {
@@ -689,7 +753,7 @@ export function getTermoveWindowByWebContentsId(webContentsId: number): TermoveB
     if (tabView == null) {
         return null;
     }
-    return getTermoveWindowByTabId(tabView.waveTabId);
+    return getTermoveWindowById(tabView.waveWindowId) ?? getTermoveWindowByTabId(tabView.waveTabId);
 }
 
 export function getTermoveWindowById(windowId: string): TermoveBrowserWindow {
@@ -776,16 +840,27 @@ ipcMain.handle("close-tab", async (event, workspaceId: string, tabId: string, co
         console.log(`close-tab: no window found for workspace ws=${workspaceId} tab=${tabId}`);
         return false;
     }
-    const contents = getTermoveTabView(tabId)?.webContents;
-    const dirty = contents && !contents.isDestroyed() && !(await contents.executeJavaScript('window.dispatchEvent(new Event("termove-check-drafts", {cancelable:true}))'));
+    const tabView = ww.activeTabView;
+    const contents = tabView?.webContents;
+    const tabJson = JSON.stringify(tabId);
+    const dirty =
+        Boolean(tabView?.hasLoadedTab(tabId)) &&
+        Boolean(contents && !contents.isDestroyed()) &&
+        Boolean(
+            await contents.executeJavaScript(
+                `Boolean(window.__termoveHasUnsavedTabEdits ? window.__termoveHasUnsavedTabEdits(${tabJson}) : !window.dispatchEvent(new CustomEvent("termove-check-drafts", { cancelable: true, detail: { tabId: ${tabJson} } })))`
+            )
+        );
     if (confirmClose || dirty) {
         const choice = dialog.showMessageBoxSync(ww, {
             type: "question",
             defaultId: dirty ? 0 : 1,
-            cancelId: 0, // Esc activates "Cancel"
-            buttons: ["Cancel", "Close Tab"],
-            title: "Confirm",
-            message: dirty ? "Discard unsaved edits and close this tab?" : "Are you sure you want to close this tab?",
+            cancelId: 0,
+            buttons: [emainText("Cancel", "取消"), emainText("Close Tab", "关闭标签页")],
+            title: emainText("Confirm", "确认"),
+            message: dirty
+                ? emainText("Discard unsaved edits and close this tab?", "放弃未保存的编辑并关闭此标签页？")
+                : emainText("Are you sure you want to close this tab?", "确定要关闭此标签页吗？"),
         });
         if (choice === 0) {
             return false;
@@ -833,9 +908,18 @@ ipcMain.on("delete-workspace", (event, workspaceId) => {
 
         const choice = dialog.showMessageBoxSync(this, {
             type: "question",
-            buttons: ["Cancel", "Delete Workspace"],
-            title: "Confirm",
-            message: workspaceList.length <= 1 ? "Delete the last saved workspace and its tabs? The workspace window may close." : "Delete this workspace and all its tabs and panels?",
+            buttons: [emainText("Cancel", "取消"), emainText("Delete Workspace", "删除工作区")],
+            title: emainText("Confirm", "确认"),
+            message:
+                workspaceList.length <= 1
+                    ? emainText(
+                          "Delete the last saved workspace and its tabs? The workspace window may close.",
+                          "删除最后一个已保存的工作区及其标签页？工作区窗口可能会关闭。"
+                      )
+                    : emainText(
+                          "Delete this workspace and all its tabs and panels?",
+                          "删除此工作区及其所有标签页和面板？"
+                      ),
         });
         if (choice === 0) {
             console.log("user cancelled workspace delete", workspaceId, ww?.waveWindowId);

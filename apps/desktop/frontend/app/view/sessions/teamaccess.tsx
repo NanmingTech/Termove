@@ -152,7 +152,17 @@ export function TeamAccess({
                             onFocus={(e) => e.currentTarget.select()}
                         />
                     </label>
-                    <button className={button} onClick={() => navigator.clipboard.writeText(inv.url).then(() => setReceipt("Invitation copied")).catch(e => setError(String(e)))}>{ui("Copy invitation", "复制邀请")}</button>
+                    <button
+                        className={button}
+                        onClick={() =>
+                            navigator.clipboard
+                                .writeText(inv.url)
+                                .then(() => setReceipt(ui("Invitation copied", "邀请链接已复制")))
+                                .catch((e) => setError(String(e)))
+                        }
+                    >
+                        {ui("Copy invitation", "复制邀请")}
+                    </button>
                     <details>
                         <summary className={button}>{ui("How a remote guest connects", "远程访客如何连接")}</summary>
                         <p>{ui("The guest signs in to a separate SSH account on this host and keeps this tunnel open, then opens the invitation in a browser.", "访客通过本机上独立的 SSH 账号建立隧道，保持隧道开启，再用浏览器打开邀请。")}</p>
@@ -176,7 +186,7 @@ export function TeamAccess({
                                         onClick={() => {
                                             void navigator.clipboard
                                                 .writeText(tunnelCmd)
-                                                .then(() => setReceipt("Tunnel command copied"))
+                                                .then(() => setReceipt(ui("Tunnel command copied", "隧道命令已复制")))
                                                 .catch((e) => setError(String(e)));
                                         }}
                                     >
@@ -186,18 +196,45 @@ export function TeamAccess({
                             );
                         })()}
                     </details>
-                    {inv.closed ? <p>{ui("Closed to new applications. Admitted members keep their current role.", "已停止接受新申请，已批准成员保留当前权限。")}</p> :
-                        <button className={button} disabled={busy} onClick={() => setConfirm({ command: { action: "close-applications", id: inv.id }, prompt: "Close this invitation to new applications? Current members keep their access." })}>{ui("Close new applications", "停止接受新申请")}</button>}
+                    {inv.closed ? (
+                        <p>
+                            {ui(
+                                "Closed to new applications. Admitted members keep their current role.",
+                                "已停止接受新申请，已批准成员保留当前权限。"
+                            )}
+                        </p>
+                    ) : (
+                        <button
+                            className={button}
+                            disabled={busy}
+                            onClick={() =>
+                                setConfirm({
+                                    command: { action: "close-applications", id: inv.id },
+                                    prompt: ui(
+                                        "Close this invitation to new applications? Current members keep their access.",
+                                        "停止此邀请接受新的加入申请吗？现有成员仍保留当前权限。"
+                                    ),
+                                })
+                            }
+                        >
+                            {ui("Close new applications", "停止接受新申请")}
+                        </button>
+                    )}
                     <button
                         className={button + " self-start"}
                         disabled={busy}
                         onClick={() =>
                             setConfirm({
                                 command: { action: "revoke", id: inv.id },
-                                prompt: "Revoke this invitation and disconnect all its members?",
+                                prompt: ui(
+                                    "Revoke this invitation and disconnect all its members?",
+                                    "撤销此邀请并断开其下所有成员的连接吗？"
+                                ),
                             })
                         }
-                    >{ui("Revoke invitation", "撤销邀请")}</button>
+                    >
+                        {ui("Revoke invitation", "撤销邀请")}
+                    </button>
                 </div>
             ))}
             <h4>{ui("Members", "成员")}</h4>
@@ -206,11 +243,34 @@ export function TeamAccess({
             {roster?.members?.map((m) => (
                 <div key={m.id} className="flex flex-wrap gap-3">
                     <span>
-                        {m.name} · {m.id} · {m.role}
-                        {m.requested && " · Requests control"}
+                        {m.name} · {m.id} ·{" "}
+                        {m.role === "owner"
+                            ? ui("owner", "所有者")
+                            : m.role === "controller"
+                              ? ui("controller", "控制者")
+                              : m.role === "viewer"
+                                ? ui("viewer", "只读查看")
+                                : m.role === "pending"
+                                  ? ui("pending", "待审批")
+                                  : m.role}
+                        {m.requested && ui(" · Requests control", " · 申请控制权")}
                     </span>
-                    <button className={button} onClick={() => navigator.clipboard.writeText(m.id).then(() => setReceipt("Verification code copied")).catch(e => setError(String(e)))}>{ui("Copy code", "复制核对码")}</button>
-                    {m.requested && <button className={button} disabled={busy} onClick={() => run({action: "deny-control", id: m.id})}>{ui("Decline control · keep read-only access", "拒绝本次控制，保留只读")}</button>}
+                    <button
+                        className={button}
+                        onClick={() =>
+                            navigator.clipboard
+                                .writeText(m.id)
+                                .then(() => setReceipt(ui("Verification code copied", "核对码已复制")))
+                                .catch((e) => setError(String(e)))
+                        }
+                    >
+                        {ui("Copy code", "复制核对码")}
+                    </button>
+                    {m.requested && (
+                        <button className={button} disabled={busy} onClick={() => run({ action: "deny-control", id: m.id })}>
+                            {ui("Decline control · keep read-only access", "拒绝本次控制，保留只读")}
+                        </button>
+                    )}
                     {m.role === "pending" && (
                         <button
                             className={button}
@@ -218,13 +278,17 @@ export function TeamAccess({
                             onClick={() =>
                                 setConfirm({
                                     command: { action: "admit", id: m.id },
-                                    prompt:
+                                    prompt: ui(
                                         "Confirm the guest gave you code " +
-                                        m.id +
-                                        " through a separate channel. Allow them to view this terminal?",
+                                            m.id +
+                                            " through a separate channel. Allow them to view this terminal?",
+                                        "请确认访客已通过独立渠道向您提供核对码 " + m.id + "。允许其只读查看此终端吗？"
+                                    ),
                                 })
                             }
-                        >{ui("Admit viewer", "允许查看")}</button>
+                        >
+                            {ui("Admit viewer", "允许查看")}
+                        </button>
                     )}
                     {m.requested && (
                         <button
@@ -233,16 +297,22 @@ export function TeamAccess({
                             onClick={() =>
                                 setConfirm({
                                     command: { action: "grant", id: m.id },
-                                    prompt:
+                                    prompt: ui(
                                         "Give " +
-                                        m.name +
-                                        " shell input with this account’s privileges and disconnect the current controller?",
+                                            m.name +
+                                            " shell input with this account’s privileges and disconnect the current controller?",
+                                        "授予 " + m.name + " 使用本账号权限输入终端命令的权力，并断开当前控制者吗？"
+                                    ),
                                 })
                             }
-                        >{ui("Grant control", "授予控制权")}</button>
+                        >
+                            {ui("Grant control", "授予控制权")}
+                        </button>
                     )}
                     {m.role === "controller" && (
-                        <button className={button} disabled={busy} onClick={() => run({ action: "reclaim" })}>{ui("End guest control · leave terminal available", "结束访客控制，释放终端")}</button>
+                        <button className={button} disabled={busy} onClick={() => run({ action: "reclaim" })}>
+                            {ui("End guest control · leave terminal available", "结束访客控制，释放终端")}
+                        </button>
                     )}
                     <button
                         className={button}
@@ -250,10 +320,15 @@ export function TeamAccess({
                         onClick={() =>
                             setConfirm({
                                 command: { action: "revoke", id: m.id },
-                                prompt: "Revoke this member’s current access? Close new applications as well to prevent another request.",
+                                prompt: ui(
+                                    "Revoke this member’s current access? Close new applications as well to prevent another request.",
+                                    "撤销该成员当前的访问权限吗？如需阻止其再次申请，请同时停止接受新申请。"
+                                ),
                             })
                         }
-                    >{ui("Revoke access", "撤销访问权限")}</button>
+                    >
+                        {ui("Revoke access", "撤销访问权限")}
+                    </button>
                 </div>
             ))}
             {confirm && (

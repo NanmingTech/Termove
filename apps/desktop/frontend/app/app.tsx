@@ -12,20 +12,21 @@ import { FocusManager } from "@/app/store/focusManager";
 import { GlobalModel } from "@/app/store/global-model";
 import { globalStore } from "@/app/store/jotaiStore";
 import { getTabModelByTabId, TabModelContext } from "@/app/store/tab-model";
+import { uiText, useIsUiChinese } from "@/app/store/ui-language";
 import { TermoveEnvContext } from "@/app/waveenv/waveenv";
 import { makeTermoveEnvImpl } from "@/app/waveenv/waveenvimpl";
 import { Workspace } from "@/app/workspace/workspace";
-import { getLayoutModelForStaticTab } from "@/layout/index";
+import { getLayoutModelForStaticTab, type LayoutNode } from "@/layout/index";
 import { ContextMenuModel } from "@/store/contextmenu";
 import { atoms, createBlock, getSettingsPrefixAtom, refocusNode } from "@/store/global";
 import { appHandleKeyDown, keyboardMouseDownHandler } from "@/store/keymodel";
+import { makeDebugLog } from "@/util/dlog";
 import { getElemAsStr } from "@/util/focusutil";
 import * as keyutil from "@/util/keyutil";
 import { PLATFORM } from "@/util/platformutil";
 import * as util from "@/util/util";
 import clsx from "clsx";
-import debug from "debug";
-import { Provider, useAtomValue } from "jotai";
+import { atom, Provider, useAtomValue } from "jotai";
 import "overlayscrollbars/overlayscrollbars.css";
 import { useEffect, useRef } from "react";
 import { DndProvider } from "react-dnd";
@@ -39,13 +40,18 @@ import "./app.scss";
 // tailwindsetup.css should come *after* app.scss (don't remove the newline above otherwise prettier will reorder these imports)
 import "../tailwindsetup.css";
 
-const dlog = debug("wave:app");
-const focusLog = debug("wave:focus");
+const dlog = makeDebugLog("wave:app");
+const focusLog = makeDebugLog("wave:focus");
+const NullLayoutNodeAtom = atom<LayoutNode>(null);
 const MacOSFirstClickPassthroughSelector =
     'input, textarea, select, button, a, [contenteditable="true"], [data-layout-drag-exclude="true"]';
 
-const App = ({ onFirstRender }: { onFirstRender: () => void }) => {
+const AppTabProvider = ({ children }: { children: React.ReactNode }) => {
     const tabId = useAtomValue(atoms.staticTabId);
+    return <TabModelContext.Provider value={getTabModelByTabId(tabId)}>{children}</TabModelContext.Provider>;
+};
+
+const App = ({ onFirstRender }: { onFirstRender: () => void }) => {
     const waveEnvRef = useRef(makeTermoveEnvImpl());
     useEffect(() => {
         onFirstRender();
@@ -53,9 +59,9 @@ const App = ({ onFirstRender }: { onFirstRender: () => void }) => {
     return (
         <Provider store={globalStore}>
             <TermoveEnvContext.Provider value={waveEnvRef.current}>
-                <TabModelContext.Provider value={getTabModelByTabId(tabId)}>
+                <AppTabProvider>
                     <AppInner />
-                </TabModelContext.Provider>
+                </AppTabProvider>
             </TermoveEnvContext.Provider>
         </Provider>
     );
@@ -122,18 +128,21 @@ async function handleContextMenu(e: React.MouseEvent<HTMLDivElement>) {
     }
     const menu: ContextMenuItem[] = [];
     if (canCut) {
-        menu.push({ label: "Cut", role: "cut" });
+        menu.push({ label: uiText("Cut", "剪切"), role: "cut" });
     }
     if (canCopy) {
-        menu.push({ label: "Copy", role: "copy" });
+        menu.push({ label: uiText("Copy", "复制"), role: "copy" });
     }
     if (canPaste) {
-        menu.push({ label: "Paste", role: "paste" });
+        menu.push({ label: uiText("Paste", "粘贴"), role: "paste" });
     }
     if (clipboardURL) {
         menu.push({ type: "separator" });
         menu.push({
-            label: "Open Clipboard URL (" + clipboardURL.hostname + ")",
+            label: uiText(
+                "Open Clipboard URL (" + clipboardURL.hostname + ")",
+                "打开剪贴板链接（" + clipboardURL.hostname + "）"
+            ),
             click: () => {
                 createBlock({
                     meta: {
@@ -317,7 +326,7 @@ const BadgeAutoClearing = () => {
     const tabId = useAtomValue(atoms.staticTabId);
     const documentHasFocus = useAtomValue(atoms.documentHasFocus);
     const layoutModel = getLayoutModelForStaticTab();
-    const focusedNode = useAtomValue(layoutModel.focusedNode);
+    const focusedNode = useAtomValue(layoutModel?.focusedNode ?? NullLayoutNodeAtom);
     const focusedBlockId = focusedNode?.data?.blockId;
     const badge = useAtomValue(getBlockBadgeAtom(focusedBlockId));
     const tabTransientBadge = useAtomValue(getBadgeAtom(tabId != null ? `tab:${tabId}` : null));
@@ -340,7 +349,8 @@ const BadgeAutoClearing = () => {
             if (!document.hasFocus()) {
                 return;
             }
-            const currentFocusedNode = globalStore.get(layoutModel.focusedNode);
+            const currentLayoutModel = getLayoutModelForStaticTab();
+            const currentFocusedNode = currentLayoutModel ? globalStore.get(currentLayoutModel.focusedNode) : null;
             if (currentFocusedNode?.data?.blockId === focusedBlockId) {
                 clearBadgesForBlockOnFocus(focusedBlockId);
             }
@@ -369,6 +379,7 @@ const BadgeAutoClearing = () => {
 };
 
 const AppInner = () => {
+    const isChinese = useIsUiChinese();
     const prefersReducedMotion = useAtomValue(atoms.prefersReducedMotionAtom);
     const client = useAtomValue(ClientModel.getInstance().clientAtom);
     const windowData = useAtomValue(GlobalModel.getInstance().windowDataAtom);
@@ -378,7 +389,9 @@ const AppInner = () => {
         return (
             <div className="flex flex-col w-full h-full">
                 <AppBackground />
-                <CenteredDiv>invalid configuration, client or window was not loaded</CenteredDiv>
+                <CenteredDiv>
+                    {isChinese ? "配置无效，未能加载客户端或窗口数据" : "invalid configuration, client or window was not loaded"}
+                </CenteredDiv>
             </div>
         );
     }

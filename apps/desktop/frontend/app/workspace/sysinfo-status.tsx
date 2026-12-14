@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { Tooltip } from "@/app/element/tooltip";
+import { useIsTabAndDocumentVisible } from "@/app/hook/useTabVisible";
 import { WOS } from "@/app/store/global";
+import { useIsUiChinese } from "@/app/store/ui-language";
 import { waveEventSubscribeSingle } from "@/app/store/wps";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import {
@@ -11,7 +13,7 @@ import {
     makeMetricReading,
     type DataItem,
     type MetricReading,
-} from "@/app/view/sysinfo/sysinfo";
+} from "@/app/view/sysinfo/sysinfo-model";
 import { useTermoveEnv, TermoveEnv, TermoveEnvSubset } from "@/app/waveenv/waveenv";
 import { getLayoutModelForStaticTab, type LayoutNode } from "@/layout/index";
 import { isBlank } from "@/util/util";
@@ -40,6 +42,22 @@ const StatusMetricNames: Record<string, string> = {
     "net:download": "DN",
     "net:upload": "UP",
 };
+const StatusMetricNamesZh: Record<string, string> = {
+    cpu: "CPU",
+    "mem:used": "内存",
+    "gpu:util": "GPU",
+    "gpu:memused": "显存",
+    "net:download": "下载",
+    "net:upload": "上传",
+};
+const StatusMetricTooltipNamesZh: Record<string, string> = {
+    cpu: "CPU 使用率",
+    "mem:used": "已用内存",
+    "gpu:util": "GPU 使用率",
+    "gpu:memused": "GPU 显存",
+    "net:download": "网络下载速率",
+    "net:upload": "网络上传速率",
+};
 
 export function getSysinfoStatusMetricIds(dataItem: DataItem): string[] {
     const metrics = [...CoreStatusMetrics];
@@ -62,9 +80,9 @@ export function makeSysinfoStatusReadings(
     );
 }
 
-function getShortConnName(connName: string): string {
+function getShortConnName(connName: string, isChinese: boolean): string {
     if (isBlank(connName) || connName == "local") {
-        return "local";
+        return isChinese ? "本机" : "local";
     }
     return connName;
 }
@@ -89,10 +107,17 @@ function useFocusedConnection(tabId: string, env: WorkspaceSysinfoStatusEnv): st
     return connName;
 }
 
-function SysinfoStatusMetric({ reading }: { reading: MetricReading }) {
-    const metricName = StatusMetricNames[reading.metric] ?? reading.name;
+function SysinfoStatusMetric({ reading, isChinese }: { reading: MetricReading; isChinese: boolean }) {
+    const metricName = (isChinese ? StatusMetricNamesZh[reading.metric] : StatusMetricNames[reading.metric]) ?? reading.name;
+    const tooltipMetricName = (isChinese ? StatusMetricTooltipNamesZh[reading.metric] : null) ?? reading.name;
     const isMissing = reading.value == "--";
-    const content = `${reading.name}: ${reading.value}${reading.unit ? ` ${reading.unit}` : ""}${reading.metric === "cpu" ? " · utilization across all logical CPUs" : ""}`;
+    const cpuDetail =
+        reading.metric === "cpu"
+            ? isChinese
+                ? " · 所有逻辑 CPU 核心综合利用率"
+                : " · utilization across all logical CPUs"
+            : "";
+    const content = `${tooltipMetricName}: ${reading.value}${reading.unit ? ` ${reading.unit}` : ""}${cpuDetail}`;
 
     return (
         <Tooltip content={content} placement="top" openDelay={250}>
@@ -120,6 +145,8 @@ function SysinfoStatusMetric({ reading }: { reading: MetricReading }) {
 
 function WorkspaceSysinfoStatus({ tabId }: { tabId: string }) {
     const env = useTermoveEnv<WorkspaceSysinfoStatusEnv>();
+    const isChinese = useIsUiChinese();
+    const isDocVisible = useIsTabAndDocumentVisible(null);
     const connName = useFocusedConnection(tabId, env);
     const connStatusAtom = React.useMemo(() => env.getConnStatusAtom(connName), [env, connName]);
     const connStatus = jotai.useAtomValue(connStatusAtom);
@@ -168,6 +195,9 @@ function WorkspaceSysinfoStatus({ tabId }: { tabId: string }) {
     }, [connName, env.rpc]);
 
     React.useEffect(() => {
+        if (!isDocVisible) {
+            return;
+        }
         return waveEventSubscribeSingle({
             eventType: "sysinfo",
             scope: connName,
@@ -175,14 +205,14 @@ function WorkspaceSysinfoStatus({ tabId }: { tabId: string }) {
                 applyDataItem(convertTermoveEventToDataItem(event));
             },
         });
-    }, [connName, applyDataItem]);
+    }, [connName, applyDataItem, isDocVisible]);
 
     const readings = React.useMemo(
         () => makeSysinfoStatusReadings(latestDataItem, previousDataItem, plotMeta),
         [latestDataItem, previousDataItem, plotMeta]
     );
     const isConnected = connStatus?.status == null || connStatus.status == "connected";
-    const shortConnName = getShortConnName(connName);
+    const shortConnName = getShortConnName(connName, isChinese);
 
     return (
         <div
@@ -197,7 +227,7 @@ function WorkspaceSysinfoStatus({ tabId }: { tabId: string }) {
             </div>
             <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
                 {readings.map((reading) => (
-                    <SysinfoStatusMetric key={reading.metric} reading={reading} />
+                    <SysinfoStatusMetric key={reading.metric} reading={reading} isChinese={isChinese} />
                 ))}
             </div>
         </div>

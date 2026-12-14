@@ -118,7 +118,7 @@ export function CommandTool({
                 const stoppedLocally = running.current !== id;
                 const summary = stoppedLocally
                     ? ui("Local SSH stopped; remote process status unknown", "已停止本机 SSH，远端进程状态未知")
-                    : `${result.exit === 0 ? ui("Completed", "完成") : ui("Failed", "失败")} · Exit ${result.exit}`;
+                    : `${result.exit === 0 ? ui("Completed", "完成") : ui("Failed", "失败")} · ${ui("Exit", "退出码")} ${result.exit}`;
                 const output =
                     (result.truncated ? ui("Output truncated to last 65,536 characters.\n", "输出已截断至最后 65,536 个字符。\n") : "") +
                     (result.message ?? "");

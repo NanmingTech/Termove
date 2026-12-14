@@ -120,6 +120,7 @@ def main():
     check("桌面 TypeScript", DESKTOP, ["./node_modules/.bin/tsc", "--noEmit", "--pretty", "false"])
     check("桌面开发构建", DESKTOP, ["npm", "run", "build:dev"])
     check("桌面远程运维面板渲染", DESKTOP, ["node", "scripts/check-remote-ops-panel.mjs"])
+    check("桌面跨设备文件面板渲染", DESKTOP, ["node", "scripts/check-cross-device-files.mjs"])
     print("\nMac mini 本地检查")
     for label, result in results.items():
         print(f"{label}  {result}")

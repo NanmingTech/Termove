@@ -3,6 +3,7 @@
 
 import { computeConnColorNum } from "@/app/block/blockutil";
 import { recordTEvent } from "@/app/store/global";
+import { useUiText } from "@/app/store/ui-language";
 import { useTermoveEnv } from "@/app/waveenv/waveenv";
 import { IconButton } from "@/element/iconbutton";
 import * as util from "@/util/util";
@@ -20,6 +21,7 @@ interface ConnectionButtonProps {
 export const ConnectionButton = React.memo(
     React.forwardRef<HTMLDivElement, ConnectionButtonProps>(
         ({ connection, changeConnModalAtom, isTerminalBlock }: ConnectionButtonProps, ref) => {
+            const t = useUiText();
             const waveEnv = useTermoveEnv<BlockEnv>();
             const [_connModalOpen, setConnModalOpen] = jotai.useAtom(changeConnModalAtom);
             const isLocal = util.isLocalConnName(connection);
@@ -48,10 +50,10 @@ export const ConnectionButton = React.memo(
             if (isLocal) {
                 color = "var(--color-secondary)";
                 if (connection === "local:gitbash") {
-                    titleText = "Connected to Git Bash";
+                    titleText = t("Connected to Git Bash", "已连接到 Git Bash");
                     connDisplayName = "Git Bash";
                 } else {
-                    titleText = "Connected to Local Machine";
+                    titleText = t("Connected to Local Machine", "已连接到本机");
                     if (localName) {
                         titleText += ` (${localName})`;
                     }
@@ -67,12 +69,12 @@ export const ConnectionButton = React.memo(
                     />
                 );
             } else {
-                titleText = "Connected to " + remoteDisplayLabel;
+                titleText = t(`Connected to ${remoteDisplayLabel}`, `已连接到 ${remoteDisplayLabel}`);
                 let iconName = "arrow-right-arrow-left";
                 let iconSvg = null;
                 if (connStatus?.status == "connecting") {
                     color = "var(--warning-color)";
-                    titleText = "Connecting to " + remoteDisplayLabel;
+                    titleText = t(`Connecting to ${remoteDisplayLabel}`, `正在连接到 ${remoteDisplayLabel}`);
                     shouldSpin = false;
                     iconSvg = (
                         <div className="relative top-[5px] left-[9px] [&_svg]:fill-warning">
@@ -81,22 +83,22 @@ export const ConnectionButton = React.memo(
                     );
                 } else if (connStatus?.status == "error") {
                     color = "var(--error-color)";
-                    titleText = "Error connecting to " + remoteDisplayLabel;
+                    titleText = t(`Error connecting to ${remoteDisplayLabel}`, `连接 ${remoteDisplayLabel} 出错`);
                     if (connStatus?.error != null) {
                         titleText += " (" + connStatus.error + ")";
                     }
                     showDisconnectedSlash = true;
                 } else if (!connStatus?.connected) {
                     color = "var(--grey-text-color)";
-                    titleText = "Disconnected from " + remoteDisplayLabel;
+                    titleText = t(`Disconnected from ${remoteDisplayLabel}`, `已从 ${remoteDisplayLabel} 断开`);
                     showDisconnectedSlash = true;
                 } else if (connStatus?.connhealthstatus === "degraded" || connStatus?.connhealthstatus === "stalled") {
                     color = "var(--warning-color)";
                     iconName = "signal-bars-slash";
                     if (connStatus.connhealthstatus === "degraded") {
-                        titleText = "Connection degraded: " + remoteDisplayLabel;
+                        titleText = t(`Connection degraded: ${remoteDisplayLabel}`, `连接质量下降：${remoteDisplayLabel}`);
                     } else {
-                        titleText = "Connection stalled: " + remoteDisplayLabel;
+                        titleText = t(`Connection stalled: ${remoteDisplayLabel}`, `连接无响应：${remoteDisplayLabel}`);
                     }
                 }
                 if (iconSvg != null) {
@@ -155,7 +157,7 @@ export const ConnectionButton = React.memo(
                             decl={{
                                 elemtype: "iconbutton",
                                 icon: "link-slash",
-                                title: "wsh is not installed for this connection",
+                                title: t("wsh is not installed for this connection", "此连接尚未启用远程增强助手 (wsh)"),
                                 click: clickHandler,
                             }}
                         />

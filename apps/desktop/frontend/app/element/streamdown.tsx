@@ -6,11 +6,20 @@ import { IconButton } from "@/app/element/iconbutton";
 import { cn, useAtomValueSafe } from "@/util/util";
 import type { Atom } from "jotai";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { bundledLanguages, codeToHtml } from "shiki/bundle/web";
 import { Streamdown } from "streamdown";
 import { throttle } from "throttle-debounce";
 
 const ShikiTheme = "github-dark-high-contrast";
+
+type ShikiWebBundle = typeof import("shiki/bundle/web");
+let shikiBundlePromise: Promise<ShikiWebBundle> | null = null;
+
+function loadShikiBundle(): Promise<ShikiWebBundle> {
+    if (!shikiBundlePromise) {
+        shikiBundlePromise = import("shiki/bundle/web");
+    }
+    return shikiBundlePromise;
+}
 
 function extractText(node: React.ReactNode): string {
     if (node == null || typeof node === "boolean") return "";
@@ -42,6 +51,13 @@ function CodeHighlight({ className = "", lang, text }: { className?: string; lan
     const highlightCode = useCallback(
         async (textToHighlight: string, language: string, disposedRef: { current: boolean }, seq: number) => {
             try {
+                const { bundledLanguages, codeToHtml } = await loadShikiBundle();
+                if (!(language in bundledLanguages)) {
+                    if (!disposedRef.current && seq === seqRef.current) {
+                        setHasError(true);
+                    }
+                    return;
+                }
                 const full = await codeToHtml(textToHighlight, { lang: language, theme: ShikiTheme });
                 const start = full.indexOf("<code");
                 const open = full.indexOf(">", start);
@@ -90,7 +106,7 @@ function CodeHighlight({ className = "", lang, text }: { className?: string; lan
 
     if (!html && text) {
         return (
-            <code ref={codeRef} className={cn("font-mono text-[12px] text-transparent", className)}>
+            <code ref={codeRef} className={cn("font-mono text-[12px]", className)}>
                 {text}
             </code>
         );
@@ -108,10 +124,10 @@ function CodeHighlight({ className = "", lang, text }: { className?: string; lan
 export function Code({ className = "", children }: { className?: string; children: React.ReactNode }) {
     const m = className?.match(/language-([\w+-]+)/i);
     const isCodeBlock = !!m;
-    const lang = m?.[1] || "text";
+    const lang = (m?.[1] || "text").toLowerCase();
     const text = extractText(children);
 
-    if (isCodeBlock && lang in bundledLanguages) {
+    if (isCodeBlock && lang !== "text" && lang !== "plaintext" && lang !== "txt") {
         return <CodeHighlight className={className} lang={lang} text={text} />;
     }
 

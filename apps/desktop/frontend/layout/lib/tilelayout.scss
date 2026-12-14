@@ -5,7 +5,12 @@
     position: relative;
     height: 100%;
     width: 100%;
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: hidden;
+
+    &.is-overflowing {
+        overflow-x: auto;
+    }
 
     --gap-size-px: 5px;
 

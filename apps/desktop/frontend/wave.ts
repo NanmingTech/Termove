@@ -1,8 +1,7 @@
-// Copyright 2025, Command Line Inc.
+// Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
 import { App } from "@/app/app";
-import { loadMonaco } from "@/app/monaco/monaco-env";
 import { loadBadges } from "@/app/store/badge";
 import { GlobalModel } from "@/app/store/global-model";
 import {
@@ -14,14 +13,22 @@ import {
 } from "@/app/store/keymodel";
 import { modalsModel } from "@/app/store/modalmodel";
 import { RpcApi } from "@/app/store/wshclientapi";
-import { makeBuilderRouteId, makeTabRouteId } from "@/app/store/wshrouter";
-import { initWshrpc, TabRpcClient } from "@/app/store/wshrpcutil";
-import { BuilderApp } from "@/builder/builder-app";
+import { makeBuilderRouteId, makeWindowRouteId } from "@/app/store/wshrouter";
+import { initWshrpc, registerTabRpcRoute, TabRpcClient } from "@/app/store/wshrpcutil";
+import {
+    clearInactiveMountedTabs,
+    ensureMountedTab,
+    installDraftProtectionListeners,
+    unmountClosedTab,
+} from "@/app/tab/tab-lifecycle";
+import { getAllBasicTermModels } from "@/app/view/term/term-model";
+import { WorkspaceLayoutModel } from "@/app/workspace/workspace-layout-model";
 import { getLayoutModelForStaticTab } from "@/layout/index";
 import { countersClear, countersPrint } from "@/store/counters";
 import {
     atoms,
     getApi,
+    getBlockComponentModel,
     globalStore,
     initGlobal,
     initGlobalTermoveEventSubs,
@@ -39,6 +46,8 @@ import { createRoot } from "react-dom/client";
 const platform = getApi().getPlatform();
 document.title = `Termove`;
 let savedInitOpts: TermoveInitOpts = null;
+let primaryFontsReadyPromise: Promise<unknown> = null;
+let tabSwitchChain: Promise<void> = Promise.resolve();
 
 (window as any).WOS = WOS;
 (window as any).globalStore = globalStore;
@@ -56,31 +65,87 @@ function updateZoomFactor(zoomFactor: number) {
     document.documentElement.style.setProperty("--zoomfactor-inv", String(1 / zoomFactor));
 }
 
+function syncWindowActiveTerm(tabId: string) {
+    const layoutModel = getLayoutModelForStaticTab();
+    const focusedBlockId = layoutModel ? globalStore.get(layoutModel.focusedNode)?.data?.blockId : null;
+    if (focusedBlockId) {
+        const vm = getBlockComponentModel(focusedBlockId)?.viewModel as { termRef?: { current?: unknown } } | undefined;
+        if (vm?.termRef?.current) {
+            (window as any).term = vm.termRef.current;
+            return;
+        }
+    }
+    const fallbackTerm = getAllBasicTermModels(tabId)[0]?.termRef?.current;
+    if (fallbackTerm) {
+        (window as any).term = fallbackTerm;
+    }
+}
+
 async function initBare() {
     getApi().sendLog("Init Bare");
     document.body.style.visibility = "hidden";
     document.body.style.opacity = "0";
     document.body.classList.add("is-transparent");
+    installDraftProtectionListeners();
     getApi().onTermoveInit(initTermoveWrap);
+    getApi().onTabClosed(unmountClosedTab);
+    getApi().onClearTabCache(clearInactiveMountedTabs);
     getApi().onBuilderInit(initBuilderWrap);
     setKeyUtilPlatform(platform);
-    loadFonts();
+    primaryFontsReadyPromise = loadFonts();
     updateZoomFactor(getApi().getZoomFactor());
     getApi().onZoomFactorChange((zoomFactor) => {
         updateZoomFactor(zoomFactor);
     });
-    document.fonts.ready.then(() => {
-        console.log("Init Bare Done");
-        getApi().setWindowInitStatus("ready");
-    });
+    console.log("Init Bare Done");
+    getApi().setWindowInitStatus("ready");
 }
 
 document.addEventListener("DOMContentLoaded", initBare);
 
+async function switchActiveTabInRenderer(initOpts: TermoveInitOpts) {
+    const nextTabId = initOpts.tabId;
+    if (!nextTabId) {
+        return;
+    }
+    savedInitOpts = { ...savedInitOpts, ...initOpts };
+    const nextTab = await WOS.loadAndPinTermoveObject<Tab>(WOS.makeORef("tab", nextTabId));
+    if (nextTab?.layoutstate) {
+        await WOS.reloadTermoveObject<LayoutState>(WOS.makeORef("layout", nextTab.layoutstate));
+    }
+    registerTabRpcRoute(nextTabId);
+    ensureMountedTab(nextTabId);
+    globalStore.set(activeTabIdAtom, nextTabId);
+    globalStore.set(atoms.staticTabId, nextTabId);
+    WorkspaceLayoutModel.getInstance().syncFromActiveTabMeta();
+    const aiInstance = (window as any).TermoveAIModel as { switchToTab?: (id: string) => Promise<void> } | undefined;
+    if (aiInstance?.switchToTab) {
+        void aiInstance.switchToTab(nextTabId);
+    }
+    if (nextTab?.name) {
+        document.title = `Termove - ${nextTab.name}`;
+    }
+    getApi().setWindowInitStatus("wave-ready");
+    requestAnimationFrame(() => {
+        syncWindowActiveTerm(nextTabId);
+        setTimeout(() => {
+            syncWindowActiveTerm(nextTabId);
+            globalRefocus();
+        }, 20);
+    });
+}
+
 async function initTermoveWrap(initOpts: TermoveInitOpts) {
     try {
         if (savedInitOpts) {
-            await reinitTermove();
+            if (initOpts.tabId && initOpts.tabId !== savedInitOpts.tabId) {
+                tabSwitchChain = tabSwitchChain
+                    .then(() => switchActiveTabInRenderer(initOpts))
+                    .catch((err) => console.error("Error switching tab in renderer", err));
+                await tabSwitchChain;
+            } else {
+                await reinitTermove();
+            }
             return;
         }
         savedInitOpts = initOpts;
@@ -156,26 +221,42 @@ async function initTermove(initOpts: TermoveInitOpts) {
     initGlobal(globalInitOpts);
     (window as any).globalAtoms = atoms;
 
-    // Init WPS event handlers
-    const globalWS = initWshrpc(makeTabRouteId(initOpts.tabId));
+    // Init WPS event handlers on a window-scoped route so closing any individual tab keeps subscriptions alive
+    const globalWS = initWshrpc(makeWindowRouteId(initOpts.windowId));
+    registerTabRpcRoute(initOpts.tabId);
+    ensureMountedTab(initOpts.tabId);
     (window as any).globalWS = globalWS;
     (window as any).TabRpcClient = TabRpcClient;
 
-    // ensures client/window/workspace are loaded into the cache before rendering
+    // Load required objects, config, and primary fonts in parallel before first render
+    let fullConfig: FullConfigType = null;
+    let waveaiModeConfig: Record<string, AIModeConfigType> = null;
     try {
-        await loadConnStatus();
-        await loadBadges();
         initGlobalTermoveEventSubs(initOpts);
         subscribeToConnEvents();
-        if (isMacOS()) {
-            const macOSVersion = await RpcApi.MacOSVersionCommand(TabRpcClient);
-            setMacOSVersion(macOSVersion);
-        }
-        const [_client, waveWindow, initialTab] = await Promise.all([
+        const [
+            _connStatus,
+            _badges,
+            _macOSVer,
+            _client,
+            waveWindow,
+            initialTab,
+            fetchedFullConfig,
+            fetchedAiModes,
+            _fonts,
+        ] = await Promise.all([
+            loadConnStatus(),
+            loadBadges(),
+            isMacOS() ? RpcApi.MacOSVersionCommand(TabRpcClient).then(setMacOSVersion) : Promise.resolve(),
             WOS.loadAndPinTermoveObject<Client>(WOS.makeORef("client", initOpts.clientId)),
             WOS.loadAndPinTermoveObject<TermoveWindow>(WOS.makeORef("window", initOpts.windowId)),
             WOS.loadAndPinTermoveObject<Tab>(WOS.makeORef("tab", initOpts.tabId)),
+            RpcApi.GetFullConfigCommand(TabRpcClient),
+            RpcApi.GetTermoveAIModeConfigCommand(TabRpcClient),
+            primaryFontsReadyPromise ?? loadFonts(),
         ]);
+        fullConfig = fetchedFullConfig;
+        waveaiModeConfig = fetchedAiModes?.configs ?? null;
         const [ws, _layoutState] = await Promise.all([
             WOS.loadAndPinTermoveObject<Workspace>(WOS.makeORef("workspace", waveWindow.workspaceid)),
             WOS.reloadTermoveObject<LayoutState>(WOS.makeORef("layout", initialTab.layoutstate)),
@@ -190,12 +271,16 @@ async function initTermove(initOpts: TermoveInitOpts) {
     registerGlobalKeys();
     registerElectronReinjectKeyHandler();
     registerControlShiftStateUpdateHandler();
-    await loadMonaco();
-    const fullConfig = await RpcApi.GetFullConfigCommand(TabRpcClient);
+    if (!fullConfig) {
+        fullConfig = await RpcApi.GetFullConfigCommand(TabRpcClient);
+    }
     console.log("fullconfig", fullConfig);
     globalStore.set(atoms.fullConfigAtom, fullConfig);
-    const waveaiModeConfig = await RpcApi.GetTermoveAIModeConfigCommand(TabRpcClient);
-    globalStore.set(atoms.waveaiModeConfigAtom, waveaiModeConfig.configs);
+    if (!waveaiModeConfig) {
+        const fetched = await RpcApi.GetTermoveAIModeConfigCommand(TabRpcClient);
+        waveaiModeConfig = fetched.configs;
+    }
+    globalStore.set(atoms.waveaiModeConfigAtom, waveaiModeConfig);
     console.log("Termove First Render");
     let firstRenderResolveFn: () => void = null;
     const firstRenderPromise = new Promise<void>((resolve) => {
@@ -261,11 +346,16 @@ async function initBuilder(initOpts: BuilderInitOpts) {
 
     registerBuilderGlobalKeys();
     registerElectronReinjectKeyHandler();
+    const [{ loadMonaco }, { BuilderApp }, fullConfig, waveaiModeConfig] = await Promise.all([
+        import("@/app/monaco/monaco-env"),
+        import("@/builder/builder-app"),
+        RpcApi.GetFullConfigCommand(TabRpcClient),
+        RpcApi.GetTermoveAIModeConfigCommand(TabRpcClient),
+        primaryFontsReadyPromise ?? loadFonts(),
+    ]);
     await loadMonaco();
-    const fullConfig = await RpcApi.GetFullConfigCommand(TabRpcClient);
     console.log("fullconfig", fullConfig);
     globalStore.set(atoms.fullConfigAtom, fullConfig);
-    const waveaiModeConfig = await RpcApi.GetTermoveAIModeConfigCommand(TabRpcClient);
     globalStore.set(atoms.waveaiModeConfigAtom, waveaiModeConfig.configs);
 
     console.log("Tsunami Builder First Render");

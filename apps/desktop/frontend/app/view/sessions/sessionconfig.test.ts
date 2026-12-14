@@ -2,11 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
     DefaultSessionConnection,
     quoteSessionArgument,
+    relaySecretName,
     savedSessionConnections,
     sessionTerminal,
+    validateRelayEndpoint,
     validateSessionConnection,
 } from "./sessionconfig";
-import { connectionToShare, readSessionLink, relayPairingLink, sessionLink } from "./sessionlink";
+import { connectionToShare, readRelayLink, readSessionLink, relayPairingLink, sessionLink } from "./sessionlink";
 import { connectionHint, taskUpdates } from "./sessionwatch";
 import { buildGuestTunnelCommand } from "./teamaccess";
 
@@ -129,5 +131,24 @@ describe("session connection paths", () => {
         expect(buildGuestTunnelCommand("guest@[fd7a:115c:a1e0::1]:2222", "49152")).toBe(
             "ssh -N -p 2222 -L 127.0.0.1:49152:127.0.0.1:49152 -- guest@fd7a:115c:a1e0::1"
         );
+    });
+    it("supports personal relay host connections and secret key naming on desktop", () => {
+        expect(relaySecretName("my-relay")).toMatch(/^[A-Za-z][A-Za-z0-9_]*$/);
+        expect(validateRelayEndpoint("https://relay.example.com:9443")).toBe("https://relay.example.com:9443");
+        expect(validateRelayEndpoint("http://127.0.0.1:18443")).toBe("http://127.0.0.1:18443");
+        expect(() => validateRelayEndpoint("http://relay.example.com")).toThrow();
+
+        const parsed = readRelayLink(
+            "termove://relay/v1?endpoint=https%3A%2F%2Frelay.example.com%3A9443&id=e6f2cce8-cf10-4cb5-9cfb-8f29f12251e7"
+        );
+        expect(parsed).toEqual({
+            endpoint: "https://relay.example.com:9443",
+            sessionId: "e6f2cce8-cf10-4cb5-9cfb-8f29f12251e7",
+        });
+
+        const choices = savedSessionConnections(["relay1"], {
+            relay1: { "display:name": "Home Mac Relay", "relay:endpoint": "https://relay.example.com:9443" },
+        });
+        expect(choices[0].label).toBe("Home Mac Relay — https://relay.example.com:9443");
     });
 });

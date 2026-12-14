@@ -68,9 +68,12 @@ type FileInfo struct {
 	CreateTime    int64       `json:"createtime,omitempty"`
 	IsDir         bool        `json:"isdir,omitempty"`
 	Symlink       bool        `json:"symlink,omitempty"`
-	SupportsMkdir bool        `json:"supportsmkdir,omitempty"`
-	MimeType      string      `json:"mimetype,omitempty"`
-	ReadOnly      bool        `json:"readonly,omitempty"` // this is not set for fileinfo's returned from directory listings
+	SupportsMkdir  bool        `json:"supportsmkdir,omitempty"`
+	MimeType       string      `json:"mimetype,omitempty"`
+	ReadOnly       bool        `json:"readonly,omitempty"` // this is not set for fileinfo's returned from directory listings
+	Drives         []string    `json:"drives,omitempty"`
+	RemotePlatform string      `json:"remoteplatform,omitempty"`
+	HomeDir        string      `json:"homedir,omitempty"`
 }
 
 type FileOpts struct {
@@ -81,6 +84,7 @@ type FileOpts struct {
 	IJsonBudget    int    `json:"ijsonbudget,omitempty"`
 	Truncate       bool   `json:"truncate,omitempty"`
 	Append         bool   `json:"append,omitempty"`
+	Confirmed      bool   `json:"confirmed,omitempty"`
 }
 
 type FileMeta = map[string]any

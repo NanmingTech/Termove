@@ -1,31 +1,46 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import { uiText } from "@/app/store/ui-language";
 import { BlockNodeModel } from "@/app/block/blocktypes";
+import { bumpFilesRefreshVersion } from "@/app/store/files-refresh";
 import { globalStore } from "@/app/store/jotaiStore";
 import type { TabModel } from "@/app/store/tab-model";
+import { uiText, uiTextForGetter } from "@/app/store/ui-language";
 import { makeORef } from "@/app/store/wos";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
-import { SecretsContent } from "@/app/view/waveconfig/secretscontent";
-import { GeneralSettings } from "./generalsettings";
-import { TermoveAIVisualContent } from "./waveaivisual";
-import { TermoveConfigView } from "@/app/view/waveconfig/waveconfig";
 import type { TermoveConfigEnv } from "@/app/view/waveconfig/waveconfigenv";
 import { base64ToString, stringToBase64 } from "@/util/util";
 import { atom, type Atom, type PrimitiveAtom } from "jotai";
 import type * as MonacoTypes from "monaco-editor";
 import * as React from "react";
 
+const SecretsContent = React.lazy(() =>
+    import("@/app/view/waveconfig/secretscontent").then((m) => ({ default: m.SecretsContent }))
+);
+const GeneralSettings = React.lazy(() =>
+    import("./generalsettings").then((m) => ({ default: m.GeneralSettings }))
+);
+const ConnectionsVisualContent = React.lazy(() =>
+    import("./connectionsvisual").then((m) => ({ default: m.ConnectionsVisualContent }))
+);
+const TermoveAIVisualContent = React.lazy(() =>
+    import("./waveaivisual").then((m) => ({ default: m.TermoveAIVisualContent }))
+);
+const TermoveConfigView = React.lazy(() =>
+    import("@/app/view/waveconfig/waveconfig").then((m) => ({ default: m.TermoveConfigView }))
+) as unknown as ViewComponent;
+
 type ValidationResult = { success: true } | { error: string };
 type ConfigValidator = (parsed: any) => ValidationResult;
 
 export type ConfigFile = {
     name: string;
+    nameZh?: string;
     path: string;
     language?: string;
     deprecated?: boolean;
     description?: string;
+    descriptionZh?: string;
     docsUrl?: string;
     validator?: ConfigValidator;
     isSecrets?: boolean;
@@ -39,7 +54,12 @@ function validateAiJson(parsed: any): ValidationResult {
     const keys = Object.keys(parsed);
     for (const key of keys) {
         if (!key.startsWith("ai@")) {
-            return { error: `Invalid key "${key}": all top-level keys must start with "ai@"` };
+            return {
+                error: uiText(
+                    `Invalid key "${key}": all top-level keys must start with "ai@"`,
+                    `无效键名“${key}”：顶层键名必须以“ai@”开头`
+                ),
+            };
         }
     }
     return { success: true };
@@ -51,8 +71,65 @@ function validateTermoveAiJson(parsed: any): ValidationResult {
     for (const key of keys) {
         if (!keyPattern.test(key)) {
             return {
-                error: `Invalid key "${key}": keys must only contain letters, numbers, underscores, @, dots, and hyphens`,
+                error: uiText(
+                    `Invalid key "${key}": keys must only contain letters, numbers, underscores, @, dots, and hyphens`,
+                    `无效键名“${key}”：键名只能包含字母、数字、下划线、@、点号和连字符`
+                ),
             };
+        }
+    }
+    return { success: true };
+}
+
+export function validateConnectionsJson(parsed: any): ValidationResult {
+    for (const [key, value] of Object.entries(parsed)) {
+        if (!key.trim()) {
+            return {
+                error: uiText("Connection key cannot be empty.", "连接标识不能为空。"),
+            };
+        }
+        if (value == null || typeof value !== "object" || Array.isArray(value)) {
+            return {
+                error: uiText(
+                    `Invalid configuration for "${key}": each connection entry must be a JSON object.`,
+                    `连接“${key}”配置无效：每个主机条目必须是 JSON 对象。`
+                ),
+            };
+        }
+        const entry = value as Record<string, unknown>;
+        if (entry["ssh:port"] !== undefined && entry["ssh:port"] !== null) {
+            if (typeof entry["ssh:port"] !== "string") {
+                return {
+                    error: uiText(
+                        `Invalid "ssh:port" in "${key}": port must be a string (for example "22").`,
+                        `连接“${key}”中的 ssh:port 格式无效：端口号必须为字符串（例如 "22"）。`
+                    ),
+                };
+            }
+            const trimmedPort = entry["ssh:port"].trim();
+            if (trimmedPort !== "") {
+                const portNum = Number(trimmedPort);
+                if (!Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
+                    return {
+                        error: uiText(
+                            `Invalid "ssh:port" in "${key}": port must be between 1 and 65535.`,
+                            `连接“${key}”中的 ssh:port 超出范围：端口必须在 1 到 65535 之间。`
+                        ),
+                    };
+                }
+            }
+        }
+        for (const listField of ["ssh:identityfile", "ssh:proxyjump"] as const) {
+            if (entry[listField] !== undefined && entry[listField] !== null) {
+                if (!Array.isArray(entry[listField]) || !(entry[listField] as unknown[]).every((v) => typeof v === "string")) {
+                    return {
+                        error: uiText(
+                            `Invalid "${listField}" in "${key}": expected an array of strings.`,
+                            `连接“${key}”中的 ${listField} 格式无效：必须为字符串数组。`
+                        ),
+                    };
+                }
+            }
         }
     }
     return { success: true };
@@ -62,6 +139,7 @@ function makeConfigFiles(isWindows: boolean): ConfigFile[] {
     return [
         {
             name: "General",
+            nameZh: "通用设置",
             visualComponent: GeneralSettings,
             path: "settings.json",
             language: "json",
@@ -70,14 +148,19 @@ function makeConfigFiles(isWindows: boolean): ConfigFile[] {
         },
         {
             name: "Connections",
+            nameZh: "连接",
             path: "connections.json",
             language: "json",
             docsUrl: "https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/connections.mdx",
             description: isWindows ? "SSH hosts and WSL distros" : "SSH hosts",
+            descriptionZh: isWindows ? "SSH 主机与 WSL 发行版" : "SSH 主机",
+            validator: validateConnectionsJson,
             hasJsonView: true,
+            visualComponent: ConnectionsVisualContent,
         },
         {
             name: "Sidebar Widgets",
+            nameZh: "侧边栏组件",
             path: "widgets.json",
             language: "json",
             docsUrl: "https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/customwidgets.mdx",
@@ -85,9 +168,11 @@ function makeConfigFiles(isWindows: boolean): ConfigFile[] {
         },
         {
             name: "Termove AI Modes",
+            nameZh: "个人 AI 模型",
             path: "waveai.json",
             language: "json",
             description: "Local models and BYOK",
+            descriptionZh: "本地模型与自带密钥",
             docsUrl: "https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/waveai-modes.mdx",
             validator: validateTermoveAiJson,
             hasJsonView: true,
@@ -95,6 +180,7 @@ function makeConfigFiles(isWindows: boolean): ConfigFile[] {
         },
         {
             name: "Tab Backgrounds",
+            nameZh: "标签页背景",
             path: "backgrounds.json",
             language: "json",
             docsUrl: "https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/tab-backgrounds.mdx",
@@ -102,6 +188,7 @@ function makeConfigFiles(isWindows: boolean): ConfigFile[] {
         },
         {
             name: "Secrets",
+            nameZh: "凭据",
             path: "secrets",
             isSecrets: true,
             hasJsonView: false,
@@ -113,6 +200,7 @@ function makeConfigFiles(isWindows: boolean): ConfigFile[] {
 const deprecatedConfigFiles: ConfigFile[] = [
     {
         name: "Presets",
+        nameZh: "预设",
         path: "presets.json",
         language: "json",
         deprecated: true,
@@ -120,6 +208,7 @@ const deprecatedConfigFiles: ConfigFile[] = [
     },
     {
         name: "AI Presets",
+        nameZh: "AI 预设",
         path: "presets/ai.json",
         language: "json",
         deprecated: true,
@@ -133,7 +222,7 @@ export class TermoveConfigViewModel implements ViewModel {
     blockId: string;
     viewType = "waveconfig";
     viewIcon = atom("gear");
-    viewName = atom("Termove Config");
+    viewName = atom((get) => uiTextForGetter(get, "Settings", "设置"));
     viewComponent = TermoveConfigView;
     noPadding = atom(true);
     nodeModel: BlockNodeModel;
@@ -331,7 +420,13 @@ export class TermoveConfigViewModel implements ViewModel {
             });
         } catch (err) {
             if (request !== this.fileRequest) return;
-            globalStore.set(this.errorMessageAtom, `Failed to load ${file.name}: ${err.message || String(err)}`);
+            globalStore.set(
+                this.errorMessageAtom,
+                uiText(
+                    `Failed to load ${file.name}: ${err.message || String(err)}`,
+                    `加载 ${file.nameZh ?? file.name} 失败：${err.message || String(err)}`
+                )
+            );
             globalStore.set(this.fileContentAtom, "");
             globalStore.set(this.originalContentAtom, "");
         } finally {
@@ -362,10 +457,14 @@ export class TermoveConfigViewModel implements ViewModel {
                     globalStore.set(this.fileContentAtom, "");
                     globalStore.set(this.hasEditedAtom, false);
                 }
+                bumpFilesRefreshVersion();
             } catch (err) {
                 globalStore.set(
                     this.errorMessageAtom,
-                    `Failed to save ${selectedFile.name}: ${err.message || String(err)}`
+                    uiText(
+                        `Failed to save ${selectedFile.name}: ${err.message || String(err)}`,
+                        `保存 ${selectedFile.nameZh ?? selectedFile.name} 失败：${err.message || String(err)}`
+                    )
                 );
             } finally {
                 globalStore.set(this.isSavingAtom, false);
@@ -377,7 +476,13 @@ export class TermoveConfigViewModel implements ViewModel {
             const parsed = JSON.parse(fileContent);
 
             if (typeof parsed !== "object" || parsed == null || Array.isArray(parsed)) {
-                globalStore.set(this.validationErrorAtom, "JSON must be an object, not an array, primitive, or null");
+                globalStore.set(
+                    this.validationErrorAtom,
+                    uiText(
+                        "JSON must be an object, not an array, primitive, or null",
+                        "JSON 顶层必须是对象（{ ... }），不能是数组、基本类型或 null"
+                    )
+                );
                 return;
             }
 
@@ -406,16 +511,23 @@ export class TermoveConfigViewModel implements ViewModel {
                     globalStore.set(this.fileContentAtom, formatted);
                     globalStore.set(this.hasEditedAtom, false);
                 }
+                bumpFilesRefreshVersion();
             } catch (err) {
                 globalStore.set(
                     this.errorMessageAtom,
-                    `Failed to save ${selectedFile.name}: ${err.message || String(err)}`
+                    uiText(
+                        `Failed to save ${selectedFile.name}: ${err.message || String(err)}`,
+                        `保存 ${selectedFile.nameZh ?? selectedFile.name} 失败：${err.message || String(err)}`
+                    )
                 );
             } finally {
                 globalStore.set(this.isSavingAtom, false);
             }
         } catch (err) {
-            globalStore.set(this.validationErrorAtom, `Invalid JSON: ${err.message || String(err)}`);
+            globalStore.set(
+                this.validationErrorAtom,
+                uiText(`Invalid JSON: ${err.message || String(err)}`, `JSON 格式无效：${err.message || String(err)}`)
+            );
         }
     }
 
@@ -433,13 +545,19 @@ export class TermoveConfigViewModel implements ViewModel {
             if (backend === "basic_text" || backend === "unknown") {
                 globalStore.set(
                     this.storageBackendErrorAtom,
-                    "No appropriate secret manager found. Cannot manage secrets securely."
+                    uiText(
+                        "No appropriate secret manager found. Cannot manage secrets securely.",
+                        "未检测到可用的系统密钥环，无法安全管理凭据。"
+                    )
                 );
             } else {
                 globalStore.set(this.storageBackendErrorAtom, null);
             }
         } catch (error) {
-            globalStore.set(this.storageBackendErrorAtom, `Error checking storage backend: ${error.message}`);
+            globalStore.set(
+                this.storageBackendErrorAtom,
+                uiText(`Error checking storage backend: ${error.message}`, `检查凭据存储服务失败：${error.message}`)
+            );
         }
     }
 
@@ -451,7 +569,10 @@ export class TermoveConfigViewModel implements ViewModel {
             const names = await this.env.rpc.GetSecretsNamesCommand(TabRpcClient);
             globalStore.set(this.secretNamesAtom, names || []);
         } catch (error) {
-            globalStore.set(this.errorMessageAtom, `Failed to load secrets: ${error.message}`);
+            globalStore.set(
+                this.errorMessageAtom,
+                uiText(`Failed to load secrets: ${error.message}`, `加载凭据列表失败：${error.message}`)
+            );
         } finally {
             globalStore.set(this.isLoadingAtom, false);
         }
@@ -492,10 +613,16 @@ export class TermoveConfigViewModel implements ViewModel {
                 globalStore.set(this.secretValueAtom, value);
                 globalStore.set(this.secretShownAtom, true);
             } else {
-                globalStore.set(this.errorMessageAtom, `Secret not found: ${selectedSecret}`);
+                globalStore.set(
+                    this.errorMessageAtom,
+                    uiText(`Secret not found: ${selectedSecret}`, `未找到凭据：${selectedSecret}`)
+                );
             }
         } catch (error) {
-            globalStore.set(this.errorMessageAtom, `Failed to load secret: ${error.message}`);
+            globalStore.set(
+                this.errorMessageAtom,
+                uiText(`Failed to load secret: ${error.message}`, `读取凭据失败：${error.message}`)
+            );
         } finally {
             globalStore.set(this.isLoadingAtom, false);
         }
@@ -526,7 +653,10 @@ export class TermoveConfigViewModel implements ViewModel {
             );
             this.closeSecretView();
         } catch (error) {
-            globalStore.set(this.errorMessageAtom, `Failed to save secret: ${error.message}`);
+            globalStore.set(
+                this.errorMessageAtom,
+                uiText(`Failed to save secret: ${error.message}`, `保存凭据失败：${error.message}`)
+            );
         } finally {
             globalStore.set(this.isLoadingAtom, false);
         }
@@ -547,7 +677,10 @@ export class TermoveConfigViewModel implements ViewModel {
             this.closeSecretView();
             await this.refreshSecrets();
         } catch (error) {
-            globalStore.set(this.errorMessageAtom, `Failed to delete secret: ${error.message}`);
+            globalStore.set(
+                this.errorMessageAtom,
+                uiText(`Failed to delete secret: ${error.message}`, `删除凭据失败：${error.message}`)
+            );
         } finally {
             globalStore.set(this.isLoadingAtom, false);
         }
@@ -572,26 +705,35 @@ export class TermoveConfigViewModel implements ViewModel {
         const value = globalStore.get(this.newSecretValueAtom);
 
         if (!name) {
-            globalStore.set(this.errorMessageAtom, "Secret name cannot be empty");
+            globalStore.set(this.errorMessageAtom, uiText("Secret name cannot be empty", "凭据名称不能为空"));
             return;
         }
 
         if (!value) {
-            globalStore.set(this.errorMessageAtom, "Enter a credential value before saving.");
+            globalStore.set(
+                this.errorMessageAtom,
+                uiText("Enter a credential value before saving.", "请先输入凭据内容再保存。")
+            );
             return;
         }
 
         if (!SecretNameRegex.test(name)) {
             globalStore.set(
                 this.errorMessageAtom,
-                "Invalid secret name: must start with a letter and contain only letters, numbers, and underscores"
+                uiText(
+                    "Invalid secret name: must start with a letter and contain only letters, numbers, and underscores",
+                    "凭据名称无效：必须以字母开头，且只能包含字母、数字和下划线"
+                )
             );
             return;
         }
 
         const existingNames = globalStore.get(this.secretNamesAtom);
         if (existingNames.includes(name)) {
-            globalStore.set(this.errorMessageAtom, `Secret "${name}" already exists`);
+            globalStore.set(
+                this.errorMessageAtom,
+                uiText(`Secret "${name}" already exists`, `凭据“${name}”已存在`)
+            );
             return;
         }
 
@@ -615,7 +757,10 @@ export class TermoveConfigViewModel implements ViewModel {
             globalStore.set(this.newSecretValueAtom, "");
             await this.refreshSecrets();
         } catch (error) {
-            globalStore.set(this.errorMessageAtom, `Failed to add secret: ${error.message}`);
+            globalStore.set(
+                this.errorMessageAtom,
+                uiText(`Failed to add secret: ${error.message}`, `添加凭据失败：${error.message}`)
+            );
         } finally {
             globalStore.set(this.isLoadingAtom, false);
         }

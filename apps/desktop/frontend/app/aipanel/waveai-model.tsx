@@ -10,6 +10,7 @@ import {
 import { FocusManager } from "@/app/store/focusManager";
 import { atoms, createBlock, getOrefMetaKeyAtom, getSettingsKeyAtom } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
+import { uiText } from "@/app/store/ui-language";
 import { isBuilderWindow } from "@/app/store/windowtype";
 import * as WOS from "@/app/store/wos";
 import { RpcApi } from "@/app/store/wshclientapi";
@@ -18,7 +19,7 @@ import { WorkspaceLayoutModel } from "@/app/workspace/workspace-layout-model";
 import { BuilderFocusManager } from "@/builder/store/builder-focusmanager";
 import { getWebServerEndpoint } from "@/util/endpoints";
 import { base64ToArrayBuffer } from "@/util/util";
-import { ChatStatus } from "ai";
+import type { ChatStatus } from "ai";
 import * as jotai from "jotai";
 import type React from "react";
 import {
@@ -72,7 +73,18 @@ export class TermoveAIModel {
     useChatStop: (() => void) | null = null;
     // Used for injecting Termove-specific message data into DefaultChatTransport's prepareSendMessagesRequest
     realMessage: AIMessage | null = null;
-    orefContext: ORef;
+    orefContextAtom: jotai.PrimitiveAtom<ORef>;
+    private activeTabId: string | null = null;
+    private tabSessions = new Map<
+        string,
+        {
+            chatId: string;
+            mode: string;
+            input: string;
+            files: DroppedFile[];
+            providerDrafts: Map<string, { chatId: string; input: string; files: DroppedFile[] }>;
+        }
+    >();
     inBuilder: boolean = false;
     isAIStreaming = jotai.atom(false);
     preparingMessage = false;
@@ -101,8 +113,11 @@ export class TermoveAIModel {
     restoreBackupError: jotai.PrimitiveAtom<string> = jotai.atom(null) as jotai.PrimitiveAtom<string>;
 
     private constructor(orefContext: ORef, inBuilder: boolean) {
-        this.orefContext = orefContext;
+        this.orefContextAtom = jotai.atom(orefContext) as jotai.PrimitiveAtom<ORef>;
         this.inBuilder = inBuilder;
+        if (!inBuilder && orefContext?.startsWith("tab:")) {
+            this.activeTabId = orefContext.slice(4);
+        }
         this.chatId = jotai.atom(null) as jotai.PrimitiveAtom<string>;
         if (inBuilder) {
             this.aiModeConfigs = jotai.atom(BuilderAIModeConfigs) as jotai.Atom<Record<string, AIModeConfigType>>;
@@ -121,7 +136,8 @@ export class TermoveAIModel {
             if (this.inBuilder) {
                 return true;
             }
-            const widgetAccessMetaAtom = getOrefMetaKeyAtom(this.orefContext, "waveai:widgetcontext");
+            const oref = get(this.orefContextAtom);
+            const widgetAccessMetaAtom = getOrefMetaKeyAtom(oref, "waveai:widgetcontext");
             const value = get(widgetAccessMetaAtom);
             return value ?? true;
         });
@@ -157,6 +173,81 @@ export class TermoveAIModel {
 
         const defaultMode = globalStore.get(this.defaultModeAtom);
         this.currentAIMode = jotai.atom(defaultMode);
+    }
+
+    get orefContext(): ORef {
+        return globalStore.get(this.orefContextAtom);
+    }
+
+    set orefContext(value: ORef) {
+        globalStore.set(this.orefContextAtom, value);
+    }
+
+    async switchToTab(nextTabId: string): Promise<void> {
+        if (this.inBuilder || !nextTabId || nextTabId === this.activeTabId) {
+            return;
+        }
+        if (this.activeTabId) {
+            this.tabSessions.set(this.activeTabId, {
+                chatId: globalStore.get(this.chatId),
+                mode: globalStore.get(this.currentAIMode),
+                input: globalStore.get(this.inputAtom),
+                files: globalStore.get(this.droppedFiles),
+                providerDrafts: new Map(this.providerDrafts),
+            });
+        }
+        this.activeTabId = nextTabId;
+        this.orefContext = WOS.makeORef("tab", nextTabId);
+        this.clearError();
+
+        const saved = this.tabSessions.get(nextTabId);
+        if (saved) {
+            this.providerDrafts = new Map(saved.providerDrafts);
+            globalStore.set(this.chatId, saved.chatId);
+            globalStore.set(this.currentAIMode, saved.mode);
+            globalStore.set(this.inputAtom, saved.input);
+            globalStore.set(this.droppedFiles, saved.files);
+            if (saved.chatId && this.useChatSetMessages) {
+                try {
+                    const messages = await this.reloadChatFromBackend(saved.chatId);
+                    if (this.activeTabId === nextTabId) {
+                        this.useChatSetMessages?.(messages);
+                    }
+                } catch {
+                    if (this.activeTabId === nextTabId) {
+                        this.useChatSetMessages?.([]);
+                    }
+                }
+            } else {
+                this.useChatSetMessages?.([]);
+            }
+            return;
+        }
+
+        this.providerDrafts = new Map();
+        globalStore.set(this.inputAtom, "");
+        globalStore.set(this.droppedFiles, []);
+        globalStore.set(this.chatId, null);
+        globalStore.set(this.isChatEmptyAtom, true);
+        this.useChatSetMessages?.([]);
+        if (this.useChatSetMessages && WorkspaceLayoutModel.getInstance().getAIPanelVisible()) {
+            await this.uiLoadInitialChat();
+        }
+    }
+
+    deleteTabState(tabId: string): void {
+        if (!tabId) {
+            return;
+        }
+        const saved = this.tabSessions.get(tabId);
+        if (saved) {
+            for (const f of saved.files) {
+                if (f.previewUrl) {
+                    URL.revokeObjectURL(f.previewUrl);
+                }
+            }
+            this.tabSessions.delete(tabId);
+        }
     }
 
     getPanelVisibleAtom(): jotai.Atom<boolean> {
@@ -215,18 +306,28 @@ export class TermoveAIModel {
 
     async addFileFromRemoteUri(draggedFile: DraggedFile): Promise<void> {
         if (draggedFile.isDir) {
-            this.setError("Cannot add directories to Termove AI. Please select a file.");
+            this.setError(
+                uiText(
+                    "Cannot add directories to Termove AI. Please select a file.",
+                    "不支持向 Termove AI 添加目录，请选择单个文件。"
+                )
+            );
             return;
         }
 
         try {
             const fileInfo = await RpcApi.FileInfoCommand(TabRpcClient, { info: { path: draggedFile.uri } }, null);
             if (fileInfo.notfound) {
-                this.setError(`File not found: ${draggedFile.relName}`);
+                this.setError(uiText(`File not found: ${draggedFile.relName}`, `未找到文件：${draggedFile.relName}`));
                 return;
             }
             if (fileInfo.isdir) {
-                this.setError("Cannot add directories to Termove AI. Please select a file.");
+                this.setError(
+                    uiText(
+                        "Cannot add directories to Termove AI. Please select a file.",
+                        "不支持向 Termove AI 添加目录，请选择单个文件。"
+                    )
+                );
                 return;
             }
 
@@ -240,7 +341,9 @@ export class TermoveAIModel {
 
             const fileData = await RpcApi.FileReadCommand(TabRpcClient, { info: { path: draggedFile.uri } }, null);
             if (!fileData.data64) {
-                this.setError(`Failed to read file: ${draggedFile.relName}`);
+                this.setError(
+                    uiText(`Failed to read file: ${draggedFile.relName}`, `读取文件失败：${draggedFile.relName}`)
+                );
                 return;
             }
 
@@ -248,7 +351,10 @@ export class TermoveAIModel {
             const file = new File([buffer], draggedFile.relName, { type: mimeType });
             if (!isAcceptableFile(file)) {
                 this.setError(
-                    `File type not supported: ${draggedFile.relName}. Supported: images, PDFs, and text/code files.`
+                    uiText(
+                        `File type not supported: ${draggedFile.relName}. Supported: images, PDFs, and text/code files.`,
+                        `不支持该文件类型：${draggedFile.relName}。仅支持图片、PDF 及文本/代码文件。`
+                    )
                 );
                 return;
             }
@@ -257,7 +363,7 @@ export class TermoveAIModel {
         } catch (error) {
             console.error("Error handling FILE_ITEM drop:", error);
             const errorMsg = error instanceof Error ? error.message : String(error);
-            this.setError(`Failed to add file: ${errorMsg}`);
+            this.setError(uiText(`Failed to add file: ${errorMsg}`, `添加文件失败：${errorMsg}`));
         }
     }
 
@@ -447,7 +553,13 @@ export class TermoveAIModel {
                         globalStore.set(this.isChatEmptyAtom,messages.length === 0);
                         this.useChatSetMessages?.(messages);
                     }).catch(() => {
-                        if (globalStore.get(this.chatId) === saved.chatId) this.setError("Could not reload this conversation. Your draft is still available.");
+                        if (globalStore.get(this.chatId) === saved.chatId)
+                            this.setError(
+                                uiText(
+                                    "Could not reload this conversation. Your draft is still available.",
+                                    "无法重新加载此对话，但您的草稿仍已保留。"
+                                )
+                            );
                     });
                 }
             }
@@ -522,7 +634,9 @@ export class TermoveAIModel {
             return await this.reloadChatFromBackend(chatIdValue);
         } catch (error) {
             console.error("Failed to load chat:", error);
-            this.setError("Failed to load chat. Starting new chat...");
+            this.setError(
+                uiText("Failed to load chat. Starting new chat...", "加载对话失败，正在创建新对话...")
+            );
 
             this.clearChat();
             return [];
@@ -542,7 +656,9 @@ export class TermoveAIModel {
     private async submitToSelectedMode() {
         const mode = globalStore.get(this.currentAIMode);
         if (!this.isValidMode(mode)) {
-            this.setError("Choose an AI provider before sending a message.");
+            this.setError(
+                uiText("Choose an AI provider before sending a message.", "请先选择 AI 服务商再发送消息。")
+            );
             return;
         }
         const input = globalStore.get(this.inputAtom);
@@ -566,7 +682,12 @@ export class TermoveAIModel {
         try {
             if (!(await this.hasModeCredential(mode)) || mode !== globalStore.get(this.currentAIMode)) return;
         } catch {
-            this.setError("Could not open your system keyring. Unlock it and try again.");
+            this.setError(
+                uiText(
+                    "Could not open your system keyring. Unlock it and try again.",
+                    "无法打开系统密钥环，请先解锁后再试。"
+                )
+            );
             return;
         }
 

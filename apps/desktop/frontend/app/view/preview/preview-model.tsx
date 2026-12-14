@@ -1,7 +1,8 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import { uiText } from "@/app/store/ui-language";
+import { bumpFilesRefreshVersion, filesRefreshVersionAtom } from "@/app/store/files-refresh";
+import { uiText, uiTextForGetter } from "@/app/store/ui-language";
 import { BlockNodeModel } from "@/app/block/blocktypes";
 import { ContextMenuModel } from "@/app/store/contextmenu";
 import { globalStore } from "@/app/store/jotaiStore";
@@ -11,16 +12,19 @@ import { getOverrideConfigAtom, refocusNode } from "@/store/global";
 import * as WOS from "@/store/wos";
 import { goHistory, goHistoryBack, goHistoryForward } from "@/util/historyutil";
 import { adaptFromReactOrNativeKeyEvent, checkKeyPressed } from "@/util/keyutil";
-import { addOpenMenuItems } from "@/util/previewutil";
+import { addOpenMenuItems, copyFileInfoNativePath, insertFilePathIntoActiveTabTerminal } from "@/util/previewutil";
 import { base64ToArrayBuffer, base64ToString, fireAndForget, isBlank, jotaiLoadableValue, stringToBase64 } from "@/util/util";
 import { formatRemoteUri } from "@/util/waveutil";
 import clsx from "clsx";
 import { Atom, atom, Getter, PrimitiveAtom, WritableAtom } from "jotai";
 import { loadable } from "jotai/utils";
 import type * as MonacoTypes from "monaco-editor";
-import { createRef } from "react";
-import { PreviewView } from "./preview";
+import { createRef, lazy } from "react";
 import { makeDirectoryDefaultMenuItems } from "./preview-directory-utils";
+
+const PreviewView = lazy(() =>
+    import("./preview").then((m) => ({ default: m.PreviewView }))
+) as unknown as ViewComponent;
 import {
     didDragPreviewPathInput,
     formatPreviewHeaderPath,
@@ -29,12 +33,12 @@ import {
 import type { PreviewEnv } from "./previewenv";
 
 // TODO drive this using config
-const BOOKMARKS: { label: string; path: string }[] = [
-    { label: "Home", path: "~" },
-    { label: "Desktop", path: "~/Desktop" },
-    { label: "Downloads", path: "~/Downloads" },
-    { label: "Documents", path: "~/Documents" },
-    { label: "Root", path: "/" },
+const BOOKMARKS: { label: string; labelZh: string; path: string }[] = [
+    { label: "Home", labelZh: "主目录", path: "~" },
+    { label: "Desktop", labelZh: "桌面", path: "~/Desktop" },
+    { label: "Downloads", labelZh: "下载", path: "~/Downloads" },
+    { label: "Documents", labelZh: "文档", path: "~/Documents" },
+    { label: "Root", labelZh: "根目录", path: "/" },
 ];
 
 const MaxFileSize = 1024 * 1024 * 10; // 10MB
@@ -143,8 +147,8 @@ export class PreviewModel implements ViewModel {
     pathInputFocused: PrimitiveAtom<boolean>;
     editMode: Atom<boolean>;
     canPreview: PrimitiveAtom<boolean>;
-    specializedView: Atom<Promise<{ specializedView?: string; errorStr?: string }>>;
-    loadableSpecializedView: Atom<Loadable<{ specializedView?: string; errorStr?: string }>>;
+    specializedView: Atom<Promise<{ specializedView?: string; errorStr?: string; unsupportedReason?: string }>>;
+    loadableSpecializedView: Atom<Loadable<{ specializedView?: string; errorStr?: string; unsupportedReason?: string }>>;
     manageConnection: Atom<boolean>;
     connStatus: Atom<ConnStatus>;
     filterOutNowsh?: Atom<boolean>;
@@ -207,7 +211,7 @@ export class PreviewModel implements ViewModel {
         this.manageConnection = atom(true);
         this.blockAtom = this.env.wos.getTermoveObjectAtom<Block>(`block:${blockId}`);
         this.markdownShowToc = atom(false);
-        this.filterOutNowsh = atom(true);
+        this.filterOutNowsh = atom(false);
         this.monacoRef = createRef();
         this.connectionError = atom("");
         this.errorMsgAtom = atom(null) as PrimitiveAtom<ErrorMsg | null>;
@@ -228,7 +232,10 @@ export class PreviewModel implements ViewModel {
                     icon: "folder-open",
                     longClick: (e: React.MouseEvent<any>) => {
                         const menuItems: ContextMenuItem[] = BOOKMARKS.map((bookmark) => ({
-                            label: `Go to ${bookmark.label} (${bookmark.path})`,
+                            label: uiText(
+                                `Go to ${bookmark.label} (${bookmark.path})`,
+                                `跳转到${bookmark.labelZh} (${bookmark.path})`
+                            ),
                             click: () => this.goHistory(bookmark.path),
                         }));
                         ContextMenuModel.getInstance().showContextMenu(menuItems, e);
@@ -241,7 +248,7 @@ export class PreviewModel implements ViewModel {
             const blockData = get(this.blockAtom);
             return blockData?.meta?.edit ?? false;
         });
-        this.viewName = atom("Preview");
+        this.viewName = atom((get) => uiTextForGetter(get, "Preview", "文件预览"));
         this.hideViewName = atom(true);
         this.viewText = atom((get) => {
             let headerPath = get(this.metaFilePath);
@@ -292,21 +299,21 @@ export class PreviewModel implements ViewModel {
                 if (fileInfo.state != "hasData") {
                     viewTextChildren.push({
                         elemtype: "textbutton",
-                        text: "Loading ...",
+                        text: uiTextForGetter(get, "Loading…", "加载中…"),
                         className: clsx(`grey rounded-[4px] !py-[2px] !px-[10px] text-[11px] font-[500]`),
                         onClick: () => {},
                     });
                 } else if (fileInfo.data.readonly) {
                     viewTextChildren.push({
                         elemtype: "textbutton",
-                        text: "Read Only",
+                        text: uiTextForGetter(get, "Read Only", "只读"),
                         className: clsx(`yellow rounded-[4px] !py-[2px] !px-[10px] text-[11px] font-[500]`),
                         onClick: () => {},
                     });
                 } else {
                     viewTextChildren.push({
                         elemtype: "textbutton",
-                        text: "Save",
+                        text: uiTextForGetter(get, "Save", "保存"),
                         className: clsx(`${saveClassName} rounded-[4px] !py-[2px] !px-[10px] text-[11px] font-[500]`),
                         onClick: () => fireAndForget(this.handleFileSave.bind(this)),
                     });
@@ -314,7 +321,7 @@ export class PreviewModel implements ViewModel {
                 if (get(this.canPreview)) {
                     viewTextChildren.push({
                         elemtype: "textbutton",
-                        text: "Preview",
+                        text: uiTextForGetter(get, "Preview", "预览"),
                         className: "grey rounded-[4px] !py-[2px] !px-[10px] text-[11px] font-[500]",
                         onClick: () => fireAndForget(() => this.setEditMode(false)),
                     });
@@ -322,7 +329,7 @@ export class PreviewModel implements ViewModel {
             } else if (get(this.canPreview)) {
                 viewTextChildren.push({
                     elemtype: "textbutton",
-                    text: "Edit",
+                    text: uiTextForGetter(get, "Edit", "编辑"),
                     className: "grey rounded-[4px] !py-[2px] !px-[10px] text-[11px] font-[500]",
                     onClick: () => fireAndForget(() => this.setEditMode(true)),
                 });
@@ -359,7 +366,9 @@ export class PreviewModel implements ViewModel {
                     {
                         elemtype: "iconbutton",
                         icon: showHiddenFiles ? "eye" : "eye-slash",
-                        title: showHiddenFiles ? "Hide Hidden Files" : "Show Hidden Files",
+                        title: showHiddenFiles
+                            ? uiTextForGetter(get, "Hide Hidden Files", "隐藏以 . 开头的文件")
+                            : uiTextForGetter(get, "Show Hidden Files", "显示隐藏文件"),
                         click: () => {
                             globalStore.set(this.showHiddenFiles, !showHiddenFiles);
                             fireAndForget(() => this.env.rpc.SetConfigCommand(TabRpcClient, { "preview:showhiddenfiles": !showHiddenFiles }));
@@ -368,6 +377,7 @@ export class PreviewModel implements ViewModel {
                     {
                         elemtype: "iconbutton",
                         icon: "arrows-rotate",
+                        title: uiTextForGetter(get, "Refresh", "刷新"),
                         click: () => this.refreshCallback?.(),
                     },
                 ] as IconButtonDecl[];
@@ -376,23 +386,22 @@ export class PreviewModel implements ViewModel {
                     {
                         elemtype: "iconbutton",
                         icon: "book",
-                        title: "Table of Contents",
+                        title: uiTextForGetter(get, "Table of Contents", "目录大纲"),
                         click: () => this.markdownShowTocToggle(),
                     },
                     {
                         elemtype: "iconbutton",
                         icon: "arrows-rotate",
-                        title: "Refresh",
+                        title: uiTextForGetter(get, "Refresh", "刷新"),
                         click: () => this.refreshCallback?.(),
                     },
                 ] as IconButtonDecl[];
             } else if (!isCeView && mimeType) {
-                // For all other file types (text, code, etc.), add refresh button
                 return [
                     {
                         elemtype: "iconbutton",
                         icon: "arrows-rotate",
-                        title: "Refresh",
+                        title: uiTextForGetter(get, "Refresh", "刷新"),
                         click: () => this.refreshCallback?.(),
                     },
                 ] as IconButtonDecl[];
@@ -424,6 +433,8 @@ export class PreviewModel implements ViewModel {
             return get(this.blockAtom)?.meta?.connection;
         });
         this.statFile = atom<Promise<FileInfo>>(async (get) => {
+            get(this.refreshVersion);
+            get(filesRefreshVersionAtom);
             const fileName = get(this.metaFilePath);
             const path = await this.formatRemoteUri(fileName, get);
             if (fileName == null) {
@@ -438,7 +449,7 @@ export class PreviewModel implements ViewModel {
                 return statFile;
             } catch (e) {
                 const errorStatus: ErrorMsg = {
-                    status: "File Read Failed",
+                    status: uiText("File Read Failed", "读取文件失败"),
                     text: `${e}`,
                 };
                 globalStore.set(this.errorMsgAtom, errorStatus);
@@ -454,6 +465,7 @@ export class PreviewModel implements ViewModel {
 
         const fullFileAtom = atom<Promise<FileData>>(async (get) => {
             get(this.refreshVersion); // Subscribe to refreshVersion to trigger re-fetch
+            get(filesRefreshVersionAtom);
             const fileName = get(this.metaFilePath);
             const path = await this.formatRemoteUri(fileName, get);
             if (fileName == null) {
@@ -468,7 +480,7 @@ export class PreviewModel implements ViewModel {
                 return file;
             } catch (e) {
                 const errorStatus: ErrorMsg = {
-                    status: "File Read Failed",
+                    status: uiText("File Read Failed", "读取文件失败"),
                     text: `${e}`,
                 };
                 globalStore.set(this.errorMsgAtom, errorStatus);
@@ -497,7 +509,7 @@ export class PreviewModel implements ViewModel {
         this.fullFile = fullFileAtom;
         this.fileContent = fileContentAtom;
 
-        this.specializedView = atom<Promise<{ specializedView?: string; errorStr?: string }>>(async (get) => {
+        this.specializedView = atom<Promise<{ specializedView?: string; errorStr?: string; unsupportedReason?: string }>>(async (get) => {
             return this.getSpecializedView(get);
         });
         this.loadableSpecializedView = loadable(this.specializedView);
@@ -521,41 +533,33 @@ export class PreviewModel implements ViewModel {
         return PreviewView;
     }
 
-    async getSpecializedView(getFn: Getter): Promise<{ specializedView?: string; errorStr?: string }> {
+    async getSpecializedView(getFn: Getter): Promise<{ specializedView?: string; errorStr?: string; unsupportedReason?: string }> {
         const mimeType = await getFn(this.fileMimeType);
         const fileInfo = await getFn(this.statFile);
-        const fileName = fileInfo?.name;
         const connErr = getFn(this.connectionError);
         const editMode = getFn(this.editMode);
         const genErr = getFn(this.errorMsgAtom);
 
         if (!fileInfo) {
-            return { errorStr: `Load Error: ${genErr?.text}` };
+            return { errorStr: uiText(`Load Error: ${genErr?.text ?? ""}`, `读取失败：${genErr?.text ?? ""}`) };
         }
         if (connErr != "") {
-            return { errorStr: `Connection Error: ${connErr}` };
+            return { errorStr: uiText(`Connection Error: ${connErr}`, `连接错误：${connErr}`) };
         }
         if (fileInfo?.notfound) {
             return { specializedView: "codeedit" };
         }
-        if (mimeType == null) {
-            return { errorStr: `Unable to determine mimetype for: ${fileInfo.path}` };
-        }
-        if (isStreamingType(mimeType)) {
-            return { specializedView: "streaming" };
-        }
-        if (!fileInfo) {
-            const fileNameStr = fileName ? " " + JSON.stringify(fileName) : "";
-            return { errorStr: "File Not Found" + fileNameStr };
-        }
-        if (fileInfo.size > MaxFileSize) {
-            return { errorStr: "File Too Large to Preview (10 MB Max)" };
-        }
-        if (mimeType == "text/csv" && fileInfo.size > MaxCSVSize) {
-            return { errorStr: "CSV File Too Large to Preview (1 MB Max)" };
-        }
         if (mimeType == "directory") {
             return { specializedView: "directory" };
+        }
+        if (mimeType != null && isStreamingType(mimeType)) {
+            return { specializedView: "streaming" };
+        }
+        if (fileInfo.size > MaxFileSize) {
+            return { specializedView: "unsupported", unsupportedReason: "too_large" };
+        }
+        if (mimeType == "text/csv" && fileInfo.size > MaxCSVSize) {
+            return { specializedView: "unsupported", unsupportedReason: "csv_too_large" };
         }
         if (mimeType == "text/csv") {
             if (editMode) {
@@ -563,16 +567,16 @@ export class PreviewModel implements ViewModel {
             }
             return { specializedView: "csv" };
         }
-        if (isMarkdownLike(mimeType)) {
+        if (mimeType != null && isMarkdownLike(mimeType)) {
             if (editMode) {
                 return { specializedView: "codeedit" };
             }
             return { specializedView: "markdown" };
         }
-        if (isTextFile(mimeType) || fileInfo.size == 0) {
+        if ((mimeType != null && isTextFile(mimeType)) || fileInfo.size == 0) {
             return { specializedView: "codeedit" };
         }
-        return { errorStr: `Preview (${mimeType})` };
+        return { specializedView: "unsupported", unsupportedReason: "binary" };
     }
 
     updateOpenFileModalAndError(isOpen, errorMsg = null) {
@@ -805,29 +809,80 @@ export class PreviewModel implements ViewModel {
                 });
             } catch (error) {
                 if (!String(error).includes("file changed since editing began")) throw error;
-                const recovery = filePath + ".termove-recovery-" + crypto.randomUUID();
-                await this.env.rpc.FileWriteCommand(TabRpcClient, {
-                    info: {path: path + recovery.slice(filePath.length), mode: 0o600, opts: {expectedsha256: "absent"}}, data64,
-                });
+                const cleanBasePath = filePath.replace(/(\.termove-recovery-[0-9a-zA-Z-]+)+(?=\.[^./\\]+$|$)/, "");
+                const dotIdx = cleanBasePath.lastIndexOf(".");
+                const slashIdx = Math.max(cleanBasePath.lastIndexOf("/"), cleanBasePath.lastIndexOf("\\"));
+                const shortId = crypto.randomUUID().slice(0, 8);
+                const recovery =
+                    dotIdx > slashIdx + 1
+                        ? `${cleanBasePath.slice(0, dotIdx)}.termove-recovery-${shortId}${cleanBasePath.slice(dotIdx)}`
+                        : `${cleanBasePath}.termove-recovery-${shortId}`;
+                const recoveryUri = await this.formatRemoteUri(recovery, globalStore.get);
                 globalStore.set(this.errorMsgAtom, {
-                    status: "File changed on host",
-                    text: "Your edits were saved to " + recovery,
+                    status: uiText("File Modified on Host", "远端文件已被外部修改"),
+                    text: uiText(
+                        "This file changed on the host after you started editing. Choose how to proceed so no work is lost:",
+                        "在你开始编辑后，主机上的该文件已发生变化。请选择处理方式以避免覆盖外部改动："
+                    ),
+                    level: "warning",
                     buttons: [
-                        {text: "Open recovery copy", onClick: () => fireAndForget(() => this.goHistory(recovery))},
-                        {text: "Reload host file", onClick: () => fireAndForget(() => this.handleFileRevert())},
+                        {
+                            text: uiText("Save Recovery Copy", "另存恢复副本"),
+                            onClick: () =>
+                                fireAndForget(async () => {
+                                    await this.env.rpc.FileWriteCommand(TabRpcClient, {
+                                        info: { path: recoveryUri, mode: 0o600, opts: { expectedsha256: "absent" } },
+                                        data64,
+                                    });
+                                    bumpFilesRefreshVersion();
+                                    globalStore.set(this.newFileContent, null);
+                                    globalStore.set(this.errorMsgAtom, null);
+                                    await this.goHistory(recovery);
+                                }),
+                        },
+                        {
+                            text: uiText("Reload Host Version", "保留外部版本并重新加载"),
+                            onClick: () =>
+                                fireAndForget(async () => {
+                                    globalStore.set(this.errorMsgAtom, null);
+                                    await this.handleFileRevert(true);
+                                }),
+                        },
+                        {
+                            text: uiText("Confirm Overwrite", "确认覆盖"),
+                            onClick: () =>
+                                fireAndForget(async () => {
+                                    await this.env.rpc.FileWriteCommand(TabRpcClient, {
+                                        info: { path },
+                                        data64,
+                                    });
+                                    this.editStartedMissing = false;
+                                    this.editBase64 = data64;
+                                    globalStore.set(this.fileContent, newFileContent);
+                                    if (globalStore.get(this.newFileContent) === newFileContent) {
+                                        globalStore.set(this.newFileContent, null);
+                                    }
+                                    globalStore.set(this.errorMsgAtom, null);
+                                    bumpFilesRefreshVersion();
+                                }),
+                        },
                     ],
                 });
                 return;
             }
-            if ((await this.formatRemoteUri(await globalStore.get(this.statFilePath),globalStore.get)) !== path) return;
+            if ((await this.formatRemoteUri(await globalStore.get(this.statFilePath),globalStore.get)) !== path) {
+                bumpFilesRefreshVersion();
+                return;
+            }
             this.editStartedMissing = false;
             this.editBase64 = data64;
             globalStore.set(this.fileContent, newFileContent);
             if (globalStore.get(this.newFileContent) === newFileContent) globalStore.set(this.newFileContent, null);
+            bumpFilesRefreshVersion();
             console.log("saved file", filePath);
         } catch (e) {
             const errorStatus: ErrorMsg = {
-                status: "Save Failed",
+                status: uiText("Save Failed", "保存失败"),
                 text: `${e}`,
             };
             globalStore.set(this.errorMsgAtom, errorStatus);
@@ -836,8 +891,8 @@ export class PreviewModel implements ViewModel {
         }
     }
 
-    async handleFileRevert() {
-        if (!this.confirmDiscardChanges()) return;
+    async handleFileRevert(skipConfirm = false) {
+        if (!skipConfirm && !this.confirmDiscardChanges()) return;
         const path = await this.formatRemoteUri(await globalStore.get(this.statFilePath), globalStore.get);
         const draft = globalStore.get(this.newFileContent);
         try {
@@ -851,7 +906,7 @@ export class PreviewModel implements ViewModel {
             this.monacoRef.current?.setValue(content);
             globalStore.set(this.newFileContent, null);
         } catch (error) {
-            globalStore.set(this.errorMsgAtom, {status:"Reload failed", text:String(error)});
+            globalStore.set(this.errorMsgAtom, { status: uiText("Reload failed", "重新加载失败"), text: String(error) });
         }
     }
 
@@ -880,26 +935,32 @@ export class PreviewModel implements ViewModel {
         const blockData = globalStore.get(this.blockAtom);
         const overrideFontSize = blockData?.meta?.["editor:fontsize"];
         const menuItems: ContextMenuItem[] = [];
+        const finfo = jotaiLoadableValue(globalStore.get(this.loadableFileInfo), null);
+        const currentConn = globalStore.get(this.connectionImmediate);
         menuItems.push({
-            label: "Copy Full Path",
+            label: currentConn ? uiText("Copy Remote Path", "复制远端路径") : uiText("Copy Full Path", "复制完整路径"),
             click: () =>
                 fireAndForget(async () => {
-                    const filePath = await globalStore.get(this.statFilePath);
-                    if (filePath == null) {
+                    const info = finfo ?? (await globalStore.get(this.statFile));
+                    if (info == null) {
                         return;
                     }
-                    const conn = await globalStore.get(this.connection);
-                    if (conn) {
-                        // remote path
-                        await navigator.clipboard.writeText(formatRemoteUri(filePath, conn));
-                    } else {
-                        // local path
-                        await navigator.clipboard.writeText(filePath);
-                    }
+                    await copyFileInfoNativePath(info);
                 }),
         });
         menuItems.push({
-            label: "Copy File Name",
+            label: uiText("Insert Path into Terminal", "插入路径到当前终端"),
+            click: () =>
+                fireAndForget(async () => {
+                    const info = finfo ?? (await globalStore.get(this.statFile));
+                    if (info == null) {
+                        return;
+                    }
+                    await insertFilePathIntoActiveTabTerminal(currentConn, info);
+                }),
+        });
+        menuItems.push({
+            label: uiText("Copy File Name", "复制文件名"),
             click: () =>
                 fireAndForget(async () => {
                     const fileInfo = await globalStore.get(this.statFile);
@@ -909,9 +970,7 @@ export class PreviewModel implements ViewModel {
                     await navigator.clipboard.writeText(fileInfo.name);
                 }),
         });
-        menuItems.push({ type: "separator" });
-        const finfo = jotaiLoadableValue(globalStore.get(this.loadableFileInfo), null);
-        addOpenMenuItems(menuItems, globalStore.get(this.connectionImmediate), finfo);
+        addOpenMenuItems(menuItems, currentConn, finfo);
         const loadableSV = globalStore.get(this.loadableSpecializedView);
         const wordWrapAtom = getOverrideConfigAtom(this.blockId, "editor:wordwrap");
         const wordWrap = globalStore.get(wordWrapAtom) ?? false;
@@ -933,7 +992,7 @@ export class PreviewModel implements ViewModel {
                 }
             );
             fontSizeSubMenu.unshift({
-                label: "Default (" + defaultFontSize + "px)",
+                label: uiText(`Default (${defaultFontSize}px)`, `默认 (${defaultFontSize}px)`),
                 type: "checkbox",
                 checked: overrideFontSize == null,
                 click: () => {
@@ -944,23 +1003,23 @@ export class PreviewModel implements ViewModel {
                 },
             });
             menuItems.push({
-                label: "Editor Font Size",
+                label: uiText("Editor Font Size", "编辑器字号"),
                 submenu: fontSizeSubMenu,
             });
             if (globalStore.get(this.newFileContent) != null) {
                 menuItems.push({ type: "separator" });
                 menuItems.push({
-                    label: "Save File",
+                    label: uiText("Save File", "保存文件"),
                     click: () => fireAndForget(this.handleFileSave.bind(this)),
                 });
                 menuItems.push({
-                    label: "Revert File",
+                    label: uiText("Revert File", "还原文件"),
                     click: () => fireAndForget(this.handleFileRevert.bind(this)),
                 });
             }
             menuItems.push({ type: "separator" });
             menuItems.push({
-                label: "Word Wrap",
+                label: uiText("Word Wrap", "自动换行"),
                 type: "checkbox",
                 checked: wordWrap,
                 click: () =>
@@ -974,7 +1033,7 @@ export class PreviewModel implements ViewModel {
         }
         if (loadableSV.state == "hasData" && loadableSV.data.specializedView == "directory") {
             menuItems.push({ type: "separator" });
-            menuItems.push({ label: "Default Settings", enabled: false });
+            menuItems.push({ label: uiText("Default Settings", "默认设置"), enabled: false });
             menuItems.push(...makeDirectoryDefaultMenuItems(this));
         }
         return menuItems;

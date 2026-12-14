@@ -5,14 +5,24 @@ import { TermoveAIModel } from "@/app/aipanel/waveai-model";
 import { getApi, getBlockComponentModel, getConnStatusAtom, globalStore, WOS } from "@/app/store/global";
 import type { TermViewModel } from "@/app/view/term/term-model";
 import { WorkspaceLayoutModel } from "@/app/workspace/workspace-layout-model";
-import { getLayoutModelForStaticTab } from "@/layout/index";
+import { getLayoutModelForStaticTab, getLayoutModelForTabById } from "@/layout/index";
 import { base64ToArrayBuffer } from "@/util/util";
 import { RpcResponseHelper, WshClient } from "./wshclient";
 import { RpcApi } from "./wshclientapi";
 
 export class TabClient extends WshClient {
-    constructor(routeId: string) {
+    targetTabId?: string;
+
+    constructor(routeId: string, targetTabId?: string) {
         super(routeId);
+        this.targetTabId = targetTabId;
+    }
+
+    private resolveLayoutModel() {
+        if (this.targetTabId) {
+            return getLayoutModelForTabById(this.targetTabId);
+        }
+        return getLayoutModelForStaticTab();
     }
 
     handle_captureblockscreenshot(rh: RpcResponseHelper, data: CommandCaptureBlockScreenshotData): Promise<string> {
@@ -20,7 +30,7 @@ export class TabClient extends WshClient {
     }
 
     async captureBlockScreenshot(blockId: string): Promise<string> {
-        const layoutModel = getLayoutModelForStaticTab();
+        const layoutModel = this.resolveLayoutModel();
         if (!layoutModel) {
             throw new Error("Layout model not found");
         }
@@ -93,7 +103,7 @@ export class TabClient extends WshClient {
     }
 
     async handle_setblockfocus(rh: RpcResponseHelper, blockId: string): Promise<void> {
-        const layoutModel = getLayoutModelForStaticTab();
+        const layoutModel = this.resolveLayoutModel();
         if (!layoutModel) {
             throw new Error("Layout model not found");
         }
@@ -107,7 +117,7 @@ export class TabClient extends WshClient {
     }
 
     async handle_getfocusedblockdata(rh: RpcResponseHelper): Promise<FocusedBlockData> {
-        const layoutModel = getLayoutModelForStaticTab();
+        const layoutModel = this.resolveLayoutModel();
         if (!layoutModel) {
             throw new Error("Layout model not found");
         }

@@ -1,6 +1,7 @@
 // Copyright 2026, Nanming Tech.
 // SPDX-License-Identifier: Apache-2.0
 
+import { bumpFilesRefreshVersion } from "@/app/store/files-refresh";
 import { useUiText } from "@/app/store/ui-language";
 import type { TermoveEnv } from "@/app/waveenv/waveenv";
 import { arrayToBase64, base64ToArrayBuffer } from "@/util/util";
@@ -55,12 +56,16 @@ export function SftpEditor({
             const info = await files.stat(path);
             if (info.isdir || info.symlink || info.size > limit)
                 throw Error(
-                    "The SFTP text editor supports regular UTF-8 files up to 384 KiB. Copy this file to edit it locally."
+                    ui(
+                        "The SFTP text editor supports regular UTF-8 files up to 384 KiB. Copy this file to edit it locally.",
+                        "SFTP 文本编辑器仅支持不超过 384 KiB 的常规 UTF-8 文本文件，请复制回本机后编辑。"
+                    )
                 );
             const data = info.size ? await files.read(path, 0, info.size) : "";
             const bytes = base64ToArrayBuffer(data);
             const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-            if (text.includes("\0")) throw Error("Copy this binary file to open it locally.");
+            if (text.includes("\0"))
+                throw Error(ui("Copy this binary file to open it locally.", "这是二进制文件，请复制回本机后打开。"));
             const revision = await hash(bytes);
             if (active) {
                 setDraft(text);
@@ -78,7 +83,8 @@ export function SftpEditor({
         setSaving(true);
         try {
             const bytes = new TextEncoder().encode(draft);
-            if (bytes.length > limit) throw Error("The draft exceeds the 384 KiB text editor limit.");
+            if (bytes.length > limit)
+                throw Error(ui("The draft exceeds the 384 KiB text editor limit.", "编辑内容超过了 384 KiB 的文本编辑上限。"));
             const { sftpValue } = await env.electron.remoteTools({
                 op: "sftp-request",
                 id: location.sftp.id,
@@ -89,6 +95,7 @@ export function SftpEditor({
             setTarget(saved);
             setExpected(await hash(bytes.buffer));
             setChanged(false);
+            bumpFilesRefreshVersion();
         } catch (e) {
             setMessage(String(e));
         } finally {

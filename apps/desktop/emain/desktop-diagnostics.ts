@@ -5,6 +5,7 @@ import { app, ipcMain } from "electron";
 import { execFile } from "node:child_process";
 import path from "node:path";
 import { promisify } from "node:util";
+import { emainText } from "./emain-i18n";
 import { getTermoveTabViewByWebContentsId } from "./emain-tabview";
 import { getTermoveSrvProc } from "./emain-wavesrv";
 import { getAllTermoveWindows, getFirstWorkspaceShownMs } from "./emain-window";
@@ -32,7 +33,7 @@ async function serverRssKiB(pid: number) {
 export function registerDesktopDiagnostics() {
     ipcMain.handle("desktop-diagnostics", async (event) => {
         if (!getTermoveTabViewByWebContentsId(event.sender.id) || event.senderFrame !== event.sender.mainFrame)
-            throw new Error("Open diagnostics in your workspace.");
+            throw new Error(emainText("Open diagnostics in your workspace.", "请在工作区中打开诊断面板。"));
         const renderer = event.sender.getOSProcessId();
         const processes = app.getAppMetrics().map((p) => ({
             role: p.pid === renderer ? "Current renderer" : p.type,

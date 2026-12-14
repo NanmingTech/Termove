@@ -177,15 +177,19 @@ const AIWelcomeMessage = memo(({ model }: { model: TermoveAIModel }) => {
 AIWelcomeMessage.displayName = "AIWelcomeMessage";
 
 const AIBuilderWelcomeMessage = memo(() => {
+    const t = useUiText();
     return (
         <div className="text-secondary py-8">
             <div className="text-center">
                 <i className="fa fa-sparkles text-4xl text-accent mb-4 block"></i>
-                <p className="text-lg font-bold text-primary">TermoveApp Builder</p>
+                <p className="text-lg font-bold text-primary">{t("TermoveApp Builder", "Termove 应用构建器")}</p>
             </div>
             <div className="mt-4 text-left max-w-md mx-auto">
                 <p className="text-sm mb-6">
-                    The TermoveApp builder helps create Termove widgets that integrate seamlessly into Termove.
+                    {t(
+                        "The TermoveApp builder helps create Termove widgets that integrate seamlessly into Termove.",
+                        "Termove 应用构建器可帮助您构建无缝集成到 Termove 的交互式小部件。"
+                    )}
                 </p>
             </div>
         </div>
@@ -275,9 +279,16 @@ const AIPanelComponentInner = memo(({ roundTopLeft }: AIPanelComponentInnerProps
 
     useEffect(() => {
         if (!model.inBuilder && isPanelVisible && currentMode) {
-            model.hasModeCredential(currentMode).catch(() => model.setError("Could not open your system keyring. Unlock it and try again."));
+            model.hasModeCredential(currentMode).catch(() =>
+                model.setError(
+                    t(
+                        "Could not open your system keyring. Unlock it and try again.",
+                        "无法打开系统密钥环，请先解锁后再试。"
+                    )
+                )
+            );
         }
-    }, [model, isPanelVisible, currentMode]);
+    }, [model, isPanelVisible, currentMode, t]);
 
     const { messages, sendMessage, status, setMessages, error, stop } = useChat<TermoveUIMessage>({
         transport: new DefaultChatTransport({
@@ -294,14 +305,14 @@ const AIPanelComponentInner = memo(({ roundTopLeft }: AIPanelComponentInnerProps
                     body.builderid = globalStore.get(atoms.builderId);
                     body.builderappid = globalStore.get(atoms.builderAppId);
                 } else {
-                    body.tabid = tabModel.tabId;
+                    body.tabid = tabModel?.tabId ?? globalStore.get(atoms.staticTabId);
                 }
                 return { body };
             },
         }),
         onError: (error) => {
             console.error("AI Chat error:", error);
-            model.setError(error.message || "An error occurred");
+            model.setError(error.message || t("An error occurred", "发生错误"));
         },
     });
 
@@ -475,7 +486,10 @@ const AIPanelComponentInner = memo(({ roundTopLeft }: AIPanelComponentInnerProps
             const rejectedFiles = files.filter((f) => !isAcceptableFile(f));
             const fileNames = rejectedFiles.map((f) => f.name).join(", ");
             model.setError(
-                `${rejectedCount} file${rejectedCount > 1 ? "s" : ""} rejected (unsupported type): ${fileNames}. Supported: images, PDFs, and text/code files.`
+                t(
+                    `${rejectedCount} file${rejectedCount > 1 ? "s" : ""} rejected (unsupported type): ${fileNames}. Supported: images, PDFs, and text/code files.`,
+                    `已拒绝 ${rejectedCount} 个不支持的文件类型：${fileNames}。仅支持图片、PDF 及文本/代码文件。`
+                )
             );
         }
     };

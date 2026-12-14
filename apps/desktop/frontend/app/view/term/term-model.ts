@@ -7,6 +7,7 @@ import { getPlacementForBlockDef } from "@/app/store/block-placement";
 import { appHandleKeyDown } from "@/app/store/keymodel";
 import { modalsModel } from "@/app/store/modalmodel";
 import type { TabModel } from "@/app/store/tab-model";
+import { uiText, uiTextForGetter } from "@/app/store/ui-language";
 import { waveEventSubscribeSingle } from "@/app/store/wps";
 import { RpcApi } from "@/app/store/wshclientapi";
 import { makeFeBlockRouteId } from "@/app/store/wshrouter";
@@ -121,7 +122,7 @@ export class TermViewModel implements ViewModel {
             const blockData = get(this.blockAtom);
             const termMode = get(this.termMode);
             if (termMode == "vdom") {
-                return "Termove App";
+                return uiTextForGetter(get, "Termove App", "Termove 应用");
             }
             if (blockData?.meta?.controller == "cmd") {
                 return "";
@@ -135,7 +136,7 @@ export class TermViewModel implements ViewModel {
                     {
                         elemtype: "iconbutton",
                         icon: "square-terminal",
-                        title: "Switch back to Terminal",
+                        title: uiTextForGetter(get, "Switch back to Terminal", "切换回终端"),
                         click: () => {
                             this.setTermMode("term");
                         },
@@ -148,7 +149,7 @@ export class TermViewModel implements ViewModel {
                 rtn.push({
                     elemtype: "iconbutton",
                     icon: "bolt",
-                    title: "Switch to Termove App",
+                    title: uiTextForGetter(get, "Switch to Termove App", "切换到 Termove 应用"),
                     click: () => {
                         this.setTermMode("vdom");
                     },
@@ -174,7 +175,7 @@ export class TermViewModel implements ViewModel {
                         icon: "refresh",
                         iconColor: "var(--success-color)",
                         iconSpin: true,
-                        title: "Restarting Command",
+                        title: uiTextForGetter(get, "Restarting Command", "正在重启命令"),
                         noAction: true,
                     });
                 } else {
@@ -185,7 +186,7 @@ export class TermViewModel implements ViewModel {
                                 elemtype: "iconbutton",
                                 icon: "check",
                                 iconColor: "var(--success-color)",
-                                title: "Command Exited Successfully",
+                                title: uiTextForGetter(get, "Command Exited Successfully", "命令已成功退出"),
                                 noAction: true,
                             });
                         } else {
@@ -193,7 +194,11 @@ export class TermViewModel implements ViewModel {
                                 elemtype: "iconbutton",
                                 icon: "xmark-large",
                                 iconColor: "var(--error-color)",
-                                title: "Exit Code: " + fullShellProcStatus?.shellprocexitcode,
+                                title: uiTextForGetter(
+                                    get,
+                                    "Exit Code: " + fullShellProcStatus?.shellprocexitcode,
+                                    "退出码：" + fullShellProcStatus?.shellprocexitcode
+                                ),
                                 noAction: true,
                             });
                         }
@@ -204,9 +209,13 @@ export class TermViewModel implements ViewModel {
             if (isMI && this.isBasicTerm(get)) {
                 rtn.push({
                     elemtype: "textbutton",
-                    text: "Multi Input ON",
+                    text: uiTextForGetter(get, "Multi Input ON", "多端同步输入已开启"),
                     className: "yellow !py-[2px] !px-[10px] text-[11px] font-[500]",
-                    title: "Input will be sent to all connected terminals (click to disable)",
+                    title: uiTextForGetter(
+                        get,
+                        "Input will be sent to all connected terminals (click to disable)",
+                        "输入将同步发送到所有已连接的终端（点击关闭）"
+                    ),
                     onClick: () => {
                         globalStore.set(this.tabModel.isTermMultiInput, false);
                     },
@@ -286,7 +295,14 @@ export class TermViewModel implements ViewModel {
             const shellProcStatus = get(this.shellProcStatus);
             const connStatus = get(this.connStatus);
             const isCmd = get(this.isCmdController);
-            const rtn: IconButtonDecl[] = [{ elemtype: "iconbutton", icon: "clock-rotate-left", title: "Command history and templates", click: () => globalStore.set(this.journalVisible, true) }];
+            const rtn: IconButtonDecl[] = [
+                {
+                    elemtype: "iconbutton",
+                    icon: "clock-rotate-left",
+                    title: uiTextForGetter(get, "Command history and templates", "命令历史与模板"),
+                    click: () => globalStore.set(this.journalVisible, true),
+                },
+            ];
 
             const isAIPanelOpen = get(WorkspaceLayoutModel.getInstance().panelVisibleAtom);
             if (isAIPanelOpen) {
@@ -312,15 +328,16 @@ export class TermViewModel implements ViewModel {
             let iconName: string = null;
             let title: string = null;
             const noun = isCmd ? "Command" : "Shell";
+            const nounZh = isCmd ? "命令" : "Shell";
             if (shellProcStatus == "init") {
                 iconName = "play";
-                title = "Click to Start " + noun;
+                title = uiTextForGetter(get, "Click to Start " + noun, "点击启动" + nounZh);
             } else if (shellProcStatus == "running") {
                 iconName = "refresh";
-                title = noun + " Running. Click to Restart";
+                title = uiTextForGetter(get, noun + " Running. Click to Restart", nounZh + "正在运行，点击重启");
             } else if (shellProcStatus == "done") {
                 iconName = "refresh";
-                title = noun + " Exited. Click to Restart";
+                title = uiTextForGetter(get, noun + " Exited. Click to Restart", nounZh + "已退出，点击重启");
             }
             if (iconName != null) {
                 const buttonDecl: IconButtonDecl = {
@@ -414,7 +431,11 @@ export class TermViewModel implements ViewModel {
                 elemtype: "iconbutton",
                 icon,
                 className: "text-muted",
-                title: "No shell integration — Termove AI unable to run commands.",
+                title: uiTextForGetter(
+                    get,
+                    "No shell integration — Termove AI unable to run commands.",
+                    "未启用 Shell 集成 — Termove AI 无法在此终端中自动运行命令。"
+                ),
                 noAction: true,
             };
         }
@@ -423,21 +444,33 @@ export class TermViewModel implements ViewModel {
                 elemtype: "iconbutton",
                 icon,
                 className: "text-accent",
-                title: "Shell ready — Termove AI can run commands in this terminal.",
+                title: uiTextForGetter(
+                    get,
+                    "Shell ready — Termove AI can run commands in this terminal.",
+                    "Shell 已就绪 — Termove AI 可在此终端中运行命令。"
+                ),
                 noAction: true,
             };
         }
         if (shellIntegrationStatus === "running-command") {
             let title = claudeCodeActive
-                ? "Claude Code Detected"
-                : "Shell busy — Termove AI unable to run commands while another command is running.";
+                ? uiTextForGetter(get, "Claude Code Detected", "检测到正在运行 Claude Code")
+                : uiTextForGetter(
+                      get,
+                      "Shell busy — Termove AI unable to run commands while another command is running.",
+                      "Shell 忙碌中 — 其他命令运行期间 Termove AI 无法执行新命令。"
+                  );
 
             if (this.termRef.current) {
                 const inAltBuffer = this.termRef.current.terminal?.buffer?.active?.type === "alternate";
                 const lastCommand = get(this.termRef.current.lastCommandAtom);
                 const blockingCmd = getBlockingCommand(lastCommand, inAltBuffer);
                 if (blockingCmd) {
-                    title = `Termove AI integration disabled while you're inside ${blockingCmd}.`;
+                    title = uiTextForGetter(
+                        get,
+                        `Termove AI integration disabled while you're inside ${blockingCmd}.`,
+                        `当前正在运行 ${blockingCmd}，Termove AI 集成暂时停用。`
+                    );
                 }
             }
 
@@ -458,7 +491,7 @@ export class TermViewModel implements ViewModel {
                 elemtype: "iconbutton",
                 icon: "microchip",
                 iconColor: "var(--error-color)",
-                title: "WebGL not supported",
+                title: uiTextForGetter(get, "WebGL not supported", "不支持 WebGL"),
                 noAction: true,
             };
         }
@@ -471,7 +504,7 @@ export class TermViewModel implements ViewModel {
                 elemtype: "iconbutton",
                 icon: "microchip",
                 iconColor: "var(--success-color)",
-                title: "WebGL enabled (click to disable)",
+                title: uiTextForGetter(get, "WebGL enabled (click to disable)", "WebGL 已开启（点击关闭）"),
                 click: () => this.toggleWebGl(),
             };
         }
@@ -479,7 +512,7 @@ export class TermViewModel implements ViewModel {
             elemtype: "iconbutton",
             icon: "microchip",
             iconColor: "var(--secondary-text-color)",
-            title: "WebGL disabled (click to enable)",
+            title: uiTextForGetter(get, "WebGL disabled (click to enable)", "WebGL 已关闭（点击开启）"),
             click: () => this.toggleWebGl(),
         };
     }
@@ -501,7 +534,7 @@ export class TermViewModel implements ViewModel {
     }
 
     multiInputHandler(data: string) {
-        const tvms = getAllBasicTermModels();
+        const tvms = getAllBasicTermModels(this.tabModel?.tabId);
         for (const tvm of tvms) {
             if (tvm != this) {
                 tvm.sendDataToController(data);
@@ -800,7 +833,7 @@ export class TermViewModel implements ViewModel {
             cols: this.termRef.current?.terminal?.cols,
         };
         await RpcApi.ControllerResyncCommand(TabRpcClient, {
-            tabid: globalStore.get(atoms.staticTabId),
+            tabid: this.tabModel?.tabId ?? globalStore.get(atoms.staticTabId),
             blockid: this.blockId,
             forcerestart: true,
             rtopts: { termsize: termsize },
@@ -818,7 +851,7 @@ export class TermViewModel implements ViewModel {
             cols: this.termRef.current?.terminal?.cols,
         };
         await RpcApi.ControllerResyncCommand(TabRpcClient, {
-            tabid: globalStore.get(atoms.staticTabId),
+            tabid: this.tabModel?.tabId ?? globalStore.get(atoms.staticTabId),
             blockid: this.blockId,
             forcerestart: true,
             rtopts: { termsize: termsize },
@@ -832,7 +865,7 @@ export class TermViewModel implements ViewModel {
 
         if (hasSelection) {
             menu.push({
-                label: "Copy",
+                label: uiText("Copy", "复制"),
                 click: () => {
                     if (selection) {
                         const text =
@@ -845,7 +878,7 @@ export class TermViewModel implements ViewModel {
             });
             menu.push({ type: "separator" });
             menu.push({
-                label: "Send to Termove AI",
+                label: uiText("Send to Termove AI", "发送到 Termove AI"),
                 click: () => {
                     if (selection) {
                         const aiModel = TermoveAIModel.getInstance();
@@ -862,8 +895,11 @@ export class TermViewModel implements ViewModel {
             menu.push({ type: "separator" });
         }
 
-        menu.splice(hasSelection ? 1 : 0, 0, { label: "Paste", click: () => getApi().nativePaste() });
-        menu.push({ label: "Command history and templates…", click: () => globalStore.set(this.journalVisible, true) });
+        menu.splice(hasSelection ? 1 : 0, 0, { label: uiText("Paste", "粘贴"), click: () => getApi().nativePaste() });
+        menu.push({
+            label: uiText("Command history and templates…", "命令历史与模板…"),
+            click: () => globalStore.set(this.journalVisible, true),
+        });
         const hoveredLinkUri = this.termRef.current?.hoveredLinkUri;
         if (hoveredLinkUri) {
             let hoveredURL: URL = null;
@@ -874,7 +910,9 @@ export class TermViewModel implements ViewModel {
             }
             if (hoveredURL) {
                 menu.push({
-                    label: hoveredURL.hostname ? "Open URL (" + hoveredURL.hostname + ")" : "Open URL",
+                    label: hoveredURL.hostname
+                        ? uiText(`Open URL (${hoveredURL.hostname})`, `打开链接 (${hoveredURL.hostname})`)
+                        : uiText("Open URL", "打开链接"),
                     click: () => {
                         const blockDef: BlockDef = {
                             meta: {
@@ -886,7 +924,7 @@ export class TermViewModel implements ViewModel {
                     },
                 });
                 menu.push({
-                    label: "Open URL in External Browser",
+                    label: uiText("Open URL in External Browser", "在外部浏览器中打开链接"),
                     click: () => {
                         getApi().openExternal(hoveredURL.toString());
                     },
@@ -900,7 +938,7 @@ export class TermViewModel implements ViewModel {
 
         const magnified = globalStore.get(this.nodeModel.isMagnified);
         menu.push({
-            label: magnified ? "Un-Magnify Block" : "Magnify Block",
+            label: magnified ? uiText("Un-Magnify Block", "还原面板大小") : uiText("Magnify Block", "放大面板"),
             click: () => {
                 this.nodeModel.toggleMagnify();
             },
@@ -937,7 +975,7 @@ export class TermViewModel implements ViewModel {
 
         const fullMenu: ContextMenuItem[] = [];
         fullMenu.push({
-            label: "Split Horizontally",
+            label: uiText("Split Horizontally", "左右分屏"),
             click: () => {
                 const blockData = globalStore.get(this.blockAtom);
                 const blockDef: BlockDef = {
@@ -947,7 +985,7 @@ export class TermViewModel implements ViewModel {
             },
         });
         fullMenu.push({
-            label: "Split Vertically",
+            label: uiText("Split Vertically", "上下分屏"),
             click: () => {
                 const blockData = globalStore.get(this.blockAtom);
                 const blockDef: BlockDef = {
@@ -964,7 +1002,7 @@ export class TermViewModel implements ViewModel {
 
         if (canShowFileBrowser) {
             fullMenu.push({
-                label: "File Browser",
+                label: uiText("File Browser", "在此目录打开文件面板"),
                 click: () => {
                     const blockData = globalStore.get(this.blockAtom);
                     const connection = blockData?.meta?.connection;
@@ -984,7 +1022,7 @@ export class TermViewModel implements ViewModel {
         }
 
         fullMenu.push({
-            label: "Save Session As...",
+            label: uiText("Save Session As...", "将终端输出另存为..."),
             click: () => {
                 if (this.termRef.current) {
                     const content = this.termRef.current.getScrollbackContent();
@@ -997,15 +1035,18 @@ export class TermViewModel implements ViewModel {
                                 }
                             } catch (error) {
                                 console.error("Failed to save scrollback:", error);
-                                const errorMessage = error?.message || "An unknown error occurred";
+                                const errorMessage = error?.message || uiText("An unknown error occurred", "发生未知错误");
                                 modalsModel.pushModal("MessageModal", {
-                                    children: `Failed to save session scrollback: ${errorMessage}`,
+                                    children: uiText(
+                                        `Failed to save session scrollback: ${errorMessage}`,
+                                        `保存终端会话内容失败：${errorMessage}`
+                                    ),
                                 });
                             }
                         });
                     } else {
                         modalsModel.pushModal("MessageModal", {
-                            children: "No scrollback content to save.",
+                            children: uiText("No scrollback content to save.", "没有可保存的终端输出内容。"),
                         });
                     }
                 }
@@ -1013,23 +1054,28 @@ export class TermViewModel implements ViewModel {
         });
         fullMenu.push({ type: "separator" });
 
+        const builtinThemeNamesZh: Record<string, string> = {
+            "Default Dark": "默认深色",
+            "Warm Yellow": "暖黄",
+        };
         const submenu: ContextMenuItem[] = termThemeKeys.map((themeName) => {
+            const rawLabel = termThemes[themeName]["display:name"] ?? themeName;
             return {
-                label: termThemes[themeName]["display:name"] ?? themeName,
+                label: uiText(rawLabel, builtinThemeNamesZh[rawLabel] ?? rawLabel),
                 type: "checkbox",
                 checked: curThemeName == themeName,
                 click: () => this.setTerminalTheme(themeName),
             };
         });
         submenu.unshift({
-            label: "Default",
+            label: uiText("Default", "默认"),
             type: "checkbox",
             checked: curThemeName == null,
             click: () => this.setTerminalTheme(null),
         });
         const transparencySubMenu: ContextMenuItem[] = [];
         transparencySubMenu.push({
-            label: "Default",
+            label: uiText("Default", "默认"),
             type: "checkbox",
             checked: transparencyMeta == null,
             click: () => {
@@ -1040,7 +1086,7 @@ export class TermViewModel implements ViewModel {
             },
         });
         transparencySubMenu.push({
-            label: "Transparent Background",
+            label: uiText("Transparent Background", "半透明背景"),
             type: "checkbox",
             checked: transparencyMeta == 0.5,
             click: () => {
@@ -1051,7 +1097,7 @@ export class TermViewModel implements ViewModel {
             },
         });
         transparencySubMenu.push({
-            label: "No Transparency",
+            label: uiText("No Transparency", "不透明背景"),
             type: "checkbox",
             checked: transparencyMeta == 0,
             click: () => {
@@ -1078,7 +1124,7 @@ export class TermViewModel implements ViewModel {
             }
         );
         fontSizeSubMenu.unshift({
-            label: "Default (" + defaultFontSize + "px)",
+            label: uiText(`Default (${defaultFontSize}px)`, `默认 (${defaultFontSize}px)`),
             type: "checkbox",
             checked: overrideFontSize == null,
             click: () => {
@@ -1096,7 +1142,7 @@ export class TermViewModel implements ViewModel {
         const effectiveCursorBlink = overrideCursorBlink === true;
         const cursorSubMenu: ContextMenuItem[] = [
             {
-                label: "Default",
+                label: uiText("Default", "默认"),
                 type: "checkbox",
                 checked: isCursorDefault,
                 click: () => {
@@ -1107,7 +1153,7 @@ export class TermViewModel implements ViewModel {
                 },
             },
             {
-                label: "Block",
+                label: uiText("Block", "方块"),
                 type: "checkbox",
                 checked: !isCursorDefault && effectiveCursor === "block" && !effectiveCursorBlink,
                 click: () => {
@@ -1118,7 +1164,7 @@ export class TermViewModel implements ViewModel {
                 },
             },
             {
-                label: "Block (Blinking)",
+                label: uiText("Block (Blinking)", "方块（闪烁）"),
                 type: "checkbox",
                 checked: !isCursorDefault && effectiveCursor === "block" && effectiveCursorBlink,
                 click: () => {
@@ -1129,7 +1175,7 @@ export class TermViewModel implements ViewModel {
                 },
             },
             {
-                label: "Bar",
+                label: uiText("Bar", "竖线"),
                 type: "checkbox",
                 checked: !isCursorDefault && effectiveCursor === "bar" && !effectiveCursorBlink,
                 click: () => {
@@ -1140,7 +1186,7 @@ export class TermViewModel implements ViewModel {
                 },
             },
             {
-                label: "Bar (Blinking)",
+                label: uiText("Bar (Blinking)", "竖线（闪烁）"),
                 type: "checkbox",
                 checked: !isCursorDefault && effectiveCursor === "bar" && effectiveCursorBlink,
                 click: () => {
@@ -1151,7 +1197,7 @@ export class TermViewModel implements ViewModel {
                 },
             },
             {
-                label: "Underline",
+                label: uiText("Underline", "下划线"),
                 type: "checkbox",
                 checked: !isCursorDefault && effectiveCursor === "underline" && !effectiveCursorBlink,
                 click: () => {
@@ -1162,7 +1208,7 @@ export class TermViewModel implements ViewModel {
                 },
             },
             {
-                label: "Underline (Blinking)",
+                label: uiText("Underline (Blinking)", "下划线（闪烁）"),
                 type: "checkbox",
                 checked: !isCursorDefault && effectiveCursor === "underline" && effectiveCursorBlink,
                 click: () => {
@@ -1174,29 +1220,32 @@ export class TermViewModel implements ViewModel {
             },
         ];
         fullMenu.push({
-            label: "Themes",
+            label: uiText("Themes", "主题配色"),
             submenu: submenu,
         });
         fullMenu.push({
-            label: "Font Size",
+            label: uiText("Font Size", "字体大小"),
             submenu: fontSizeSubMenu,
         });
         fullMenu.push({
-            label: "Cursor",
+            label: uiText("Cursor", "光标样式"),
             submenu: cursorSubMenu,
         });
         fullMenu.push({
-            label: "Transparency",
+            label: uiText("Transparency", "背景透明度"),
             submenu: transparencySubMenu,
         });
         fullMenu.push({ type: "separator" });
         const advancedSubmenu: ContextMenuItem[] = [];
         const allowBracketedPaste = blockData?.meta?.["term:allowbracketedpaste"];
         advancedSubmenu.push({
-            label: "Allow Bracketed Paste Mode",
+            label: uiText("Allow Bracketed Paste Mode", "启用括号粘贴模式"),
             submenu: [
                 {
-                    label: "Default (" + (defaultAllowBracketedPaste ? "On" : "Off") + ")",
+                    label: uiText(
+                        `Default (${defaultAllowBracketedPaste ? "On" : "Off"})`,
+                        `默认（${defaultAllowBracketedPaste ? "开启" : "关闭"}）`
+                    ),
                     type: "checkbox",
                     checked: allowBracketedPaste == null,
                     click: () => {
@@ -1207,7 +1256,7 @@ export class TermViewModel implements ViewModel {
                     },
                 },
                 {
-                    label: "On",
+                    label: uiText("On", "开启"),
                     type: "checkbox",
                     checked: allowBracketedPaste === true,
                     click: () => {
@@ -1218,7 +1267,7 @@ export class TermViewModel implements ViewModel {
                     },
                 },
                 {
-                    label: "Off",
+                    label: uiText("Off", "关闭"),
                     type: "checkbox",
                     checked: allowBracketedPaste === false,
                     click: () => {
@@ -1231,15 +1280,15 @@ export class TermViewModel implements ViewModel {
             ],
         });
         advancedSubmenu.push({
-            label: "Force Restart Controller",
+            label: uiText("Force Restart Controller", "强制重启终端控制器"),
             click: () => fireAndForget(() => this.forceRestartController()),
         });
         const isClearOnStart = blockData?.meta?.["cmd:clearonstart"];
         advancedSubmenu.push({
-            label: "Clear Output On Restart",
+            label: uiText("Clear Output On Restart", "重启时清空输出"),
             submenu: [
                 {
-                    label: "On",
+                    label: uiText("On", "开启"),
                     type: "checkbox",
                     checked: isClearOnStart,
                     click: () => {
@@ -1250,7 +1299,7 @@ export class TermViewModel implements ViewModel {
                     },
                 },
                 {
-                    label: "Off",
+                    label: uiText("Off", "关闭"),
                     type: "checkbox",
                     checked: !isClearOnStart,
                     click: () => {
@@ -1264,10 +1313,10 @@ export class TermViewModel implements ViewModel {
         });
         const runOnStart = blockData?.meta?.["cmd:runonstart"];
         advancedSubmenu.push({
-            label: "Run On Startup",
+            label: uiText("Run On Startup", "启动时自动运行"),
             submenu: [
                 {
-                    label: "On",
+                    label: uiText("On", "开启"),
                     type: "checkbox",
                     checked: runOnStart,
                     click: () => {
@@ -1278,7 +1327,7 @@ export class TermViewModel implements ViewModel {
                     },
                 },
                 {
-                    label: "Off",
+                    label: uiText("Off", "关闭"),
                     type: "checkbox",
                     checked: !runOnStart,
                     click: () => {
@@ -1292,10 +1341,10 @@ export class TermViewModel implements ViewModel {
         });
         const debugConn = blockData?.meta?.["term:conndebug"];
         advancedSubmenu.push({
-            label: "Debug Connection",
+            label: uiText("Debug Connection", "连接调试日志"),
             submenu: [
                 {
-                    label: "Off",
+                    label: uiText("Off", "关闭"),
                     type: "checkbox",
                     checked: !debugConn,
                     click: () => {
@@ -1306,7 +1355,7 @@ export class TermViewModel implements ViewModel {
                     },
                 },
                 {
-                    label: "Info",
+                    label: uiText("Info", "常规信息"),
                     type: "checkbox",
                     checked: debugConn == "info",
                     click: () => {
@@ -1317,7 +1366,7 @@ export class TermViewModel implements ViewModel {
                     },
                 },
                 {
-                    label: "Verbose",
+                    label: uiText("Verbose", "详细日志"),
                     type: "checkbox",
                     checked: debugConn == "debug",
                     click: () => {
@@ -1333,20 +1382,20 @@ export class TermViewModel implements ViewModel {
         const isDurable = globalStore.get(getBlockTermDurableAtom(this.blockId));
         if (isDurable) {
             advancedSubmenu.push({
-                label: "Session Durability",
+                label: uiText("Session Durability", "会话持久模式"),
                 submenu: [
                     {
-                        label: "Restart Session in Standard Mode",
+                        label: uiText("Restart Session in Standard Mode", "切换为标准会话重启"),
                         click: () => fireAndForget(() => this.restartSessionWithDurability(false)),
                     },
                 ],
             });
         } else if (isDurable === false) {
             advancedSubmenu.push({
-                label: "Session Durability",
+                label: uiText("Session Durability", "会话持久模式"),
                 submenu: [
                     {
-                        label: "Restart Session in Durable Mode",
+                        label: uiText("Restart Session in Durable Mode", "切换为持久会话重启"),
                         click: () => fireAndForget(() => this.restartSessionWithDurability(true)),
                     },
                 ],
@@ -1354,13 +1403,13 @@ export class TermViewModel implements ViewModel {
         }
 
         fullMenu.push({
-            label: "Advanced",
+            label: uiText("Advanced", "高级选项"),
             submenu: advancedSubmenu,
         });
         if (blockData?.meta?.["term:vdomtoolbarblockid"]) {
             fullMenu.push({ type: "separator" });
             fullMenu.push({
-                label: "Close Toolbar",
+                label: uiText("Close Toolbar", "关闭顶部工具栏"),
                 click: () => {
                     RpcApi.DeleteSubBlockCommand(TabRpcClient, { blockid: blockData.meta["term:vdomtoolbarblockid"] });
                 },
@@ -1370,12 +1419,16 @@ export class TermViewModel implements ViewModel {
     }
 }
 
-export function getAllBasicTermModels(): TermViewModel[] {
+export function getAllBasicTermModels(tabId?: string): TermViewModel[] {
+    const targetTabId = tabId ?? globalStore.get(atoms.staticTabId);
     const termModels: TermViewModel[] = [];
     const bcms = getAllBlockComponentModels();
     for (const bcm of bcms) {
         if (bcm?.viewModel?.viewType == "term") {
             const tvm = bcm.viewModel as TermViewModel;
+            if (targetTabId && tvm.tabModel?.tabId && tvm.tabModel.tabId !== targetTabId) {
+                continue;
+            }
             if (tvm.isBasicTerm((atom) => globalStore.get(atom))) {
                 termModels.push(tvm);
             }

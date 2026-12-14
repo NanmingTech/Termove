@@ -15,11 +15,12 @@ function initGlobalAtoms(initOpts: GlobalInitOptions) {
     const windowIdAtom = atom(initOpts.windowId) as PrimitiveAtom<string>;
     const builderIdAtom = atom(initOpts.builderId) as PrimitiveAtom<string>;
     const builderAppIdAtom = atom<string>(null) as PrimitiveAtom<string>;
+    const staticTabIdAtom = atom(initOpts.tabId) as PrimitiveAtom<string>;
     setTermoveWindowType(initOpts.isPreview ? "preview" : initOpts.builderId != null ? "builder" : "tab");
     const uiContextAtom = atom((get) => {
         const uiContext: UIContext = {
-            windowid: initOpts.windowId,
-            activetabid: initOpts.tabId,
+            windowid: get(windowIdAtom),
+            activetabid: get(staticTabIdAtom),
         };
         return uiContext;
     }) as Atom<UIContext>;
@@ -75,8 +76,6 @@ function initGlobalAtoms(initOpts: GlobalInitOptions) {
         const fullConfig = get(fullConfigAtom);
         return fullConfig?.configerrors != null && fullConfig.configerrors.length > 0;
     }) as Atom<boolean>;
-    // this is *the* tab that this tabview represents.  it should never change.
-    const staticTabIdAtom: Atom<string> = atom(initOpts.tabId);
     const controlShiftDelayAtom = atom(false);
     const updaterStatusAtom = atom<UpdaterStatus>("up-to-date") as PrimitiveAtom<UpdaterStatus>;
     try {

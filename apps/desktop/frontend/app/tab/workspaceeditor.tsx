@@ -1,3 +1,4 @@
+import { useUiText } from "@/app/store/ui-language";
 import { fireAndForget, makeIconClass } from "@/util/util";
 import clsx from "clsx";
 import { memo, useEffect, useRef, useState } from "react";
@@ -78,6 +79,7 @@ const WorkspaceEditorComponent = ({
     onCancel,
     onDeleteWorkspace,
 }: WorkspaceEditorProps) => {
+    const t = useUiText();
     const inputRef = useRef<HTMLInputElement>(null);
 
     const [name, setName] = useState(title);
@@ -116,10 +118,15 @@ const WorkspaceEditorComponent = ({
             />
             <ColorSelector selectedColor={chosenColor} colors={colors} onSelect={setColor} />
             <IconSelector selectedIcon={chosenIcon} icons={icons} onSelect={setIcon} />
-            <div><Button disabled={!name.trim()} onClick={() => onSave(name.trim(), chosenColor, chosenIcon)}>Save</Button> <Button onClick={onCancel}>Cancel</Button></div>
+            <div>
+                <Button disabled={!name.trim()} onClick={() => onSave(name.trim(), chosenColor, chosenIcon)}>
+                    {t("Save", "保存")}
+                </Button>{" "}
+                <Button onClick={onCancel}>{t("Cancel", "取消")}</Button>
+            </div>
             <div className="delete-ws-btn-wrapper">
                 <Button className="ghost red text-[12px] bold" onClick={onDeleteWorkspace}>
-                    Delete workspace
+                    {t("Delete workspace", "删除工作区")}
                 </Button>
             </div>
         </div>

@@ -106,7 +106,7 @@ func Command(report func(string, bool)) *cobra.Command {
 		}
 	}
 	group.AddCommand(list, newCmd, attach, history, preview, menu, serve)
-	group.AddCommand(gitCommand(), relayCommand(), teamCommand(), devicesCommand())
+	group.AddCommand(gitCommand(), filesCommand(), relayCommand(), teamCommand(), devicesCommand())
 	return group
 }
 

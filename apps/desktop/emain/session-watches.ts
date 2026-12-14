@@ -3,9 +3,10 @@
 
 import { RpcApi } from "@/app/store/wshclientapi";
 import { app, ipcMain, Notification } from "electron";
+import { emainText } from "./emain-i18n";
 import { getTermoveTabViewByWebContentsId } from "./emain-tabview";
 import { ElectronWshClient } from "./emain-wsh";
-import { getTermoveWindowByTabId, getAllTermoveWindows } from "./emain-window";
+import { findTermoveWindowForTabId, getAllTermoveWindows } from "./emain-window";
 import { SessionWatchlist } from "./session-watchlist";
 
 export function registerSessionWatches() {
@@ -30,7 +31,10 @@ export function registerSessionWatches() {
         },
         (title, body, task) => {
             if (!Notification.isSupported()) return;
-            const alert = new Notification({ title: title + " · " + (task.connection || "This computer"), body });
+            const alert = new Notification({
+                title: title + " · " + (task.connection || emainText("This computer", "本机")),
+                body,
+            });
             activeAlerts.add(alert);
             const releaseAlert = () => activeAlerts.delete(alert);
             alert.once("close", releaseAlert);
@@ -38,9 +42,10 @@ export function registerSessionWatches() {
             alert.on("click", async () => {
                 releaseAlert();
                 const original = tabs.get(task.connection + "\0" + task.id);
-                const win = (original && getTermoveWindowByTabId(original)) || getAllTermoveWindows().find(w => !w.isDestroyed());
+                const ownerWin = original ? await findTermoveWindowForTabId(original) : null;
+                const win = ownerWin || getAllTermoveWindows().find((w) => !w.isDestroyed());
                 if (!win) return;
-                const tabid = original && win.allLoadedTabViews.has(original) ? original : win.activeTabView?.waveTabId;
+                const tabid = ownerWin && original ? original : win.activeTabView?.waveTabId;
                 if (!tabid) return;
                 if (win.isMinimized()) win.restore();
                 win.show(); win.focus();
@@ -76,7 +81,7 @@ export function registerSessionWatches() {
     });
     ipcMain.handle("session-watches", async (event, action: SessionWatchAction) => {
         if (!getTermoveTabViewByWebContentsId(event.sender.id) || event.senderFrame !== event.sender.mainFrame)
-            throw new Error("Open task notifications in your workspace.");
+            throw new Error(emainText("Open task notifications in your workspace.", "请在工作区中打开任务提醒。"));
         const result = await watches.change(action);
         if (action.op === "subscribe") tabs.set(action.connection + "\0" + action.id, getTermoveTabViewByWebContentsId(event.sender.id).waveTabId);
         if (action.op === "unsubscribe") tabs.delete(action.connection + "\0" + action.id);

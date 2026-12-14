@@ -5,13 +5,13 @@ import { BlockNodeModel } from "@/app/block/blocktypes";
 import type { TabModel } from "@/app/store/tab-model";
 import { AiFileDiffViewModel } from "@/app/view/aifilediff/aifilediff";
 import { GitViewModel } from "@/app/view/git/git-model";
-import { SessionsViewModel } from "@/app/view/sessions/sessions";
-import { RemoteToolsModel } from "@/app/view/remotetools/remotetools";
+import { SessionsViewModel } from "@/app/view/sessions/sessions-model";
+import { RemoteToolsModelBase } from "@/app/view/remotetools/remotetools-model";
 import { GitDiffViewModel } from "@/app/view/gitdiff/gitdiff-model";
 import { LauncherViewModel } from "@/app/view/launcher/launcher";
 import { PreviewModel } from "@/app/view/preview/preview-model";
-import { ProcessViewerViewModel } from "@/app/view/processviewer/processviewer";
-import { SysinfoViewModel } from "@/app/view/sysinfo/sysinfo";
+import { ProcessViewerViewModel } from "@/app/view/processviewer/processviewer-model";
+import { SysinfoViewModel } from "@/app/view/sysinfo/sysinfo-model";
 import { TsunamiViewModel } from "@/app/view/tsunami/tsunami";
 import { VDomModel } from "@/app/view/vdom/vdom-model";
 import { TermoveEnv } from "@/app/waveenv/waveenv";
@@ -42,7 +42,7 @@ BlockRegistry.set("processviewer", ProcessViewerViewModel);
 BlockRegistry.set("git", GitViewModel);
 BlockRegistry.set("gitdiff", GitDiffViewModel);
 BlockRegistry.set("sessions", SessionsViewModel);
-BlockRegistry.set("remotetools", RemoteToolsModel);
+BlockRegistry.set("remotetools", RemoteToolsModelBase);
 
 function makeDefaultViewModel(viewType: string): ViewModel {
     const viewModel: ViewModel = {
