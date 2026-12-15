@@ -91,7 +91,7 @@ export function useDebouncedNodeInnerRect(nodeModel: NodeModel): CSSProperties {
     const isMagnified = useAtomValue(nodeModel.isMagnified);
     const isResizing = useAtomValue(nodeModel.isResizing);
     const prefersReducedMotion = useAtomValue(atoms.prefersReducedMotionAtom);
-    const [innerRect, setInnerRect] = useState<CSSProperties>();
+    const [innerRect, setInnerRect] = useState<CSSProperties>(() => nodeInnerRect);
     const [innerRectDebounceTimeout, setInnerRectDebounceTimeout] = useState<NodeJS.Timeout>();
 
     const setInnerRectDebounced = useCallback(
@@ -113,7 +113,7 @@ export function useDebouncedNodeInnerRect(nodeModel: NodeModel): CSSProperties {
     }, [innerRectDebounceTimeout]);
 
     useEffect(() => {
-        if (prefersReducedMotion || isMagnified || isResizing) {
+        if (innerRect == null || prefersReducedMotion || isMagnified || isResizing) {
             clearInnerRectDebounce();
             setInnerRect(nodeInnerRect);
         } else {
@@ -121,5 +121,5 @@ export function useDebouncedNodeInnerRect(nodeModel: NodeModel): CSSProperties {
         }
     }, [nodeInnerRect]);
 
-    return innerRect;
+    return innerRect ?? nodeInnerRect;
 }

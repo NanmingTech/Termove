@@ -21,6 +21,7 @@ import (
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/panichandler"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/remote"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/remote/conncontroller"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/remote/relayconn"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/shellexec"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/envutil"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/fileutil"
@@ -42,6 +43,7 @@ const (
 	ConnType_Local = "local"
 	ConnType_Wsl   = "wsl"
 	ConnType_Ssh   = "ssh"
+	ConnType_Relay = "relay"
 )
 
 const (
@@ -350,6 +352,9 @@ func (bc *ShellController) getConnUnion(logCtx context.Context, remoteName strin
 	} else if conncontroller.IsLocalConnName(remoteName) {
 		rtn.ConnType = ConnType_Local
 		rtn.WshEnabled = wshEnabled
+	} else if _, isRelay := relayconn.IsRelayConn(remoteName); isRelay {
+		rtn.ConnType = ConnType_Relay
+		rtn.WshEnabled = false
 	} else {
 		opts, err := remote.ParseOpts(remoteName)
 		if err != nil {
@@ -397,6 +402,27 @@ func (bc *ShellController) setupAndStartShellProcess(logCtx context.Context, rc 
 		return nil, err
 	}
 	blocklogger.Infof(logCtx, "[conndebug] remoteName: %q, connType: %s, wshEnabled: %v, shell: %q, shellType: %s\n", remoteName, connUnion.ConnType, connUnion.WshEnabled, connUnion.ShellPath, connUnion.ShellType)
+	if connUnion.ConnType == ConnType_Relay {
+		relaySessionID := strings.TrimSpace(blockMeta.GetString("session:relayattach", ""))
+		if relaySessionID == "" {
+			err := fmt.Errorf("personal relay connection %q requires a shared session ID to attach", remoteName)
+			bc.writeMutedMessageToTerminal("[" + err.Error() + "]")
+			return nil, err
+		}
+		relayCtx, relayCancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer relayCancel()
+		shellProc, err := shellexec.StartRelaySessionProc(relayCtx, rc.TermSize, remoteName, relaySessionID)
+		if err != nil {
+			bc.writeMutedMessageToTerminal("[relay attach failed: " + err.Error() + "]")
+			return nil, err
+		}
+		bc.UpdateControllerAndSendUpdate(func() bool {
+			bc.ShellProc = shellProc
+			bc.ProcStatus = Status_Running
+			return true
+		})
+		return shellProc, nil
+	}
 	var cmdStr string
 	var cmdOpts shellexec.CommandOptsType
 	if bc.ControllerType == BlockController_Shell {

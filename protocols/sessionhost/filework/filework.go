@@ -21,6 +21,7 @@ import (
 	"runtime"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -42,6 +43,65 @@ const (
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 var recoverySuffixPattern = regexp.MustCompile(`(\.termove-recovery-[0-9a-zA-Z-]+)+`)
+
+// AbandonedUploadLeaseAge bounds how long an unrenewed staged upload .part file
+// survives if the client disconnects or crashes before upload_commit / upload_cancel.
+var AbandonedUploadLeaseAge = 20 * time.Second
+
+type uploadLease struct {
+	partPath string
+	seq      uint64
+	timer    *time.Timer
+}
+
+var (
+	uploadLeaseMu sync.Mutex
+	uploadLeases  = make(map[string]*uploadLease)
+)
+
+func touchUploadLease(uploadID, partPath string) {
+	age := AbandonedUploadLeaseAge
+	if age <= 0 {
+		return
+	}
+	key := strings.ToLower(uploadID)
+	uploadLeaseMu.Lock()
+	defer uploadLeaseMu.Unlock()
+	lease, ok := uploadLeases[key]
+	if !ok {
+		lease = &uploadLease{}
+		uploadLeases[key] = lease
+	} else if lease.timer != nil {
+		lease.timer.Stop()
+	}
+	lease.partPath = partPath
+	lease.seq++
+	seq := lease.seq
+	lease.timer = time.AfterFunc(age, func() {
+		var reapPath string
+		uploadLeaseMu.Lock()
+		if cur, exists := uploadLeases[key]; exists && cur.seq == seq {
+			reapPath = cur.partPath
+			delete(uploadLeases, key)
+		}
+		uploadLeaseMu.Unlock()
+		if reapPath != "" {
+			_ = os.Remove(reapPath)
+		}
+	})
+}
+
+func clearUploadLease(uploadID string) {
+	key := strings.ToLower(uploadID)
+	uploadLeaseMu.Lock()
+	defer uploadLeaseMu.Unlock()
+	if lease, ok := uploadLeases[key]; ok {
+		if lease.timer != nil {
+			lease.timer.Stop()
+		}
+		delete(uploadLeases, key)
+	}
+}
 
 type Request struct {
 	Op             string `json:"op"`
@@ -1013,6 +1073,7 @@ func uploadBegin(q Request) (*UploadResult, error) {
 		_ = os.Remove(partPath)
 		return nil, closeErr
 	}
+	touchUploadLease(uploadID, partPath)
 
 	return &UploadResult{
 		UploadID: uploadID,
@@ -1047,6 +1108,7 @@ func uploadChunk(q Request) (*UploadResult, error) {
 	}
 	// Idempotent retry support if the exact chunk already landed before a transient network drop.
 	if info.Size() == q.Offset+int64(len(chunk)) && len(chunk) > 0 {
+		touchUploadLease(q.UploadID, partPath)
 		return &UploadResult{
 			UploadID: q.UploadID,
 			Written:  info.Size(),
@@ -1068,6 +1130,7 @@ func uploadChunk(q Request) (*UploadResult, error) {
 	if closeErr != nil {
 		return nil, closeErr
 	}
+	touchUploadLease(q.UploadID, partPath)
 
 	return &UploadResult{
 		UploadID: q.UploadID,
@@ -1110,6 +1173,7 @@ func uploadCommit(q Request) (*UploadResult, error) {
 				_, e := os.Lstat(filepath.Join(dir, candidate))
 				return e == nil
 			})
+			touchUploadLease(q.UploadID, partPath)
 			return &UploadResult{
 				UploadID:        q.UploadID,
 				Name:            q.Name,
@@ -1124,7 +1188,9 @@ func uploadCommit(q Request) (*UploadResult, error) {
 		return nil, statErr
 	}
 
+	clearUploadLease(q.UploadID)
 	if err := replaceFileAtomic(partPath, targetPath, perm); err != nil {
+		touchUploadLease(q.UploadID, partPath)
 		return nil, err
 	}
 	finalInfo, err := os.Lstat(targetPath)
@@ -1148,6 +1214,7 @@ func uploadCancel(q Request) (*UploadResult, error) {
 	if err != nil {
 		return nil, err
 	}
+	clearUploadLease(q.UploadID)
 	if err := os.Remove(partPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}

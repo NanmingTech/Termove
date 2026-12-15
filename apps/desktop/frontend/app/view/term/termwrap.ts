@@ -98,6 +98,7 @@ export class TermWrap {
     webglEnabledAtom: jotai.PrimitiveAtom<boolean>;
     pasteActive: boolean = false;
     lastUpdated: number;
+    lastScrollTs: number = 0;
     promptMarkers: TermTypes.IMarker[] = [];
     shellIntegrationStatusAtom: jotai.PrimitiveAtom<ShellIntegrationStatus | null>;
     lastCommandAtom: jotai.PrimitiveAtom<string | null>;
@@ -437,6 +438,11 @@ export class TermWrap {
         const trimTrailingWhitespaceAtom = getSettingsKeyAtom("term:trimtrailingwhitespace");
         this.toDispose.push(this.terminal.onData(this.handleTermData.bind(this)));
         this.toDispose.push(
+            this.terminal.onScroll(() => {
+                this.lastScrollTs = Date.now();
+            })
+        );
+        this.toDispose.push(
             this.terminal.onSelectionChange(
                 debounce(50, () => {
                     if (!globalStore.get(copyOnSelectAtom)) {
@@ -464,6 +470,13 @@ export class TermWrap {
 
         this.mainFileSubject = getFileSubject(this.getZoneId(), TermFileName);
         this.mainFileSubject.subscribe(this.handleNewFileSubjectData.bind(this));
+        if (!this.hasResized) {
+            this.handleResize();
+            if (!this.hasResized) {
+                this.hasResized = true;
+                fireAndForget(() => this.resyncController("init terminal"));
+            }
+        }
 
         const rtInfoTask = (async () => {
             try {
@@ -673,6 +686,10 @@ export class TermWrap {
 
     processAndCacheData() {
         if (this.dataBytesProcessed < MinDataProcessedForCache) {
+            return;
+        }
+        const now = Date.now();
+        if (now - this.lastScrollTs < 2500 || now - this.lastUpdated < 1500) {
             return;
         }
         const serializedOutput = this.serializeAddon.serialize();

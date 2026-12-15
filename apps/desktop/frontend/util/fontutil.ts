@@ -5,10 +5,32 @@ let isJetBrainsMonoLoaded = false;
 let isHackNerdFontLoaded = false;
 let isInterFontLoaded = false;
 let primaryFontsPromise: Promise<unknown> | null = null;
+let secondaryFontsScheduled = false;
+const deferredFontFaces: FontFace[] = [];
 
 function addToFontFaceSet(fontFaceSet: FontFaceSet, fontFace: FontFace) {
     // any cast to work around typing issue
     (fontFaceSet as any).add(fontFace);
+}
+
+function scheduleSecondaryFonts() {
+    if (secondaryFontsScheduled || deferredFontFaces.length === 0) {
+        return;
+    }
+    secondaryFontsScheduled = true;
+    const loadDeferred = () => {
+        while (deferredFontFaces.length > 0) {
+            const face = deferredFontFaces.shift();
+            void face?.load().catch(() => {});
+        }
+    };
+    setTimeout(() => {
+        if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
+            window.requestIdleCallback(loadDeferred, { timeout: 3000 });
+        } else {
+            loadDeferred();
+        }
+    }, 1500);
 }
 
 function loadJetBrainsMonoFont(): Promise<FontFace> | null {
@@ -31,10 +53,8 @@ function loadJetBrainsMonoFont(): Promise<FontFace> | null {
     addToFontFaceSet(document.fonts, jbmFontNormal);
     addToFontFaceSet(document.fonts, jbmFont200);
     addToFontFaceSet(document.fonts, jbmFont700);
-    const primary = jbmFontNormal.load();
-    void jbmFont200.load();
-    void jbmFont700.load();
-    return primary;
+    deferredFontFaces.push(jbmFont200, jbmFont700);
+    return jbmFontNormal.load();
 }
 
 function loadHackNerdFont(): Promise<FontFace> | null {
@@ -62,11 +82,8 @@ function loadHackNerdFont(): Promise<FontFace> | null {
     addToFontFaceSet(document.fonts, hackBold);
     addToFontFaceSet(document.fonts, hackItalic);
     addToFontFaceSet(document.fonts, hackBoldItalic);
-    const primary = hackRegular.load();
-    void hackBold.load();
-    void hackItalic.load();
-    void hackBoldItalic.load();
-    return primary;
+    deferredFontFaces.push(hackBold, hackItalic, hackBoldItalic);
+    return hackRegular.load();
 }
 
 function loadInterFont(): Promise<FontFace> | null {
@@ -85,7 +102,9 @@ function loadInterFont(): Promise<FontFace> | null {
 function loadFonts(): Promise<unknown> {
     if (primaryFontsPromise == null) {
         const pending = [loadInterFont(), loadJetBrainsMonoFont(), loadHackNerdFont()].filter(Boolean);
-        primaryFontsPromise = Promise.allSettled(pending);
+        primaryFontsPromise = Promise.allSettled(pending).finally(() => {
+            scheduleSecondaryFonts();
+        });
     }
     return primaryFontsPromise;
 }

@@ -79,6 +79,10 @@ func relayCommand() *cobra.Command {
 	return group
 }
 
+func RelayHandler() http.Handler {
+	return relayHandler()
+}
+
 func relayHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")

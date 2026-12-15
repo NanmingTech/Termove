@@ -161,13 +161,15 @@ export class TermViewModel implements ViewModel {
                 let cmdText = blockMeta?.["cmd"];
                 const cmdArgs = blockMeta?.["cmd:args"];
                 if (cmdArgs != null && Array.isArray(cmdArgs) && cmdArgs.length > 0) {
-                    cmdText += " " + cmdArgs.join(" ");
+                    cmdText = (cmdText ? cmdText + " " : "") + cmdArgs.join(" ");
                 }
-                rtn.push({
-                    elemtype: "text",
-                    text: cmdText,
-                    noGrow: true,
-                });
+                if (cmdText) {
+                    rtn.push({
+                        elemtype: "text",
+                        text: cmdText,
+                        noGrow: true,
+                    });
+                }
                 const isRestarting = get(this.isRestarting);
                 if (isRestarting) {
                     rtn.push({

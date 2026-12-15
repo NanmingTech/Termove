@@ -1288,6 +1288,7 @@ declare global {
         "term:bellindicator"?: boolean;
         "term:osc52"?: string;
         "term:durable"?: boolean;
+        "session:relayattach"?: string;
         "web:zoom"?: number;
         "web:hidenav"?: boolean;
         "web:partition"?: string;
@@ -1348,6 +1349,12 @@ declare global {
         "waveai:chatid"?: string;
         "waveai:mode"?: string;
         "waveai:maxoutputtokens"?: number;
+        "preview:drafthas"?: boolean;
+        "preview:drafturi"?: string;
+        "preview:draftmetafile"?: string;
+        "preview:draftdata64"?: string;
+        "preview:baselinedata64"?: string;
+        "preview:baselineabsent"?: boolean;
     };
 
     // wshrpc.PathCommandData

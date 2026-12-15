@@ -555,16 +555,55 @@ export class FileTransferModel {
         );
     }
 
+    private notifyMainProcessTransfers() {
+        if (typeof window === "undefined") {
+            return;
+        }
+        const api = (window as unknown as { api?: ElectronApi }).api;
+        if (!api?.syncActiveTransfers) {
+            return;
+        }
+        const running = globalStore.get(this.transfersAtom).filter((t) => t.status === "running");
+        const localDownloadPaths = running
+            .filter((t) => t.direction === "download" && Boolean(t.destinationPath))
+            .map((t) => t.destinationPath);
+        const tabDownloadPaths: Record<string, string[]> = {};
+        for (const item of running) {
+            if (item.direction === "download" && item.destinationPath && item.tabId) {
+                if (!tabDownloadPaths[item.tabId]) {
+                    tabDownloadPaths[item.tabId] = [];
+                }
+                tabDownloadPaths[item.tabId].push(item.destinationPath);
+            }
+        }
+        api.syncActiveTransfers({
+            count: running.length,
+            localDownloadPaths,
+            tabDownloadPaths,
+        });
+    }
+
+    cancelAllTransfers() {
+        const current = globalStore.get(this.transfersAtom);
+        for (const transfer of current) {
+            if (transfer.status === "running") {
+                this.cancelTransfer(transfer.id);
+            }
+        }
+        this.notifyMainProcessTransfers();
+    }
+
     cancelTransfersForTab(tabId: string) {
         if (!tabId) {
             return;
         }
         const current = globalStore.get(this.transfersAtom);
         for (const transfer of current) {
-            if (transfer.status === "running" && transfer.tabId === tabId) {
+            if (transfer.status === "running" && (!transfer.tabId || transfer.tabId === tabId)) {
                 this.cancelTransfer(transfer.id);
             }
         }
+        this.notifyMainProcessTransfers();
     }
 
     canRetry(id: string): boolean {
@@ -584,16 +623,19 @@ export class FileTransferModel {
         globalStore.set(this.transfersAtom, (current) =>
             current.map((transfer) => (transfer.id === id ? updater(transfer) : transfer))
         );
+        this.notifyMainProcessTransfers();
     }
 
     addTransfer(transfer: FileTransferEntry) {
         globalStore.set(this.transfersAtom, (current) => [transfer, ...current]);
+        this.notifyMainProcessTransfers();
     }
 
     removeTransfer(id: string) {
         this.abortControllers.delete(id);
         this.retryHandlers.delete(id);
         globalStore.set(this.transfersAtom, (current) => current.filter((t) => t.id !== id));
+        this.notifyMainProcessTransfers();
     }
 
     markTransferDone(id: string) {
@@ -638,6 +680,7 @@ export class FileTransferModel {
         globalStore.set(this.transfersAtom, (current) =>
             current.filter((transfer) => transfer.clearAt === 0 || transfer.clearAt > now)
         );
+        this.notifyMainProcessTransfers();
     }
 
     async startUploadFile(opts: StartUploadOpts): Promise<string> {

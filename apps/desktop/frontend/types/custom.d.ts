@@ -61,6 +61,9 @@ declare global {
         primaryTabStartup?: boolean;
         builderId?: string;
         isPreview?: boolean;
+        fullConfig?: FullConfigType;
+        waveWindow?: TermoveWindow;
+        workspace?: Workspace;
     };
 
     type TermoveInitOpts = {
@@ -69,6 +72,9 @@ declare global {
         windowId: string;
         activate: boolean;
         primaryTabStartup?: boolean;
+        fullConfig?: FullConfigType;
+        waveWindow?: TermoveWindow;
+        workspace?: Workspace;
     };
 
     type BuilderInitOpts = {
@@ -82,6 +88,12 @@ declare global {
         data64: string;
         offset: number;
         truncate?: boolean;
+    };
+
+    type ActiveTransfersSyncState = {
+        count: number;
+        localDownloadPaths: string[];
+        tabDownloadPaths?: Record<string, string[]>;
     };
 
     type SessionWatchAction = { op:"list" } | { op:"subscribe" | "unsubscribe"; connection:string; id:string };
@@ -124,6 +136,7 @@ declare global {
         showSaveFileDialog: (defaultPath: string) => Promise<string | null>; // show-save-file-dialog
         writeLocalFileChunk: (data: LocalFileChunkData) => Promise<void>; // write-local-file-chunk
         deleteLocalPath: (path: string) => Promise<void>; // delete-local-path
+        syncActiveTransfers?: (state: ActiveTransfersSyncState) => void; // sync-active-transfers
         openExternal: (url: string) => void; // open-external
         onFullScreenChange: (callback: (isFullScreen: boolean) => void) => void; // fullscreen-change
         onZoomFactorChange: (callback: (zoomFactor: number) => void) => void; // zoom-factor-change

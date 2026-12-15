@@ -12,9 +12,17 @@ ipcMain.on("get-auth-key", (event) => {
     event.returnValue = AuthKey;
 });
 
+const configuredSessions = new WeakSet<Electron.Session>();
+
 export function configureAuthKeyRequestInjection(session: Electron.Session) {
+    const webEndpoint = getWebServerEndpoint();
+    const wsEndpoint = getWSServerEndpoint();
+    if (!session || !webEndpoint || !wsEndpoint || configuredSessions.has(session)) {
+        return;
+    }
+    configuredSessions.add(session);
     const filter: Electron.WebRequestFilter = {
-        urls: [`${getWebServerEndpoint()}/*`, `${getWSServerEndpoint()}/*`],
+        urls: [`${webEndpoint}/*`, `${wsEndpoint}/*`],
     };
     session.webRequest.onBeforeSendHeaders(filter, (details, callback) => {
         details.requestHeaders[AuthKeyHeader] = AuthKey;

@@ -141,6 +141,8 @@ type MetaTSType struct {
 	TermOsc52               string   `json:"term:osc52,omitempty"`
 	TermDurable             *bool    `json:"term:durable,omitempty"`
 
+	SessionRelayAttach string `json:"session:relayattach,omitempty"`
+
 	WebZoom          float64 `json:"web:zoom,omitempty"`
 	WebHideNav       *bool   `json:"web:hidenav,omitempty"`
 	WebPartition     string  `json:"web:partition,omitempty"`

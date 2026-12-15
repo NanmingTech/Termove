@@ -387,6 +387,9 @@ export const ConnStatusOverlay = React.memo(
             [showError, showWshError, connStatus.error, connStatus.wsherror, isChinese, localizedErrorText, localizedWshErrorText]
         );
 
+        if (configuredRelay?.trim() || connName?.startsWith("relay:")) {
+            return null;
+        }
         const showStalled = connStatus.status == "connected" && connStatus.connhealthstatus == "stalled";
         if (!showWshError && !showStalled && (isLayoutMode || connStatus.status == "connected" || connModalOpen)) {
             return null;

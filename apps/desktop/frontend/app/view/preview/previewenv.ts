@@ -27,6 +27,8 @@ export type PreviewEnv = TermoveEnvSubset<{
         FileCopyCommand: TermoveEnv["rpc"]["FileCopyCommand"];
         FileCreateCommand: TermoveEnv["rpc"]["FileCreateCommand"];
         FileMkdirCommand: TermoveEnv["rpc"]["FileMkdirCommand"];
+        GetRTInfoCommand: TermoveEnv["rpc"]["GetRTInfoCommand"];
+        SetRTInfoCommand: TermoveEnv["rpc"]["SetRTInfoCommand"];
     };
     atoms: {
         fullConfigAtom: TermoveEnv["atoms"]["fullConfigAtom"];

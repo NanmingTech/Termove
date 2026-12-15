@@ -6,7 +6,7 @@ import { globalStore } from "@/app/store/jotaiStore";
 import { uiText, uiTextForGetter } from "@/app/store/ui-language";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { TermoveEnv } from "@/app/waveenv/waveenv";
-import { atom } from "jotai";
+import { atom, PrimitiveAtom } from "jotai";
 import { lazy } from "react";
 import {
     DefaultSessionConnection,
@@ -34,6 +34,7 @@ export class SessionsViewModel implements ViewModel {
     name = atom("Shell");
     hostName = atom("");
     message = atom("");
+    messagePair = atom<{ en: string; zh: string } | null>(null) as PrimitiveAtom<{ en: string; zh: string } | null>;
     cwd = atom("");
     connected = atom(false);
     editing = atom(false);
@@ -73,11 +74,16 @@ export class SessionsViewModel implements ViewModel {
         }
     }
 
+    setBilingualMessage(en: string, zh: string) {
+        globalStore.set(this.messagePair, en || zh ? { en, zh } : null);
+        globalStore.set(this.message, en || zh ? uiText(en, zh) : "");
+    }
+
     addConnection() {
         this.savedAlias = `termove-session-${crypto.randomUUID()}`;
         globalStore.set(this.draft, { ...DefaultSessionConnection });
         globalStore.set(this.hostName, "");
-        globalStore.set(this.message, "");
+        this.setBilingualMessage("", "");
         globalStore.set(this.advanced, false);
         globalStore.set(this.editing, true);
         globalStore.set(this.error, "");
@@ -141,7 +147,7 @@ export class SessionsViewModel implements ViewModel {
             globalStore.set(this.connection, alias);
             globalStore.set(this.chosen, alias);
             globalStore.set(this.knownConnections, [...new Set([...globalStore.get(this.knownConnections), alias])]);
-            globalStore.set(this.message, uiText("Personal relay host saved.", "个人中继主机已保存。"));
+            this.setBilingualMessage("Personal relay host saved.", "个人中继主机已保存。");
             if (!saveOnly) {
                 await this.env.rpc.ConnConnectCommand(TabRpcClient, { host: alias, keywords }, { timeout: 60000 });
             }
@@ -201,7 +207,7 @@ export class SessionsViewModel implements ViewModel {
             globalStore.set(this.connection, alias);
             globalStore.set(this.chosen, alias);
             globalStore.set(this.knownConnections, [...new Set([...globalStore.get(this.knownConnections), alias])]);
-            globalStore.set(this.message, uiText("Host saved.", "主机已保存。"));
+            this.setBilingualMessage("Host saved.", "主机已保存。");
             if (!saveOnly) await this.env.rpc.ConnConnectCommand(TabRpcClient, { host: alias, keywords }, { timeout: 120000 });
         }
         if (!saveOnly) await this.refresh();
@@ -257,8 +263,13 @@ export class SessionsViewModel implements ViewModel {
     }
 
     async open(id?: string, action: "attach" | "preview" | "team" | "devices" = "attach") {
+        const conn = globalStore.get(this.connection);
+        const relayEp = conn
+            ? (globalStore.get(this.env.atoms.fullConfigAtom)?.connections?.[conn]?.["relay:endpoint"] ?? "").trim()
+            : "";
+        const resolvedHelper = relayEp || globalStore.get(this.helper);
         await this.env.createBlock(
-            sessionTerminal(globalStore.get(this.helper), globalStore.get(this.connection), id, action),
+            sessionTerminal(resolvedHelper, conn, id, action),
             false,
             false,
             "preview"

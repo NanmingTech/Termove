@@ -8,3 +8,9 @@ package wshremote
 import "os/exec"
 
 func configureSysInfoCmd(_ *exec.Cmd) {}
+
+func prewarmPlatformGpu() {}
+
+func getPlatformNvidiaGpuData(_ map[string]float64) bool {
+	return false
+}

@@ -130,6 +130,12 @@ export function installDraftProtectionListeners(): void {
     (
         window as unknown as { __termoveHasActiveTabTransfer?: (tabId?: string) => boolean }
     ).__termoveHasActiveTabTransfer = hasActiveTransfersForTab;
+    (
+        window as unknown as { __termoveCancelAllTransfers?: () => void }
+    ).__termoveCancelAllTransfers = () => FileTransferModel.getInstance().cancelAllTransfers();
+    (
+        window as unknown as { __termoveCancelTabTransfers?: (tabId: string) => void }
+    ).__termoveCancelTabTransfers = (tabId: string) => FileTransferModel.getInstance().cancelTransfersForTab(tabId);
 
     const protectDrafts = (event: Event) => {
         const targetTabId =

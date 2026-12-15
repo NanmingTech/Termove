@@ -15,6 +15,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -24,7 +25,9 @@ import (
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wconfig"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wps"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
+	"github.com/NanmingTech/Termove/protocols/sessionhost"
 	"github.com/NanmingTech/Termove/protocols/sessionhost/filework"
+	"github.com/gorilla/websocket"
 )
 
 const (
@@ -488,4 +491,80 @@ func PreviewSession(ctx context.Context, connName, sessionID string) (string, er
 		return "", err
 	}
 	return payload.Data, nil
+}
+
+func DialAttachWebSocket(ctx context.Context, connName, sessionID string, cols, rows int) (*websocket.Conn, error) {
+	if strings.TrimSpace(sessionID) == "" {
+		return nil, fmt.Errorf("session ID is required")
+	}
+	if err := EnsureConnection(ctx, connName); err != nil {
+		return nil, err
+	}
+	rawEndpoint, ok := IsRelayConn(connName)
+	if !ok {
+		return nil, fmt.Errorf("connection %q is not a personal relay host", connName)
+	}
+	origin, err := NormalizeOrigin(rawEndpoint)
+	if err != nil {
+		return nil, err
+	}
+	token, err := readToken(connName)
+	if err != nil {
+		return nil, err
+	}
+	if cols < 1 {
+		cols = 80
+	} else if cols > sessionhost.MaxCols {
+		cols = sessionhost.MaxCols
+	}
+	if rows < 1 {
+		rows = 25
+	} else if rows > sessionhost.MaxRows {
+		rows = sessionhost.MaxRows
+	}
+
+	var wsOrigin string
+	switch {
+	case strings.HasPrefix(origin, "https://"):
+		wsOrigin = "wss://" + strings.TrimPrefix(origin, "https://")
+	case strings.HasPrefix(origin, "http://"):
+		wsOrigin = "ws://" + strings.TrimPrefix(origin, "http://")
+	default:
+		return nil, fmt.Errorf("unsupported personal relay scheme in %q", origin)
+	}
+	q := url.Values{}
+	q.Set("takeover", "true")
+	q.Set("cols", strconv.Itoa(cols))
+	q.Set("rows", strconv.Itoa(rows))
+	wsURL := wsOrigin + "/v1/sessions/" + url.PathEscape(sessionID) + "/attach?" + q.Encode()
+
+	dialer := websocket.Dialer{
+		HandshakeTimeout: 10 * time.Second,
+		TLSClientConfig: &tls.Config{
+			MinVersion: tls.VersionTLS12,
+		},
+	}
+	headers := make(http.Header)
+	headers.Set("Authorization", "Bearer "+token)
+
+	ws, resp, err := dialer.DialContext(ctx, wsURL, headers)
+	if resp != nil && resp.Body != nil {
+		defer resp.Body.Close()
+	}
+	if err != nil {
+		if resp != nil {
+			if resp.StatusCode == http.StatusUnauthorized {
+				markError(connName, ErrRevokedCode)
+				return nil, errors.New(ErrRevokedCode)
+			}
+			bodyBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
+			msg := strings.TrimSpace(string(bodyBytes))
+			if msg != "" {
+				return nil, fmt.Errorf("relay attach HTTP %d: %s", resp.StatusCode, msg)
+			}
+			return nil, fmt.Errorf("relay attach HTTP %d: %w", resp.StatusCode, err)
+		}
+		return nil, err
+	}
+	return ws, nil
 }

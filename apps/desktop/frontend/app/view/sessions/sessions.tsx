@@ -13,6 +13,7 @@ import { PairDevice } from "./pairdevice";
 import { RelayDevices } from "./relaydevices";
 import {
     DefaultSessionConnection,
+    isRelayHelperUrl,
     relaySecretName,
     savedSessionConnections,
     SessionConnection,
@@ -31,7 +32,9 @@ export function SessionsView({ model }: { model: SessionsViewModel }) {
     const isTabVisible = useIsTabAndDocumentVisible();
     const [draft, setDraft] = useAtom(model.draft);
     const [hostName, setHostName] = useAtom(model.hostName);
-    const hint = useAtomValue(model.message);
+    const rawHint = useAtomValue(model.message);
+    const hintPair = useAtomValue(model.messagePair);
+    const hint = hintPair ? ui(hintPair.en, hintPair.zh) : rawHint;
     const [deleteHost, setDeleteHost] = useState("");
     const [preview, setPreview] = useState<{ id: string; text: string }>();
     const [confirmTask, setConfirmTask] = useState<{ item: SessionInfo; end: boolean }>();
@@ -106,6 +109,10 @@ export function SessionsView({ model }: { model: SessionsViewModel }) {
     }, [search, chosen, matching]);
     const openedConnection = useAtomValue(model.connection);
     const helper = useAtomValue(model.helper);
+    const isRelayConnection = Boolean(
+        openedConnection &&
+            (fullConfig?.connections?.[openedConnection]?.["relay:endpoint"]?.trim() || isRelayHelperUrl(helper))
+    );
     useEffect(() => {
         void model.run(() => model.loadConnections());
     }, [model]);
@@ -514,13 +521,9 @@ export function SessionsView({ model }: { model: SessionsViewModel }) {
                                     }
                                 }
                                 const result = await model.env.electron.remoteTools({op:"diagnose",host:endpoint,port:Number(port)});
-                                globalStore.set(
-                                    model.message,
-                                    result.message +
-                                        ui(
-                                            " SSH authentication is checked when connecting.",
-                                            " 连接时将进一步验证 SSH 登录凭据。"
-                                        )
+                                model.setBilingualMessage(
+                                    result.message + " SSH authentication is checked when connecting.",
+                                    result.message + " 连接时将进一步验证 SSH 登录凭据。"
                                 );
                             })}>{ui("Test TCP connection", "测试 TCP 连接")}</button>
                             )}
@@ -597,11 +600,13 @@ export function SessionsView({ model }: { model: SessionsViewModel }) {
                             >
                                 {ui("Share connection…", "分享连接…")}
                             </button>
-                            <button
-                                className="cursor-pointer text-accent"
-                                disabled={busy}
-                                onClick={() => setRelayDevices(!relayDevices)}
-                            >{ui("Manage relay devices…", "管理中继设备…")}</button>
+                            {!isRelayConnection && (
+                                <button
+                                    className="cursor-pointer text-accent"
+                                    disabled={busy}
+                                    onClick={() => setRelayDevices(!relayDevices)}
+                                >{ui("Manage relay devices…", "管理中继设备…")}</button>
+                            )}
                         </div>
 
                         {relayDevices && (
@@ -688,18 +693,15 @@ export function SessionsView({ model }: { model: SessionsViewModel }) {
                                     {item.running && <button className={buttonClass} onClick={() => setConfirmTask({item, end:false})}>{ui("Take control…", "接管…")}</button>}
                                     <button onClick={() => setPreview(undefined)}>{ui("Close preview", "关闭预览")}</button>
                                 </section>}
-                                {item.running && <button onClick={() => setConfirmTask({item,end:true})}>{ui("End task…", "结束任务…")}</button>}
+                                {item.running && !isRelayConnection && <button onClick={() => setConfirmTask({item,end:true})}>{ui("End task…", "结束任务…")}</button>}
                                 {confirmTask?.item.id === item.id && <div role="group" className="w-full">
                                     <p>{confirmTask.end ? ui("End the process and its running work", "结束该进程及其正在执行的任务") : ui("Disconnect the current controller and take control", "断开当前控制设备并接管")} · {item.name} · {item.device || ui("Current controller unknown", "当前控制设备未知")}</p>
                                     <button disabled={busy} onClick={() => model.run(async () => {
                                         if (confirmTask.end) {
                                             await model.env.rpc.SessionTaskCommand(TabRpcClient,{connection:openedConnection,id:item.id,action:"end"});
-                                            globalStore.set(
-                                                model.message,
-                                                ui(
-                                                    "Termination requested for " + item.name,
-                                                    "已请求结束任务：" + item.name
-                                                )
+                                            model.setBilingualMessage(
+                                                "Termination requested for " + item.name,
+                                                "已请求结束任务：" + item.name
                                             );
                                             await model.refresh();
                                         } else { await model.open(item.id, "attach"); }
@@ -729,13 +731,15 @@ export function SessionsView({ model }: { model: SessionsViewModel }) {
                                         setPair(item.id);
                                     }}
                                 >{ui("Pair device…", "设备配对…")}</button>
-                                <button
-                                    className="cursor-pointer text-accent"
-                                    disabled={busy}
-                                    aria-expanded={teamTask === item.id}
-                                    onClick={() => setTeamTask(teamTask === item.id ? "" : item.id)}
-                                >{ui("Team access…", "团队访问…")}</button>
-                                {teamTask === item.id && (
+                                {!isRelayConnection && (
+                                    <button
+                                        className="cursor-pointer text-accent"
+                                        disabled={busy}
+                                        aria-expanded={teamTask === item.id}
+                                        onClick={() => setTeamTask(teamTask === item.id ? "" : item.id)}
+                                    >{ui("Team access…", "团队访问…")}</button>
+                                )}
+                                {!isRelayConnection && teamTask === item.id && (
                                     <TeamAccess
                                         key={openedConnection + item.id}
                                         env={model.env}
@@ -746,6 +750,7 @@ export function SessionsView({ model }: { model: SessionsViewModel }) {
                                 )}
                             </div>
                         ))}
+                        {!isRelayConnection && (
                         <div className="flex flex-col gap-3 border-t border-white/15 pt-4">
                             <input
                                 aria-label={ui("Session name", "会话名称")}
@@ -777,6 +782,7 @@ export function SessionsView({ model }: { model: SessionsViewModel }) {
                                 >{ui("Session menu / history / end task", "会话菜单、历史与结束任务")}</button>
                             </div>
                         </div>
+                        )}
                     </>
                 )}
             </div>

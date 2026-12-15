@@ -19,6 +19,7 @@ import (
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/jobcontroller"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/remote"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/remote/conncontroller"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/remote/relayconn"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/ds"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/shellutil"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wavebase"
@@ -307,6 +308,9 @@ func sendConnMonitorInputNotification(controller Controller) {
 	if connName == "" || conncontroller.IsLocalConnName(connName) || conncontroller.IsWslConnName(connName) {
 		return
 	}
+	if _, isRelay := relayconn.IsRelayConn(connName); isRelay {
+		return
+	}
 
 	connOpts, parseErr := remote.ParseOpts(connName)
 	if parseErr != nil {
@@ -430,6 +434,9 @@ func CheckConnStatus(blockId string) error {
 	}
 	connName := bdata.Meta.GetString(waveobj.MetaKey_Connection, "")
 	if conncontroller.IsLocalConnName(connName) {
+		return nil
+	}
+	if _, isRelay := relayconn.IsRelayConn(connName); isRelay {
 		return nil
 	}
 	if strings.HasPrefix(connName, "wsl://") {

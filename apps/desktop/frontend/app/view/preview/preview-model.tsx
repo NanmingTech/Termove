@@ -167,6 +167,10 @@ export class PreviewModel implements ViewModel {
     editBase64: string | null = null;
     editStartedMissing = false;
     private savePending = false;
+    private rawNewFileContent: PrimitiveAtom<string | null>;
+    private rtInfoLoaded = false;
+    private rtInfoPromise: Promise<ObjRTInfo | null> | null = null;
+    private cachedRTInfo: ObjRTInfo | null = null;
     fileContent: WritableAtom<Promise<string>, [string], void>;
     newFileContent: PrimitiveAtom<string | null>;
     connectionError: PrimitiveAtom<string>;
@@ -443,6 +447,7 @@ export class PreviewModel implements ViewModel {
             if (fileName == null) {
                 return null;
             }
+            await this.ensureDraftRestored(path, fileName);
             try {
                 const statFile = await this.env.rpc.FileInfoCommand(TabRpcClient, {
                     info: {
@@ -469,7 +474,14 @@ export class PreviewModel implements ViewModel {
             return fileInfo?.mimetype;
         });
         this.fileMimeTypeLoadable = loadable(this.fileMimeType);
-        this.newFileContent = atom(null) as PrimitiveAtom<string | null>;
+        this.rawNewFileContent = atom(null) as PrimitiveAtom<string | null>;
+        this.newFileContent = atom(
+            (get) => get(this.rawNewFileContent),
+            (_get, set, next: string | null) => {
+                set(this.rawNewFileContent, next);
+                this.persistDraftRTInfo(next);
+            }
+        ) as unknown as PrimitiveAtom<string | null>;
         this.goParentDirectory = this.goParentDirectory.bind(this);
 
         const fullFileAtom = atom<Promise<FileData>>(async (get) => {
@@ -482,6 +494,7 @@ export class PreviewModel implements ViewModel {
             if (fileName == null) {
                 return null;
             }
+            await this.ensureDraftRestored(path, fileName);
             try {
                 const file = await this.env.rpc.FileReadCommand(TabRpcClient, {
                     info: {
@@ -505,6 +518,11 @@ export class PreviewModel implements ViewModel {
         this.fileContentSaved = atom(null) as PrimitiveAtom<string | null>;
         const fileContentAtom = atom(
             async (get) => {
+                const fileName = get(this.metaFilePath);
+                if (fileName != null && !this.rtInfoLoaded) {
+                    const path = await this.formatRemoteUri(fileName, get);
+                    await this.ensureDraftRestored(path, fileName);
+                }
                 const newContent = get(this.newFileContent);
                 if (newContent != null) {
                     return newContent;
@@ -712,6 +730,107 @@ export class PreviewModel implements ViewModel {
         globalStore.set(this.pathInputValue, this.getHeaderPath());
     }
 
+    private fetchInitialRTInfo(): Promise<ObjRTInfo | null> {
+        if (this.rtInfoLoaded) {
+            return Promise.resolve(this.cachedRTInfo);
+        }
+        if (typeof this.env?.rpc?.GetRTInfoCommand !== "function") {
+            this.rtInfoLoaded = true;
+            this.cachedRTInfo = null;
+            return Promise.resolve(null);
+        }
+        if (this.rtInfoPromise == null) {
+            this.rtInfoPromise = this.env.rpc
+                .GetRTInfoCommand(TabRpcClient, { oref: WOS.makeORef("block", this.blockId) })
+                .then((info) => {
+                    this.cachedRTInfo = info ?? null;
+                    this.rtInfoLoaded = true;
+                    return this.cachedRTInfo;
+                })
+                .catch(() => {
+                    this.cachedRTInfo = null;
+                    this.rtInfoLoaded = true;
+                    return null;
+                });
+        }
+        return this.rtInfoPromise;
+    }
+
+    private async ensureDraftRestored(path: string, metaFileName: string): Promise<void> {
+        if (!this.rtInfoLoaded) {
+            await this.fetchInitialRTInfo();
+        }
+        const rt = this.cachedRTInfo;
+        if (!rt || !rt["preview:drafthas"]) {
+            return;
+        }
+        const draftUri = rt["preview:drafturi"] ?? "";
+        const draftMetaFile = rt["preview:draftmetafile"] ?? "";
+        if (draftUri !== path && (!metaFileName || draftMetaFile !== metaFileName)) {
+            return;
+        }
+        this.cachedRTInfo = null;
+        this.editBaselineUri = path;
+        this.editBase64 = rt["preview:baselinedata64"] ?? "";
+        this.editStartedMissing = !!rt["preview:baselineabsent"];
+        const restoredDraft = base64ToString(rt["preview:draftdata64"] ?? "");
+        globalStore.set(this.rawNewFileContent, restoredDraft);
+        if (draftUri !== path) {
+            this.persistDraftRTInfo(restoredDraft);
+        }
+    }
+
+    private persistDraftRTInfo(draft: string | null) {
+        if (typeof this.env?.rpc?.SetRTInfoCommand !== "function") {
+            return;
+        }
+        const oref = WOS.makeORef("block", this.blockId);
+        if (draft === null) {
+            this.cachedRTInfo = null;
+            fireAndForget(() =>
+                this.env.rpc.SetRTInfoCommand(
+                    TabRpcClient,
+                    {
+                        oref,
+                        data: {
+                            "preview:drafthas": false,
+                            "preview:drafturi": "",
+                            "preview:draftmetafile": "",
+                            "preview:draftdata64": "",
+                            "preview:baselinedata64": "",
+                            "preview:baselineabsent": false,
+                        },
+                    },
+                    { noresponse: true }
+                )
+            );
+            return;
+        }
+        const metaFile = globalStore.get(this.metaFilePath) ?? "";
+        const conn = globalStore.get(this.connectionImmediate);
+        const uri = this.editBaselineUri || formatRemoteUri(metaFile, conn);
+        const savedText = globalStore.get(this.fileContentSaved);
+        const baseline64 =
+            this.editBase64 ?? (savedText !== null ? stringToBase64(savedText) : "");
+        fireAndForget(() =>
+            this.env.rpc.SetRTInfoCommand(
+                TabRpcClient,
+                {
+                    oref,
+                    data: {
+                        "preview:drafthas": true,
+                        "preview:drafturi": uri,
+                        "preview:draftmetafile": metaFile,
+                        "preview:draftdata64": stringToBase64(draft),
+                        "preview:baselinedata64": baseline64,
+                        "preview:baselineabsent": this.editStartedMissing,
+                    },
+                },
+                { noresponse: true }
+            )
+        );
+    }
+
     private resetEditBaselineOnly() {
         this.editBaselineUri = null;
         this.editBase64 = null;
@@ -732,6 +851,10 @@ export class PreviewModel implements ViewModel {
             this.editBaselineUri = uri;
             this.editBase64 = notfound ? "" : (data64 ?? "");
             this.editStartedMissing = notfound;
+            const currentDraft = globalStore.get(this.rawNewFileContent);
+            if (currentDraft !== null) {
+                this.persistDraftRTInfo(currentDraft);
+            }
         }
     }
 

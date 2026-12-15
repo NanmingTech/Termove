@@ -206,7 +206,16 @@ function loadAllWorkspaceTabs(ws: Workspace) {
 }
 
 async function initTermove(initOpts: TermoveInitOpts) {
-    getApi().sendLog("Init Termove " + JSON.stringify(initOpts));
+    getApi().sendLog(
+        "Init Termove " +
+            JSON.stringify({
+                tabId: initOpts.tabId,
+                clientId: initOpts.clientId,
+                windowId: initOpts.windowId,
+                activate: initOpts.activate,
+                primaryTabStartup: initOpts.primaryTabStartup,
+            })
+    );
     const globalInitOpts: GlobalInitOptions = {
         tabId: initOpts.tabId,
         clientId: initOpts.clientId,
@@ -229,12 +238,22 @@ async function initTermove(initOpts: TermoveInitOpts) {
     (window as any).TabRpcClient = TabRpcClient;
 
     // Load required objects, config, and primary fonts in parallel before first render
-    let fullConfig: FullConfigType = null;
+    let fullConfig: FullConfigType = initOpts.fullConfig ?? null;
     let waveaiModeConfig: Record<string, AIModeConfigType> = null;
+    const seededWindow = initOpts.waveWindow ? { ...initOpts.waveWindow, otype: "window" as const } : null;
+    const seededWorkspace = initOpts.workspace ? { ...initOpts.workspace, otype: "workspace" as const } : null;
     let initialWorkspace: Workspace = null;
     try {
         initGlobalTermoveEventSubs(initOpts);
         subscribeToConnEvents();
+        const hasSeededWindow = seededWindow ? WOS.seedTermoveObject(seededWindow) : false;
+        const hasSeededWorkspace = seededWorkspace ? WOS.seedTermoveObject(seededWorkspace) : false;
+        if (hasSeededWorkspace) {
+            initialWorkspace = seededWorkspace;
+        }
+        const preknownOtherTabLoads = (hasSeededWorkspace ? seededWorkspace.tabids ?? [] : [])
+            .filter((tid) => Boolean(tid) && tid !== initOpts.tabId)
+            .map((tid) => WOS.loadAndPinTermoveObject<Tab>(WOS.makeORef("tab", tid)));
         const [
             _connStatus,
             _badges,
@@ -250,11 +269,14 @@ async function initTermove(initOpts: TermoveInitOpts) {
             loadBadges(),
             isMacOS() ? RpcApi.MacOSVersionCommand(TabRpcClient).then(setMacOSVersion) : Promise.resolve(),
             WOS.loadAndPinTermoveObject<Client>(WOS.makeORef("client", initOpts.clientId)),
-            WOS.loadAndPinTermoveObject<TermoveWindow>(WOS.makeORef("window", initOpts.windowId)),
+            hasSeededWindow
+                ? Promise.resolve(seededWindow)
+                : WOS.loadAndPinTermoveObject<TermoveWindow>(WOS.makeORef("window", initOpts.windowId)),
             WOS.loadAndPinTermoveObject<Tab>(WOS.makeORef("tab", initOpts.tabId)),
-            RpcApi.GetFullConfigCommand(TabRpcClient),
+            fullConfig ? Promise.resolve(fullConfig) : RpcApi.GetFullConfigCommand(TabRpcClient),
             RpcApi.GetTermoveAIModeConfigCommand(TabRpcClient),
             primaryFontsReadyPromise ?? loadFonts(),
+            ...preknownOtherTabLoads,
         ]);
         fullConfig = fetchedFullConfig;
         waveaiModeConfig = fetchedAiModes?.configs ?? null;
@@ -262,11 +284,20 @@ async function initTermove(initOpts: TermoveInitOpts) {
             .filter(Boolean)
             .map((blockId) => WOS.loadAndPinTermoveObject<Block>(WOS.makeORef("block", blockId)));
         const [ws, _layoutState] = await Promise.all([
-            WOS.loadAndPinTermoveObject<Workspace>(WOS.makeORef("workspace", waveWindow.workspaceid)),
+            initialWorkspace
+                ? Promise.resolve(initialWorkspace)
+                : WOS.loadAndPinTermoveObject<Workspace>(WOS.makeORef("workspace", waveWindow.workspaceid)),
             WOS.reloadTermoveObject<LayoutState>(WOS.makeORef("layout", initialTab.layoutstate)),
             ...activeBlockLoads,
         ]);
         initialWorkspace = ws;
+        if (!hasSeededWorkspace && ws?.tabids?.length) {
+            await Promise.all(
+                ws.tabids
+                    .filter((tid) => Boolean(tid) && tid !== initOpts.tabId)
+                    .map((tid) => WOS.loadAndPinTermoveObject<Tab>(WOS.makeORef("tab", tid)))
+            );
+        }
         WOS.wpsSubscribeToObject(WOS.makeORef("workspace", waveWindow.workspaceid));
         document.title = `Termove - ${initialTab.name}`; // TODO update with tab name change
     } catch (e) {

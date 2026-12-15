@@ -150,5 +150,18 @@ describe("session connection paths", () => {
             relay1: { "display:name": "Home Mac Relay", "relay:endpoint": "https://relay.example.com:9443" },
         });
         expect(choices[0].label).toBe("Home Mac Relay — https://relay.example.com:9443");
+
+        const relayAttachBlock = sessionTerminal(
+            "https://relay.example.com:9443",
+            "termove-session-relay1",
+            "e6f2cce8-cf10-4cb5-9cfb-8f29f12251e7",
+            "attach"
+        );
+        expect(relayAttachBlock.meta.cmd).toBeUndefined();
+        expect(relayAttachBlock.meta["session:relayattach"]).toBe("e6f2cce8-cf10-4cb5-9cfb-8f29f12251e7");
+        expect(relayAttachBlock.meta.connection).toBe("termove-session-relay1");
+        expect(relayAttachBlock.meta["cmd:runonce"]).toBe(true);
+        expect(relayAttachBlock.meta["cmd:runonstart"]).toBe(false);
+        expect(() => sessionTerminal("https://relay.example.com:9443", "termove-session-relay1")).toThrow();
     });
 });

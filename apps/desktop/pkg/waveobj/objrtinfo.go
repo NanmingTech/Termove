@@ -26,4 +26,11 @@ type ObjRTInfo struct {
 	TermoveAIChatId          string `json:"waveai:chatid,omitempty"`
 	TermoveAIMode            string `json:"waveai:mode,omitempty"`
 	TermoveAIMaxOutputTokens int    `json:"waveai:maxoutputtokens,omitempty"`
+
+	PreviewDraftHas       bool   `json:"preview:drafthas,omitempty"`
+	PreviewDraftUri       string `json:"preview:drafturi,omitempty"`
+	PreviewDraftMetaFile  string `json:"preview:draftmetafile,omitempty"`
+	PreviewDraftData64    string `json:"preview:draftdata64,omitempty"`
+	PreviewBaselineData64 string `json:"preview:baselinedata64,omitempty"`
+	PreviewBaselineAbsent bool   `json:"preview:baselineabsent,omitempty"`
 }

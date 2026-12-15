@@ -45,6 +45,8 @@ function createFakeHostAndPreviewModel(initialFiles: Record<string, string>, con
         return uri;
     };
 
+    const rtInfoStore = new Map<string, Record<string, any>>();
+
     const waveEnv: any = {
         getSettingsKeyAtom: () => atom(undefined),
         getConnStatusAtom: () => connStatusAtom,
@@ -69,6 +71,13 @@ function createFakeHostAndPreviewModel(initialFiles: Record<string, string>, con
             ConnEnsureCommand: async () => {},
             SetConfigCommand: async () => {},
             SetMetaCommand: async () => {},
+            GetRTInfoCommand: async (_client: unknown, data: CommandGetRTInfoData) => {
+                return rtInfoStore.get(data.oref) ?? {};
+            },
+            SetRTInfoCommand: async (_client: unknown, data: CommandSetRTInfoData) => {
+                const prev = rtInfoStore.get(data.oref) ?? {};
+                rtInfoStore.set(data.oref, { ...prev, ...data.data });
+            },
             FileInfoCommand: async (_client: unknown, data: FileData) => {
                 const key = normalizeKey(data.info.path);
                 if (!disk.has(key)) {
@@ -137,8 +146,9 @@ function createFakeHostAndPreviewModel(initialFiles: Record<string, string>, con
         tabId: "tab-1",
     };
 
-    const model = new PreviewModel({ blockId, nodeModel, tabModel, waveEnv });
-    return { model, disk, initialPath };
+    const makeModel = () => new PreviewModel({ blockId, nodeModel, tabModel, waveEnv });
+    const model = makeModel();
+    return { model, makeModel, rtInfoStore, disk, initialPath };
 }
 
 describe("PreviewModel consecutive saves and host conflict detection", () => {
@@ -225,5 +235,50 @@ describe("PreviewModel consecutive saves and host conflict detection", () => {
         await model.handleFileSave();
         expect(globalStore.get(model.errorMsgAtom)).toBeNull();
         expect(disk.get(initialPath)).toBe("after-reload-E");
+    });
+
+    it("recovers unsaved remote draft across renderer crash and allows continuing edits and saving", async () => {
+        const { model, makeModel, rtInfoStore, disk, initialPath } = createFakeHostAndPreviewModel(
+            { "/Users/qa/notes.txt": "host-v1" },
+            "termove-session-relay1"
+        );
+
+        expect(await globalStore.get(model.fileContent)).toBe("host-v1");
+        globalStore.set(model.newFileContent, "UNSAVED-DRAFT-1");
+
+        // Simulate renderer crash: brand-new PreviewModel instance reading only from wavesrv RTInfo + remote FS
+        const recovered = makeModel();
+        expect(await globalStore.get(recovered.fileContent)).toBe("UNSAVED-DRAFT-1");
+        expect(recovered.hasUnsavedEdits()).toBe(true);
+
+        globalStore.set(recovered.newFileContent, "UNSAVED-DRAFT-1-CONTINUED");
+        await recovered.handleFileSave();
+        expect(globalStore.get(recovered.errorMsgAtom)).toBeNull();
+        expect(disk.get(initialPath)).toBe("UNSAVED-DRAFT-1-CONTINUED");
+        expect(recovered.hasUnsavedEdits()).toBe(false);
+        expect(rtInfoStore.get("block:preview-block-1")?.["preview:drafthas"]).toBe(false);
+    });
+
+    it("preserves pre-crash baseline after renderer crash so external host modifications prompt conflict instead of silent overwrite", async () => {
+        const { model, makeModel, disk, initialPath } = createFakeHostAndPreviewModel(
+            { "/Users/qa/notes.txt": "host-v1" },
+            "termove-session-relay1"
+        );
+
+        expect(await globalStore.get(model.fileContent)).toBe("host-v1");
+        globalStore.set(model.newFileContent, "UNSAVED-BEFORE-CRASH");
+
+        // External host edit happens while renderer crashes and recovers
+        disk.set(initialPath, "HOST-MODIFIED-EXTERNALLY");
+
+        const recovered = makeModel();
+        expect(await globalStore.get(recovered.fileContent)).toBe("UNSAVED-BEFORE-CRASH");
+        expect(recovered.hasUnsavedEdits()).toBe(true);
+
+        await recovered.handleFileSave();
+        const conflictErr = globalStore.get(recovered.errorMsgAtom);
+        expect(conflictErr).not.toBeNull();
+        expect(conflictErr?.buttons).toHaveLength(3);
+        expect(disk.get(initialPath)).toBe("HOST-MODIFIED-EXTERNALLY");
     });
 });

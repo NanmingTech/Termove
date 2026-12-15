@@ -16,7 +16,7 @@ import { waveEventSubscribeSingle } from "@/app/store/wps";
 import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import type { TermViewModel } from "@/app/view/term/term-model";
-import { atoms, getOverrideConfigAtom, getSettingsPrefixAtom, WOS } from "@/store/global";
+import { atoms, getBlockMetaKeyAtom, getOverrideConfigAtom, getSettingsPrefixAtom, WOS } from "@/store/global";
 import { makeDebugLog } from "@/util/dlog";
 import { fireAndForget, useAtomValueSafe } from "@/util/util";
 import { computeBgStyleFromMeta } from "@/util/waveutil";
@@ -186,29 +186,36 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
     const viewRef = React.useRef<HTMLDivElement>(null);
     const connectElemRef = React.useRef<HTMLDivElement>(null);
     const [termWrapInst, setTermWrapInst] = React.useState<TermWrap | null>(null);
-    const [blockData] = WOS.useTermoveObjectValue<Block>(WOS.makeORef("block", blockId));
+    const rawTermMode = jotai.useAtomValue(getBlockMetaKeyAtom(blockId, "term:mode"));
+    const blockConnection = jotai.useAtomValue(getBlockMetaKeyAtom(blockId, "connection"));
+    const blockTermScrollback = jotai.useAtomValue(getBlockMetaKeyAtom(blockId, "term:scrollback"));
+    const blockController = jotai.useAtomValue(getBlockMetaKeyAtom(blockId, "controller"));
+    const blockBgAttr = jotai.useAtomValue(getBlockMetaKeyAtom(blockId, "bg"));
+    const blockBgOpacity = jotai.useAtomValue(getBlockMetaKeyAtom(blockId, "bg:opacity"));
+    const blockBgBlendMode = jotai.useAtomValue(getBlockMetaKeyAtom(blockId, "bg:blendmode"));
     const termSettingsAtom = getSettingsPrefixAtom("term");
     const termSettings = jotai.useAtomValue(termSettingsAtom);
-    let termMode = blockData?.meta?.["term:mode"] ?? "term";
+    let termMode = rawTermMode ?? "term";
     if (termMode != "term" && termMode != "vdom") {
         termMode = "term";
     }
     const termModeRef = React.useRef(termMode);
 
     const tabModel = useTabModel();
+    const isTabActive = jotai.useAtomValue(tabModel.isActiveAtom);
     const isTabAndDocVisible = useIsTabAndDocumentVisible(tabModel);
     const termFontSize = jotai.useAtomValue(model.fontSizeAtom);
     const fullConfig = jotai.useAtomValue(atoms.fullConfigAtom);
-    const connFontFamily = fullConfig?.connections?.[blockData?.meta?.connection]?.["term:fontfamily"];
+    const connFontFamily = fullConfig?.connections?.[blockConnection]?.["term:fontfamily"];
     const termFontFamily = termSettings?.["term:fontfamily"] ?? connFontFamily ?? "Hack";
     const termScrollback = Math.max(0, Math.min(50000, Math.floor(
-        blockData?.meta?.["term:scrollback"] ?? termSettings?.["term:scrollback"] ?? 2000
+        blockTermScrollback ?? termSettings?.["term:scrollback"] ?? 2000
     )));
     const useWebGl = !termSettings?.["term:disablewebgl"];
     const macOptionIsMeta = jotai.useAtomValue(getOverrideConfigAtom(blockId, "term:macoptionismeta")) ?? false;
     const isFocused = jotai.useAtomValue(model.nodeModel.isFocused);
     const isMI = jotai.useAtomValue(tabModel.isTermMultiInput);
-    const isBasicTerm = termMode != "vdom" && blockData?.meta?.controller != "cmd"; // needs to match isBasicTerm
+    const isBasicTerm = termMode != "vdom" && blockController != "cmd"; // needs to match isBasicTerm
 
     // search
     const searchProps = useSearch({
@@ -359,11 +366,15 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
         if (!termWrapInst) {
             return;
         }
-        if (!isTabAndDocVisible) {
+        if (!isTabActive) {
             termWrapInst.setTermRenderer("dom");
             return;
         }
-        const rafId = requestAnimationFrame(() => {
+        if (!isTabAndDocVisible && termWrapInst.loaded) {
+            termWrapInst.setTermRenderer("dom");
+            return;
+        }
+        const activateActiveTerm = () => {
             if (termWrapInst.disposed) {
                 return;
             }
@@ -381,15 +392,21 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
             } else if (!(window as any).term || (window as any).term.tabId !== tabModel.tabId) {
                 (window as any).term = termWrapInst;
             }
-        });
-        return () => cancelAnimationFrame(rafId);
-    }, [termWrapInst, useWebGl, isTabAndDocVisible, model, tabModel.tabId]);
+        };
+        activateActiveTerm();
+        const timerId = window.setTimeout(activateActiveTerm, 0);
+        const rafId = requestAnimationFrame(activateActiveTerm);
+        return () => {
+            window.clearTimeout(timerId);
+            cancelAnimationFrame(rafId);
+        };
+    }, [termWrapInst, useWebGl, isTabActive, isTabAndDocVisible, model, tabModel.tabId]);
 
     React.useEffect(() => {
-        if (isFocused && isTabAndDocVisible && termWrapInst && !termWrapInst.disposed) {
+        if (isFocused && isTabActive && termWrapInst && !termWrapInst.disposed) {
             (window as any).term = termWrapInst;
         }
-    }, [isFocused, isTabAndDocVisible, termWrapInst]);
+    }, [isFocused, isTabActive, termWrapInst]);
 
     React.useEffect(() => {
         if (termModeRef.current == "vdom" && termMode == "term") {
@@ -419,7 +436,13 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
         blockId: blockId,
     };
 
-    const termBg = computeBgStyleFromMeta(blockData?.meta);
+    const termBg = React.useMemo(
+        () =>
+            computeBgStyleFromMeta(
+                blockBgAttr ? { bg: blockBgAttr, "bg:opacity": blockBgOpacity, "bg:blendmode": blockBgBlendMode } : null
+            ),
+        [blockBgAttr, blockBgOpacity, blockBgBlendMode]
+    );
 
     const handleContextMenu = React.useCallback(
         (e: React.MouseEvent<HTMLDivElement>) => {

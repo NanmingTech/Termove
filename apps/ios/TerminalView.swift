@@ -411,8 +411,11 @@ private struct DraftEditor: UIViewControllerRepresentable {
 }
 
 struct TerminalScreen: View {
-  @State private var gitOpen = false
-  @State private var filesOpen = false
+  private enum ActiveCover: String, Identifiable {
+    case files, git
+    var id: String { rawValue }
+  }
+  @State private var activeCover: ActiveCover?
   let relay: Relay
   let session: RemoteSession
   var initialDraft: String = ""
@@ -536,11 +539,11 @@ struct TerminalScreen: View {
         ToolbarItemGroup(placement: .navigationBarLeading) {
           Button { openComposer() } label: { Label("Compose or paste text…", systemImage: "square.and.pencil") }
             .accessibilityIdentifier("open-composer")
-          Button { filesOpen = true } label: { Label("Files", systemImage: "folder") }
+          Button { runWhenPresentationIdle { activeCover = .files } } label: { Label("Files", systemImage: "folder") }
             .accessibilityIdentifier("terminal-files")
           Menu {
-          Button("Files") { filesOpen = true }
-          Button("Git") { gitOpen = true }
+          Button("Files") { runWhenPresentationIdle { activeCover = .files } }
+          Button("Git") { runWhenPresentationIdle { activeCover = .git } }
           Button("Larger text") { fontSize = min(26, fontSize + 1) }
           Button("Smaller text") { fontSize = max(10, fontSize - 1) }
           } label: { Label("Terminal options", systemImage: "textformat.size") }
@@ -554,21 +557,25 @@ struct TerminalScreen: View {
         }
       }
     }
-    .fullScreenCover(isPresented: $gitOpen) { GitScreen(relay: relay, session: session) }
-    .fullScreenCover(isPresented: $filesOpen) {
-      FilesScreen(
-        relay: relay,
-        session: session,
-        onInsertPath: { path in
-          let clean = sanitizeTerminalDraft(path)
-          if compose || !connection.connected {
-            draft += clean
-            openComposer()
-          } else {
-            connection.send(["op": "input", "data": clean])
+    .fullScreenCover(item: $activeCover) { cover in
+      switch cover {
+      case .git:
+        GitScreen(relay: relay, session: session)
+      case .files:
+        FilesScreen(
+          relay: relay,
+          session: session,
+          onInsertPath: { path in
+            let clean = sanitizeTerminalDraft(path)
+            if compose || !connection.connected {
+              draft += clean
+              openComposer()
+            } else {
+              connection.send(["op": "input", "data": clean])
+            }
           }
-        }
-      )
+        )
+      }
     }
     .confirmationDialog("Take control again?", isPresented: Binding(get: { reconnectPrompt != nil }, set: { if !$0 { reconnectPrompt = nil } })) {
       Button("Take control") { connection.reconnect(relay, session: session.id) }

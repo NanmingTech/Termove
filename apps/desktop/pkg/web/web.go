@@ -116,6 +116,16 @@ func handleDiagnosticsRss(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(map[string]uint64{"rssKiB": rssKiB})
 }
 
+func handleCancelStagedUploads(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "Invalid request method", http.StatusMethodNotAllowed)
+		return
+	}
+	cleaned := wshfs.CleanupStagedUploads(r.Context())
+	w.Header().Set(ContentTypeHeaderKey, ContentTypeJson)
+	_ = json.NewEncoder(w).Encode(map[string]int{"cleaned": cleaned})
+}
+
 func handleService(w http.ResponseWriter, r *http.Request) {
 	bodyData, err := io.ReadAll(r.Body)
 	if err != nil {
@@ -470,6 +480,7 @@ func RunWebServer(listener net.Listener) {
 	waveRouter.HandleFunc("/wave/file", WebFnWrap(WebFnOpts{AllowCaching: false}, handleTermoveFile))
 	waveRouter.HandleFunc("/wave/service", WebFnWrap(WebFnOpts{JsonErrors: true}, handleService))
 	waveRouter.HandleFunc("/wave/diagnostics-rss", WebFnWrap(WebFnOpts{JsonErrors: true, AllowCaching: false}, handleDiagnosticsRss))
+	waveRouter.HandleFunc("/wave/cancel-staged-uploads", WebFnWrap(WebFnOpts{JsonErrors: true, AllowCaching: false}, handleCancelStagedUploads))
 	waveRouter.HandleFunc("/wave/aichat", WebFnWrap(WebFnOpts{JsonErrors: true, AllowCaching: false}, aiusechat.TermoveAIGetChatHandler))
 
 	vdomRouter := mux.NewRouter()

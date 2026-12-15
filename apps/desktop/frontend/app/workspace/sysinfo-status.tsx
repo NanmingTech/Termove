@@ -150,25 +150,50 @@ function WorkspaceSysinfoStatus({ tabId }: { tabId: string }) {
     const connName = useFocusedConnection(tabId, env);
     const connStatusAtom = React.useMemo(() => env.getConnStatusAtom(connName), [env, connName]);
     const connStatus = jotai.useAtomValue(connStatusAtom);
-    const [latestDataItem, setLatestDataItem] = React.useState<DataItem>(null);
-    const [previousDataItem, setPreviousDataItem] = React.useState<DataItem>(null);
+    const [historyPair, setHistoryPair] = React.useState<{ latest: DataItem; previous: DataItem }>({
+        latest: null,
+        previous: null,
+    });
     const latestDataItemRef = React.useRef<DataItem>(null);
+    const pendingFlushTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
     const plotMeta = React.useMemo(() => getDefaultPlotMeta(), []);
 
     const applyDataItem = React.useCallback((dataItem: DataItem) => {
         if (dataItem == null) {
             return;
         }
-        setPreviousDataItem(latestDataItemRef.current);
+        const prev = latestDataItemRef.current;
         latestDataItemRef.current = dataItem;
-        setLatestDataItem(dataItem);
+        const activeTerm = (window as any).term as { lastScrollTs?: number } | undefined;
+        const sinceScroll = Date.now() - (activeTerm?.lastScrollTs ?? 0);
+        if (sinceScroll >= 0 && sinceScroll < 600) {
+            if (pendingFlushTimerRef.current == null) {
+                pendingFlushTimerRef.current = setTimeout(() => {
+                    pendingFlushTimerRef.current = null;
+                    setHistoryPair((cur) => ({
+                        previous: cur.latest,
+                        latest: latestDataItemRef.current,
+                    }));
+                }, 600 - sinceScroll);
+            }
+            return;
+        }
+        setHistoryPair({ previous: prev, latest: dataItem });
+    }, []);
+
+    React.useEffect(() => {
+        return () => {
+            if (pendingFlushTimerRef.current != null) {
+                clearTimeout(pendingFlushTimerRef.current);
+                pendingFlushTimerRef.current = null;
+            }
+        };
     }, []);
 
     React.useEffect(() => {
         let cancelled = false;
         latestDataItemRef.current = null;
-        setLatestDataItem(null);
-        setPreviousDataItem(null);
+        setHistoryPair({ latest: null, previous: null });
         env.rpc
             .EventReadHistoryCommand(TabRpcClient, {
                 event: "sysinfo",
@@ -183,8 +208,7 @@ function WorkspaceSysinfoStatus({ tabId }: { tabId: string }) {
                 const previous = dataItems.length > 1 ? dataItems[dataItems.length - 2] : null;
                 const latest = dataItems[dataItems.length - 1] ?? null;
                 latestDataItemRef.current = latest;
-                setPreviousDataItem(previous);
-                setLatestDataItem(latest);
+                setHistoryPair({ latest, previous });
             })
             .catch((e) => {
                 console.log("Error loading sysinfo status history", e);
@@ -208,8 +232,8 @@ function WorkspaceSysinfoStatus({ tabId }: { tabId: string }) {
     }, [connName, applyDataItem, isDocVisible]);
 
     const readings = React.useMemo(
-        () => makeSysinfoStatusReadings(latestDataItem, previousDataItem, plotMeta),
-        [latestDataItem, previousDataItem, plotMeta]
+        () => makeSysinfoStatusReadings(historyPair.latest, historyPair.previous, plotMeta),
+        [historyPair.latest, historyPair.previous, plotMeta]
     );
     const isConnected = connStatus?.status == null || connStatus.status == "connected";
     const shortConnName = getShortConnName(connName, isChinese);

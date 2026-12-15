@@ -1,4 +1,28 @@
 import SwiftUI
+import UIKit
+
+@MainActor func runWhenPresentationIdle(retries: Int = 15, _ action: @escaping @MainActor () -> Void) {
+  let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+  let root =
+    scenes.flatMap(\.windows).first(where: \.isKeyWindow)?.rootViewController
+    ?? scenes.flatMap(\.windows).first?.rootViewController
+  var cur = root
+  var busy = false
+  while let next = cur?.presentedViewController {
+    if next.isBeingDismissed || next.isBeingPresented {
+      busy = true
+      break
+    }
+    cur = next
+  }
+  if (busy || cur?.isBeingDismissed == true || cur?.isBeingPresented == true) && retries > 0 {
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+      runWhenPresentationIdle(retries: retries - 1, action)
+    }
+  } else {
+    action()
+  }
+}
 
 @main struct TermoveApp: App {
   var body: some Scene { WindowGroup { HostScreen() } }
@@ -251,6 +275,23 @@ struct HostScreen: View {
         FilesScreen(relay: relay)
       }
     }
+    .alert(
+      prompt?.title ?? "",
+      isPresented: Binding(get: { prompt != nil }, set: { if !$0 { prompt = nil } }),
+      presenting: prompt
+    ) { choice in
+      confirmationActions(choice)
+      Button("Cancel", role: .cancel) { prompt = nil }.accessibilityIdentifier("cancel-host-prompt")
+    } message: { choice in
+      switch choice {
+      case .open:
+        Text("Review the host and authenticate independently before taking control.")
+      case .leave:
+        Text("Running tasks stay on \(relay?.origin.absoluteString ?? address).")
+      case .removeKey(let endpoint):
+        Text("\(endpoint) · This works offline. The host owner can also revoke this device.")
+      }
+    }
   }
 
   var hostList: some View {
@@ -323,8 +364,8 @@ struct HostScreen: View {
                   (!DeviceKey.read(endpoint).isEmpty, !DeviceKey.read("github:" + endpoint).isEmpty)
                 }.value
                 guard !Task.isCancelled, origin == endpoint else { return }
-                hasSavedKey = stored.0
-                hasSavedGitKey = stored.1
+                if hasSavedKey != stored.0 { hasSavedKey = stored.0 }
+                if hasSavedGitKey != stored.1 { hasSavedGitKey = stored.1 }
               }
             SecureField("Device credential", text: Binding(get: { credentialForAddress }, set: {
               if !credentialOrigin.isEmpty { drafts[credentialOrigin] = credential }
@@ -418,16 +459,6 @@ struct HostScreen: View {
           }.accessibilityLabel("Refresh sessions").disabled(busy)
         }
       }
-      .alert(prompt?.title ?? "", isPresented: Binding(get: { prompt != nil }, set: { if !$0 { prompt = nil } }), presenting: prompt) { choice in
-        confirmationActions(choice)
-        Button("Cancel", role: .cancel) {}.accessibilityIdentifier("cancel-host-prompt")
-      } message: { choice in
-        switch choice {
-        case .open: Text("Review the host and authenticate independently before taking control.")
-        case .leave: Text("Running tasks stay on \(relay?.origin.absoluteString ?? address).")
-        case .removeKey(let endpoint): Text("\(endpoint) · This works offline. The host owner can also revoke this device.")
-        }
-      }
       .task(id: relay?.origin) {
         guard relay != nil else { return }
         while !Task.isCancelled {
@@ -458,13 +489,21 @@ struct HostScreen: View {
       }
   }
 
-  @ViewBuilder private func confirmationActions(_ prompt: Prompt) -> some View {
-    switch prompt {
+  @ViewBuilder private func confirmationActions(_ choice: Prompt) -> some View {
+    switch choice {
     case .open(let link):
-      Button("Open link") { receive(link) }.accessibilityIdentifier("confirm-open-link")
+      Button("Open link") {
+        self.prompt = nil
+        receive(link)
+      }.accessibilityIdentifier("confirm-open-link")
     case .leave:
       Button("Change host") {
-        hasSavedGitKey = !origin.isEmpty && !DeviceKey.read("github:" + origin).isEmpty
+        self.prompt = nil
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        let gitSaved = !origin.isEmpty && !DeviceKey.read("github:" + origin).isEmpty
+        if hasSavedGitKey != gitSaved { hasSavedGitKey = gitSaved }
+        let keySaved = !origin.isEmpty && !DeviceKey.read(origin).isEmpty
+        if hasSavedKey != keySaved { hasSavedKey = keySaved }
         relay = nil
         sessions = []
         selected = nil
@@ -472,6 +511,7 @@ struct HostScreen: View {
       }.accessibilityIdentifier("confirm-change-host")
     case .removeKey(let endpoint):
       Button("Delete credential", role: .destructive) {
+        self.prompt = nil
         do {
           try DeviceKey.forget(endpoint)
           drafts.removeValue(forKey: endpoint)
@@ -485,8 +525,11 @@ struct HostScreen: View {
 }
 
 struct PreviewScreen: View {
-  @State private var gitOpen = false
-  @State private var filesOpen = false
+  private enum ActiveCover: String, Identifiable {
+    case files, git, terminal
+    var id: String { rawValue }
+  }
+  @State private var activeCover: ActiveCover?
   @State private var pendingInsertedPath = ""
   let relay: Relay
   let session: RemoteSession
@@ -500,7 +543,6 @@ struct PreviewScreen: View {
   @State private var takeoverController = ""
   @State private var checkingController = false
   @State private var takeoverError = ""
-  @State private var attached = false
   @Environment(\.dismiss) private var dismiss
 
   init(
@@ -555,8 +597,8 @@ struct PreviewScreen: View {
         }.onAppear { proxy.scrollTo("output", anchor: .bottomLeading) }
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         HStack(spacing: 12) {
-          Button("Files") { filesOpen = true }.accessibilityIdentifier("session-files")
-          Button("Git") { gitOpen = true }.accessibilityIdentifier("session-git")
+          Button("Files") { runWhenPresentationIdle { activeCover = .files } }.accessibilityIdentifier("session-files")
+          Button("Git") { runWhenPresentationIdle { activeCover = .git } }.accessibilityIdentifier("session-git")
         }
         Button("Refresh preview") { Task { await preview() } }.accessibilityIdentifier("refresh-preview")
         if session.running {
@@ -579,45 +621,51 @@ struct PreviewScreen: View {
         Button("Close") { if let close { close() } else { dismiss() } }.accessibilityIdentifier("close-preview")
       } }
       .alert("Take control of this session?", isPresented: $confirming) {
-        Button("Cancel", role: .cancel) {}
-        Button("Take control") { attached = true }.accessibilityIdentifier("confirm-takeover")
+        Button("Cancel", role: .cancel) { confirming = false }
+        Button("Take control") {
+          confirming = false
+          runWhenPresentationIdle { activeCover = .terminal }
+        }.accessibilityIdentifier("confirm-takeover")
       } message: {
         Text("Current controller: \(takeoverController). Taking control disconnects any active controller. The task keeps running.")
       }
-      .fullScreenCover(isPresented: $gitOpen) { GitScreen(relay: relay, session: session) }
-      .fullScreenCover(isPresented: $filesOpen) {
-        FilesScreen(
-          relay: relay,
-          session: session,
-          onInsertPath: session.running
-            ? { path in
-              pendingInsertedPath = path
-              Task { await reviewTakeover() }
-            }
-            : nil
-        )
-      }
-      .fullScreenCover(isPresented: $attached) {
-        NavigationStack {
-          TerminalScreen(
+      .fullScreenCover(item: $activeCover) { cover in
+        switch cover {
+        case .git:
+          GitScreen(relay: relay, session: session)
+        case .files:
+          FilesScreen(
             relay: relay,
             session: session,
-            initialDraft: pendingInsertedPath,
-            incomingLink: $incomingLink,
-            onConfirmLink: { url in
-              attached = false
-              terminalPresented = false
-              if let close { close() } else { dismiss() }
-              onConfirmLink?(url)
-            }
+            onInsertPath: session.running
+              ? { path in
+                pendingInsertedPath = path
+                Task { await reviewTakeover() }
+              }
+              : nil
           )
-        }.onAppear { pendingInsertedPath = "" }
+        case .terminal:
+          NavigationStack {
+            TerminalScreen(
+              relay: relay,
+              session: session,
+              initialDraft: pendingInsertedPath,
+              incomingLink: $incomingLink,
+              onConfirmLink: { url in
+                activeCover = nil
+                terminalPresented = false
+                if let close { close() } else { dismiss() }
+                onConfirmLink?(url)
+              }
+            )
+          }.onAppear { pendingInsertedPath = "" }
+        }
       }
       .alert(
         "Open this pairing link?",
         isPresented: Binding(
-          get: { !attached && incomingLink != nil },
-          set: { if !$0 && !attached { incomingLink = nil } }
+          get: { activeCover != .terminal && incomingLink != nil },
+          set: { if !$0 && activeCover != .terminal { incomingLink = nil } }
         ),
         presenting: incomingLink
       ) { link in
@@ -630,9 +678,9 @@ struct PreviewScreen: View {
       } message: { _ in
         Text("Review the host and authenticate independently before taking control.")
       }
-      .onChange(of: attached) { terminalPresented = $0 }
+      .onChange(of: activeCover) { terminalPresented = ($0 == .terminal) }
       .onDisappear {
-        if !attached { terminalPresented = false }
+        if activeCover != .terminal { terminalPresented = false }
       }
       .task { await preview() }
   }

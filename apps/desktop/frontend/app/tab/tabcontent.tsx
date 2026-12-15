@@ -179,6 +179,7 @@ const TabContent = React.memo(
             if (!isActive) {
                 return;
             }
+            getLayoutModelForTabById(tabId)?.onContainerResize();
             const rafId = requestAnimationFrame(() => {
                 getLayoutModelForTabById(tabId)?.onContainerResize();
             });

@@ -11,6 +11,7 @@ import (
 	"log"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/remote/connparse"
@@ -35,6 +36,83 @@ const (
 // This needs to be set by whoever initializes the client, either main-server or wshcmd-connserver
 var RpcClient *wshutil.WshRpc
 var RpcClientRouteId string
+
+var (
+	stagedUploadsMu    sync.Mutex
+	activeStagedUris   = make(map[string]struct{})
+	abortedStagedUris  = make(map[string]time.Time)
+)
+
+func isStagedUploadUri(uri string) bool {
+	return strings.Contains(uri, filework.UploadPartPrefix) && strings.HasSuffix(uri, filework.UploadPartSuffix)
+}
+
+func trackStagedUploadUri(uri string) {
+	if !isStagedUploadUri(uri) {
+		return
+	}
+	stagedUploadsMu.Lock()
+	activeStagedUris[uri] = struct{}{}
+	delete(abortedStagedUris, uri)
+	stagedUploadsMu.Unlock()
+}
+
+func untrackStagedUploadUri(uri string) {
+	if !isStagedUploadUri(uri) {
+		return
+	}
+	stagedUploadsMu.Lock()
+	delete(activeStagedUris, uri)
+	stagedUploadsMu.Unlock()
+}
+
+func isAbortedStagedUploadUri(uri string) bool {
+	if !isStagedUploadUri(uri) {
+		return false
+	}
+	stagedUploadsMu.Lock()
+	defer stagedUploadsMu.Unlock()
+	ts, ok := abortedStagedUris[uri]
+	if !ok {
+		return false
+	}
+	if time.Since(ts) > 60*time.Second {
+		delete(abortedStagedUris, uri)
+		return false
+	}
+	return true
+}
+
+func CleanupStagedUploads(ctx context.Context) int {
+	now := time.Now()
+	stagedUploadsMu.Lock()
+	for k, ts := range abortedStagedUris {
+		if now.Sub(ts) > 60*time.Second {
+			delete(abortedStagedUris, k)
+		}
+	}
+	uris := make([]string, 0, len(activeStagedUris))
+	for uri := range activeStagedUris {
+		uris = append(uris, uri)
+		abortedStagedUris[uri] = now
+		delete(activeStagedUris, uri)
+	}
+	stagedUploadsMu.Unlock()
+
+	relayCleaned := cancelAllRelayActiveUploads(ctx)
+	var wg sync.WaitGroup
+	for _, uri := range uris {
+		wg.Add(1)
+		go func(target string) {
+			defer wg.Done()
+			cctx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
+			defer cancel()
+			_ = Delete(cctx, wshrpc.CommandDeleteFileData{Path: target, Recursive: false})
+		}(uri)
+	}
+	wg.Wait()
+	return len(uris) + relayCleaned
+}
 
 func parseConnection(ctx context.Context, path string) (*connparse.Connection, error) {
 	conn, err := connparse.ParseURIAndReplaceCurrentHost(ctx, path)
@@ -211,29 +289,43 @@ func PutFile(ctx context.Context, data wshrpc.FileData) error {
 	if err != nil {
 		return err
 	}
+	fullUri := conn.GetFullURI()
+	if isAbortedStagedUploadUri(fullUri) {
+		return fmt.Errorf("transfer cancelled")
+	}
+	trackStagedUploadUri(fullUri)
 	dataSize := base64.StdEncoding.DecodedLen(len(data.Data64))
 	if dataSize > RemoteFileTransferSizeLimit {
+		untrackStagedUploadUri(fullUri)
 		return fmt.Errorf("file data size %d exceeds transfer limit of %d bytes", dataSize, RemoteFileTransferSizeLimit)
 	}
 	info := data.Info
 	if info == nil {
 		info = &wshrpc.FileInfo{Opts: &wshrpc.FileOpts{}}
 	} else if info.Opts == nil {
+		info = &wshrpc.FileInfo{}
+		*info = *data.Info
 		info.Opts = &wshrpc.FileOpts{}
 	}
 	info.Path = conn.Path
 	info.Opts.Truncate = true
 	data.Info = info
+	var writeErr error
 	if _, isRelay := relayconn.IsRelayConn(conn.Host); isRelay {
-		return relayWriteFile(ctx, conn.Host, data)
-	}
-	if sess, useSftp, sftpErr := getDirectSftpSession(ctx, conn.Host); useSftp {
+		writeErr = relayWriteFile(ctx, conn.Host, data)
+	} else if sess, useSftp, sftpErr := getDirectSftpSession(ctx, conn.Host); useSftp {
 		if sftpErr != nil {
-			return sftpErr
+			writeErr = sftpErr
+		} else {
+			writeErr = sess.writeFile(data)
 		}
-		return sess.writeFile(data)
+	} else {
+		writeErr = wshclient.RemoteWriteFileCommand(RpcClient, data, &wshrpc.RpcOpts{Route: wshutil.MakeConnectionRouteId(conn.Host)})
 	}
-	return wshclient.RemoteWriteFileCommand(RpcClient, data, &wshrpc.RpcOpts{Route: wshutil.MakeConnectionRouteId(conn.Host)})
+	if writeErr != nil {
+		untrackStagedUploadUri(fullUri)
+	}
+	return writeErr
 }
 
 func Append(ctx context.Context, data wshrpc.FileData) error {
@@ -244,6 +336,10 @@ func Append(ctx context.Context, data wshrpc.FileData) error {
 	conn, err := parseConnection(ctx, data.Info.Path)
 	if err != nil {
 		return err
+	}
+	fullUri := conn.GetFullURI()
+	if isAbortedStagedUploadUri(fullUri) {
+		return fmt.Errorf("transfer cancelled")
 	}
 	dataSize := base64.StdEncoding.DecodedLen(len(data.Data64))
 	if dataSize > RemoteFileTransferSizeLimit {
@@ -302,15 +398,27 @@ func Move(ctx context.Context, data wshrpc.CommandFileCopyData) error {
 	if err != nil {
 		return fmt.Errorf("error parsing destination connection: %w", err)
 	}
+	srcFullUri := srcConn.GetFullURI()
+	if isAbortedStagedUploadUri(srcFullUri) {
+		return fmt.Errorf("transfer cancelled")
+	}
 	destHasSlash := strings.HasSuffix(data.DestUri, "/")
 	if srcConn.Host != destConn.Host {
 		isDir, err := copyInternal(ctx, srcConn, destConn, destHasSlash, opts)
 		if err != nil {
 			return fmt.Errorf("cannot copy %q to %q: %w", data.SrcUri, data.DestUri, err)
 		}
-		return delete_(ctx, srcConn, opts.Recursive && isDir)
+		err = delete_(ctx, srcConn, opts.Recursive && isDir)
+		if err == nil {
+			untrackStagedUploadUri(srcFullUri)
+		}
+		return err
 	}
-	return moveInternal(ctx, srcConn, destConn, destHasSlash, opts)
+	err = moveInternal(ctx, srcConn, destConn, destHasSlash, opts)
+	if err == nil {
+		untrackStagedUploadUri(srcFullUri)
+	}
+	return err
 }
 
 func Copy(ctx context.Context, data wshrpc.CommandFileCopyData) error {
@@ -337,6 +445,7 @@ func Delete(ctx context.Context, data wshrpc.CommandDeleteFileData) error {
 	if err != nil {
 		return err
 	}
+	untrackStagedUploadUri(conn.GetFullURI())
 	return delete_(ctx, conn, data.Recursive)
 }
 

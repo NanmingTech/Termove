@@ -323,11 +323,11 @@
             platform: options.platform || "posix",
             home: "",
             drives: [],
-            path: options.cwd || "",
+            path: savedDraft?.dir || options.cwd || "",
             parent: "",
             entries: [],
             hiddenCount: 0,
-            showHidden: false,
+            showHidden: Boolean(savedDraft?.showHidden),
             filter: "",
             pathBarOpen: false,
             pathInput: "",
@@ -356,7 +356,16 @@
             state.draftPath = path || "";
             state.draftText = text;
             state.draftExpectedSha = expectedSha256 || "";
-            const payload = text == null ? null : { path: state.draftPath, text, expectedSha256: state.draftExpectedSha };
+            const payload =
+                text == null
+                    ? null
+                    : {
+                          dir: state.path || "",
+                          showHidden: Boolean(state.showHidden),
+                          path: state.draftPath,
+                          text,
+                          expectedSha256: state.draftExpectedSha,
+                      };
             options.onDraft?.(payload);
             transport({ op: "draft", value: payload }).catch(() => {});
         }
@@ -534,10 +543,14 @@
                 return;
             }
             const data = res.data || {};
+            const prevPath = state.path;
             state.platform = data.platform || state.platform;
             state.home = data.home || state.home;
             state.drives = Array.isArray(data.drives) ? data.drives : state.drives;
             state.path = data.path || targetPath || "";
+            if (prevPath && state.path && prevPath !== state.path) {
+                state.filter = "";
+            }
             state.parent = data.parent || "";
             state.entries = Array.isArray(data.entries) ? data.entries : [];
             state.hiddenCount = data.hiddenCount || 0;
@@ -548,11 +561,13 @@
             transport({ op: "cwdChanged", path: state.path, shortPath: short }).catch(() => {});
 
             if (state.draftPath && state.draftText != null && !state.selected) {
-                const match = state.entries.find((e) => !e.isDir && e.path === state.draftPath);
-                if (match) {
-                    await openEntry(match, true);
-                    return;
-                }
+                const match = state.entries.find((e) => !e.isDir && e.path === state.draftPath) || {
+                    path: state.draftPath,
+                    name: state.draftPath.split(/[\\/]/).pop() || state.draftPath,
+                    isDir: false,
+                };
+                await openEntry(match, true);
+                return;
             }
             render();
         }
@@ -1249,6 +1264,73 @@
             return detail;
         }
 
+        function populateEntriesList(list) {
+            list.textContent = "";
+            const needle = state.filter.trim().toLowerCase();
+            const filtered = needle
+                ? state.entries.filter((e) => e.name.toLowerCase().includes(needle))
+                : state.entries;
+
+            if (state.loading && state.entries.length === 0) {
+                list.appendChild(el("div", "xfb-empty", t("Loading remote folder…", "正在读取远端目录…")));
+            } else if (filtered.length === 0) {
+                const empty = el("div", "xfb-empty");
+                empty.appendChild(
+                    el(
+                        "div",
+                        "",
+                        needle
+                            ? t("No matching files in this folder.", "当前目录没有匹配的文件。")
+                            : !state.showHidden && state.hiddenCount > 0
+                              ? zh
+                                  ? `此目录有 ${state.hiddenCount} 个隐藏文件。`
+                                  : `This folder contains ${state.hiddenCount} hidden items.`
+                              : t("This folder is empty.", "此目录为空。")
+                    )
+                );
+                if (!needle && !state.showHidden && state.hiddenCount > 0) {
+                    const showHBtn = el("button", "xfb-outlined", t("Show hidden files", "显示隐藏文件"));
+                    showHBtn.onclick = () => {
+                        state.showHidden = true;
+                        loadDirectory(state.path);
+                    };
+                    empty.appendChild(showHBtn);
+                }
+                list.appendChild(empty);
+            } else {
+                for (const entry of filtered) {
+                    const row = el("div", "xfb-row" + (state.selected?.path === entry.path ? " is-selected" : ""));
+                    const entryBtn = el("button", "xfb-entry");
+                    entryBtn.type = "button";
+                    entryBtn.setAttribute("aria-label", entry.name);
+                    const glyphName = entry.isDir
+                        ? "folder"
+                        : entry.kind === "image"
+                          ? "image"
+                          : entry.kind === "text" || entry.kind === "markdown"
+                            ? "code"
+                            : "file";
+                    entryBtn.appendChild(icon(glyphName, "xfb-entry-icon" + (entry.isDir ? " is-dir" : "")));
+                    const mainCol = el("div", "xfb-entry-main");
+                    mainCol.appendChild(el("span", "xfb-entry-name xfb-clip", entry.name));
+                    const metaText = entry.isDir
+                        ? formatTime(entry.modTime, zh)
+                        : `${formatSize(entry.size)} · ${formatTime(entry.modTime, zh)}`;
+                    mainCol.appendChild(el("span", "xfb-entry-meta xfb-clip", metaText));
+                    entryBtn.appendChild(mainCol);
+                    entryBtn.onclick = () => openEntry(entry, false);
+
+                    const moreBtn = makeIconBtn(
+                        "more",
+                        zh ? `${entry.name} 的操作` : `Actions for ${entry.name}`,
+                        () => openEntryMenu(entry)
+                    );
+                    row.append(entryBtn, moreBtn);
+                    list.appendChild(row);
+                }
+            }
+        }
+
         function render() {
             const activeEl = document.activeElement;
             const focusFilter = activeEl?.dataset?.role === "filter";
@@ -1447,6 +1529,9 @@
                 sidebar.appendChild(crumbBar);
             }
 
+            // Directory Entries List
+            const list = el("div", "xfb-list");
+
             // Filter & Hidden toggle bar
             const fbar = el("div", "xfb-filterbar");
             const fInput = el("input");
@@ -1457,7 +1542,7 @@
             fInput.setAttribute("aria-label", t("Filter files", "筛选文件名"));
             fInput.oninput = () => {
                 state.filter = fInput.value;
-                render();
+                populateEntriesList(list);
             };
             const hiddenBtn = el("button", "xfb-icon xfb-toggle");
             hiddenBtn.type = "button";
@@ -1475,71 +1560,7 @@
             fbar.append(fInput, hiddenBtn);
             sidebar.appendChild(fbar);
 
-            // Directory Entries List
-            const list = el("div", "xfb-list");
-            const needle = state.filter.trim().toLowerCase();
-            const filtered = needle
-                ? state.entries.filter((e) => e.name.toLowerCase().includes(needle))
-                : state.entries;
-
-            if (state.loading && state.entries.length === 0) {
-                list.appendChild(el("div", "xfb-empty", t("Loading remote folder…", "正在读取远端目录…")));
-            } else if (filtered.length === 0) {
-                const empty = el("div", "xfb-empty");
-                empty.appendChild(
-                    el(
-                        "div",
-                        "",
-                        needle
-                            ? t("No matching files in this folder.", "当前目录没有匹配的文件。")
-                            : !state.showHidden && state.hiddenCount > 0
-                              ? zh
-                                  ? `此目录有 ${state.hiddenCount} 个隐藏文件。`
-                                  : `This folder contains ${state.hiddenCount} hidden items.`
-                              : t("This folder is empty.", "此目录为空。")
-                    )
-                );
-                if (!needle && !state.showHidden && state.hiddenCount > 0) {
-                    const showHBtn = el("button", "xfb-outlined", t("Show hidden files", "显示隐藏文件"));
-                    showHBtn.onclick = () => {
-                        state.showHidden = true;
-                        loadDirectory(state.path);
-                    };
-                    empty.appendChild(showHBtn);
-                }
-                list.appendChild(empty);
-            } else {
-                for (const entry of filtered) {
-                    const row = el("div", "xfb-row" + (state.selected?.path === entry.path ? " is-selected" : ""));
-                    const entryBtn = el("button", "xfb-entry");
-                    entryBtn.type = "button";
-                    entryBtn.setAttribute("aria-label", entry.name);
-                    const glyphName = entry.isDir
-                        ? "folder"
-                        : entry.kind === "image"
-                          ? "image"
-                          : entry.kind === "text" || entry.kind === "markdown"
-                            ? "code"
-                            : "file";
-                    entryBtn.appendChild(icon(glyphName, "xfb-entry-icon" + (entry.isDir ? " is-dir" : "")));
-                    const mainCol = el("div", "xfb-entry-main");
-                    mainCol.appendChild(el("span", "xfb-entry-name xfb-clip", entry.name));
-                    const metaText = entry.isDir
-                        ? formatTime(entry.modTime, zh)
-                        : `${formatSize(entry.size)} · ${formatTime(entry.modTime, zh)}`;
-                    mainCol.appendChild(el("span", "xfb-entry-meta xfb-clip", metaText));
-                    entryBtn.appendChild(mainCol);
-                    entryBtn.onclick = () => openEntry(entry, false);
-
-                    const moreBtn = makeIconBtn(
-                        "more",
-                        zh ? `${entry.name} 的操作` : `Actions for ${entry.name}`,
-                        () => openEntryMenu(entry)
-                    );
-                    row.append(entryBtn, moreBtn);
-                    list.appendChild(row);
-                }
-            }
+            populateEntriesList(list);
             sidebar.appendChild(list);
             body.appendChild(sidebar);
             body.appendChild(renderDetailPane());

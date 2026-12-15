@@ -314,6 +314,21 @@ function setObjectValue<T extends TermoveObj>(value: T, setFn?: Setter, pushToSe
     }
 }
 
+function seedTermoveObject<T extends TermoveObj>(obj: T): boolean {
+    if (!isValidTermoveObj(obj)) {
+        return false;
+    }
+    const oref = makeORef(obj.otype, obj.oid);
+    let wov = waveObjectValueCache.get(oref);
+    if (wov === undefined) {
+        wov = createTermoveValueObject<T>(oref, false);
+        waveObjectValueCache.set(oref, wov);
+    }
+    wov.pendingPromise = null;
+    globalStore.set(wov.dataAtom, { value: obj, loading: false });
+    return true;
+}
+
 export {
     callBackendService,
     getObjectValue,
@@ -324,6 +339,7 @@ export {
     makeORef,
     mockObjectForPreview,
     reloadTermoveObject,
+    seedTermoveObject,
     setObjectValue,
     splitORef,
     updateTermoveObject,

@@ -41,9 +41,11 @@ import {
     unameArch,
     unamePlatform,
 } from "./emain-platform";
-import { setMaxTabCacheSize } from "./emain-tabview";
+import { disposeUnusedPrewarmedTabView, prewarmPrimaryTabView, setMaxTabCacheSize } from "./emain-tabview";
 import { getIsTermoveSrvDead, getTermoveSrvProc, getTermoveSrvReady, runTermoveSrv } from "./emain-wavesrv";
 import {
+    anyTermoveWindowHasActiveTransfersSync,
+    cancelAndCleanupAllWindowsTransfers,
     createBrowserWindow,
     createNewTermoveWindow,
     focusedTermoveWindow,
@@ -269,6 +271,41 @@ electronApp.on("before-quit", (e) => {
     const allWindows = getAllTermoveWindows();
     const allBuilders = getAllBuilderWindows();
     if (
+        !getForceQuit() &&
+        !getUserConfirmedQuit() &&
+        !getIsTermoveSrvDead() &&
+        anyTermoveWindowHasActiveTransfersSync()
+    ) {
+        e.preventDefault();
+        const targetWin =
+            (focusedTermoveWindow && !focusedTermoveWindow.isDestroyed() ? focusedTermoveWindow : null) ??
+            allWindows.find((w) => w && !w.isDestroyed()) ??
+            null;
+        const choice = electron.dialog.showMessageBoxSync(targetWin, {
+            type: "warning",
+            defaultId: 0,
+            cancelId: 0,
+            buttons: [
+                emainText("Keep Transferring", "继续传输"),
+                emainText("Cancel Transfers and Quit", "中止传输并退出"),
+            ],
+            title: emainText("File Transfer in Progress", "文件正在传输"),
+            message: emainText(
+                "A file transfer is still in progress. Quitting Termove will cancel unfinished transfers and clean up temporary files.\n\nQuit anyway?",
+                "当前仍有未完成的文件传输。退出 Termove 将中止传输并清理未完成的临时文件。\n\n确定仍要退出吗？"
+            ),
+        });
+        if (choice === 0) {
+            return;
+        }
+        fireAndForget(async () => {
+            await cancelAndCleanupAllWindowsTransfers();
+            setUserConfirmedQuit(true);
+            electronApp.quit();
+        });
+        return;
+    }
+    if (
         confirmQuit &&
         !getForceQuit() &&
         !getUserConfirmedQuit() &&
@@ -406,7 +443,17 @@ async function appMain() {
         console.log("second-instance event, argv:", argv, "workingDirectory:", workingDirectory);
         fireAndForget(createNewTermoveWindow);
     });
-    const whenReadyPromise = electronApp.whenReady();
+    let ipcInitialized = false;
+    const ensureIpcReady = () => {
+        if (!ipcInitialized) {
+            ipcInitialized = true;
+            initIpcHandlers();
+        }
+    };
+    const whenReadyPromise = electronApp.whenReady().then(() => {
+        ensureIpcReady();
+        prewarmPrimaryTabView(launchSettings);
+    });
     try {
         await runTermoveSrv(handleWSEvent);
     } catch (e) {
@@ -415,7 +462,7 @@ async function appMain() {
     const [ready] = await Promise.all([getTermoveSrvReady(), whenReadyPromise]);
     console.log("wavesrv ready signal received", ready, Date.now() - startTs, "ms");
     configureAuthKeyRequestInjection(electron.session.defaultSession);
-    initIpcHandlers();
+    ensureIpcReady();
 
     try {
         initElectronWshClient();
@@ -430,8 +477,9 @@ async function appMain() {
         confirmQuit = fullConfig.settings["app:confirmquit"];
     }
     await relaunchBrowserWindows();
-    setTimeout(runActiveTimer, 5000); // start active timer, wait 5s just to be safe
-    setTimeout(sendDisplaysTDataEvent, 5000);
+    disposeUnusedPrewarmedTabView();
+    setTimeout(runActiveTimer, 60000); // record first 1-minute activity sample after 60s
+    setTimeout(sendDisplaysTDataEvent, 15000);
 
     makeAndSetAppMenu();
     makeDockTaskbar();

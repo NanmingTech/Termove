@@ -152,6 +152,11 @@ func getProcessData(values map[string]float64) {
 }
 
 func getTemperatureData(values map[string]float64) {
+	if runtime.GOOS == "windows" {
+		// gopsutil SensorsTemperatures on Windows queries WMI MSAcpi_ThermalZoneTemperature,
+		// which fails without Administrator elevation while blocking COM/WMI for ~100ms.
+		return
+	}
 	temps, err := sensors.SensorsTemperatures()
 	if err != nil {
 		return
@@ -294,7 +299,7 @@ func getNvidiaGpuData(values map[string]float64) {
 }
 
 func getGpuData(values map[string]float64) {
-	if getDarwinGpuData(values) {
+	if getDarwinGpuData(values) || getPlatformNvidiaGpuData(values) {
 		return
 	}
 	getNvidiaGpuData(values)
@@ -334,8 +339,9 @@ func RunSysInfoLoop(client *wshutil.WshRpc, connName string) {
 	defer func() {
 		log.Printf("sysinfo loop ended conn:%s\n", connName)
 	}()
+	go prewarmPlatformGpu()
 	if connName == wshrpc.LocalConnName {
-		time.Sleep(2 * time.Second)
+		time.Sleep(10 * time.Second)
 	}
 	collector := &sysInfoCollector{}
 	for {

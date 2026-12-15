@@ -57,7 +57,7 @@ export function delay(ms): Promise<void> {
 
 function setCtrlShift(wc: Electron.WebContents, state: boolean) {
     lastCtrlShiftSate = state;
-    if (wc.isDestroyed() || wc.isCrashed() || wc.mainFrame?.detached) return;
+    if (!wc || wc.isDestroyed() || wc.isCrashed() || wc.mainFrame?.detached) return;
     wc.send("control-shift-state-update", state);
 }
 

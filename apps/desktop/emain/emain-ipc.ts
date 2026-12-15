@@ -412,6 +412,25 @@ export function initIpcHandlers() {
         await fs.promises.rm(filePath, { force: true });
     });
 
+    electron.ipcMain.on("sync-active-transfers", (event, state: ActiveTransfersSyncState) => {
+        const tabView = getTermoveTabViewByWebContentsId(event.sender.id);
+        if (!tabView) {
+            return;
+        }
+        tabView.activeTransferCount = Math.max(0, Number(state?.count) || 0);
+        tabView.activeDownloadPaths = new Set(
+            Array.isArray(state?.localDownloadPaths) ? state.localDownloadPaths.filter(Boolean) : []
+        );
+        tabView.activeTabDownloadPaths.clear();
+        if (state?.tabDownloadPaths && typeof state.tabDownloadPaths === "object") {
+            for (const [tabId, paths] of Object.entries(state.tabDownloadPaths)) {
+                if (tabId && Array.isArray(paths)) {
+                    tabView.activeTabDownloadPaths.set(tabId, paths.filter(Boolean));
+                }
+            }
+        }
+    });
+
     electron.ipcMain.on("get-cursor-point", (event) => {
         const tabView = getTermoveTabViewByWebContentsId(event.sender.id);
         if (tabView == null) {

@@ -195,6 +195,10 @@ export function quoteSessionArgument(value: string): string {
     return "'" + value.replace(/'/g, "'\\''") + "'";
 }
 
+export function isRelayHelperUrl(helper: string): boolean {
+    return /^https?:\/\//i.test((helper ?? "").trim());
+}
+
 export function sessionTerminal(
     helper: string,
     connection: string,
@@ -202,6 +206,32 @@ export function sessionTerminal(
     action: "attach" | "preview" | "team" | "devices" = "attach"
 ): BlockDef {
     if (id && !/^[0-9a-f-]{36}$/.test(id)) throw new Error(sessionText("Invalid session ID.", "会话 ID 无效。"));
+    if (isRelayHelperUrl(helper)) {
+        if (!connection || !id || action !== "attach") {
+            throw new Error(
+                sessionText(
+                    "Personal relay supports preview, takeover, and file access; owner session administration requires SSH or local host access.",
+                    "个人中继仅支持预览、接管与文件操作；会话管理请使用 SSH 或在主机本地执行。"
+                )
+            );
+        }
+        return {
+            meta: {
+                view: "term",
+                controller: "cmd",
+                connection,
+                "session:relayattach": id,
+                "cmd:runonce": true,
+                "cmd:runonstart": false,
+                "cmd:closeonexit": false,
+                "term:durable": false,
+                "frame:title": sessionText(
+                    "Shared session · Ctrl+] d to detach",
+                    "共享会话 · 按 Ctrl+] d 分离"
+                ),
+            },
+        };
+    }
     const windowsHost = /^[a-z]:[\\/].*\.exe$/i.test(helper);
     const executable = windowsHost ? "& '" + helper.replace(/'/g, "''") + "'" : quoteSessionArgument(helper);
     let operation = action === "devices" ? "devices" : "menu";

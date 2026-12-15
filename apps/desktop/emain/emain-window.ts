@@ -19,7 +19,12 @@ import {
 import { emainText } from "./emain-i18n";
 import { log } from "./emain-log";
 import { getElectronAppBasePath, isDev, unamePlatform } from "./emain-platform";
-import { getOrCreateWebViewForTab, getTermoveTabViewByWebContentsId, TermoveTabView } from "./emain-tabview";
+import {
+    cancelAndCleanupTransfersForTabViews,
+    getOrCreateWebViewForTab,
+    getTermoveTabViewByWebContentsId,
+    TermoveTabView,
+} from "./emain-tabview";
 import { delay, ensureBoundsAreVisible, waveKeyToElectronKey } from "./emain-util";
 import { ElectronWshClient } from "./emain-wsh";
 import { cleanupRemoteToolsForClosedTab } from "./remote-tools";
@@ -154,6 +159,9 @@ export class TermoveBrowserWindow extends BaseWindow {
     workspaceId: string;
     allLoadedTabViews: Map<string, TermoveTabView>;
     activeTabView: TermoveTabView;
+    initialWaveWindowData: TermoveWindow;
+    initialWorkspaceData: Workspace;
+    initialFullConfigData: FullConfigType;
     private canClose: boolean;
     private deleteAllowed: boolean;
     private actionQueue: WindowActionQueueEntry[];
@@ -316,6 +324,27 @@ export class TermoveBrowserWindow extends BaseWindow {
             fireAndForget(async () => {
                 const numWindows = waveWindowMap.size;
                 const fullConfig = await RpcApi.GetFullConfigCommand(ElectronWshClient);
+                if (await this.hasActiveTransfers()) {
+                    const choice = dialog.showMessageBoxSync(this, {
+                        type: "warning",
+                        defaultId: 0,
+                        cancelId: 0,
+                        buttons: [
+                            emainText("Keep Transferring", "继续传输", fullConfig),
+                            emainText("Cancel Transfers and Close", "中止传输并关闭", fullConfig),
+                        ],
+                        title: emainText("File Transfer in Progress", "文件正在传输", fullConfig),
+                        message: emainText(
+                            "A file transfer is still in progress. Closing this window will cancel unfinished transfers and clean up temporary files.\n\nClose anyway?",
+                            "当前仍有未完成的文件传输。关闭窗口将中止传输并清理未完成的临时文件。\n\n确定仍要关闭吗？",
+                            fullConfig
+                        ),
+                    });
+                    if (choice === 0) {
+                        return;
+                    }
+                    await this.cancelAndCleanupTransfers();
+                }
                 if (numWindows > 1 || !fullConfig.settings["window:savelastwindow"]) {
                     if (fullConfig.settings["window:confirmclose"]) {
                         const workspace = await WorkspaceService.GetWorkspace(this.workspaceId);
@@ -376,6 +405,44 @@ export class TermoveBrowserWindow extends BaseWindow {
             views.add(this.activeTabView);
         }
         return views;
+    }
+
+    hasActiveTransfersSync(): boolean {
+        for (const tabView of this.getUniqueTabViews()) {
+            if (tabView && !tabView.isDestroyed && tabView.activeTransferCount > 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    async hasActiveTransfers(): Promise<boolean> {
+        if (this.hasActiveTransfersSync()) {
+            return true;
+        }
+        for (const tabView of this.getUniqueTabViews()) {
+            if (!tabView || tabView.isDestroyed || !tabView.webContents || tabView.webContents.isDestroyed()) {
+                continue;
+            }
+            try {
+                const live = await Promise.race([
+                    tabView.webContents.executeJavaScript(
+                        "Boolean(window.__termoveHasActiveTabTransfer && window.__termoveHasActiveTabTransfer())"
+                    ),
+                    new Promise<boolean>((resolve) => setTimeout(() => resolve(false), 400)),
+                ]);
+                if (live) {
+                    return true;
+                }
+            } catch {
+                // Ignore destroyed or unresponsive frame during check.
+            }
+        }
+        return false;
+    }
+
+    async cancelAndCleanupTransfers(tabIdFilter?: string): Promise<void> {
+        await cancelAndCleanupTransfersForTabViews(this.getUniqueTabViews(), tabIdFilter);
     }
 
     private closeAllDevTools() {
@@ -470,13 +537,24 @@ export class TermoveBrowserWindow extends BaseWindow {
             clientId: clientId,
             windowId: this.waveWindowId,
             activate: true,
+            ...(this.initialFullConfigData ? { fullConfig: this.initialFullConfigData } : {}),
+            ...(this.initialWaveWindowData ? { waveWindow: { ...this.initialWaveWindowData, otype: "window" } } : {}),
+            ...(this.initialWorkspaceData && this.initialWorkspaceData.oid === this.workspaceId
+                ? { workspace: { ...this.initialWorkspaceData, otype: "workspace" } }
+                : {}),
         };
         if (primaryStartupTab) {
             initOpts.primaryTabStartup = true;
         }
-        tabView.savedInitOpts = { ...initOpts };
-        tabView.savedInitOpts.activate = false;
-        delete tabView.savedInitOpts.primaryTabStartup;
+        this.initialFullConfigData = null;
+        this.initialWaveWindowData = null;
+        this.initialWorkspaceData = null;
+        tabView.savedInitOpts = {
+            tabId: initOpts.tabId,
+            clientId: initOpts.clientId,
+            windowId: initOpts.windowId,
+            activate: false,
+        };
         const startTime = Date.now();
         console.log(
             "initializing tab before Termove is ready, sending wave-init",
@@ -666,7 +744,11 @@ export class TermoveBrowserWindow extends BaseWindow {
                 if (tabId == null) {
                     return;
                 }
-                const [tabView, tabInitialized] = await getOrCreateWebViewForTab(this.waveWindowId, tabId);
+                const [tabView, tabInitialized] = await getOrCreateWebViewForTab(
+                    this.waveWindowId,
+                    tabId,
+                    this.initialFullConfigData
+                );
                 const primaryStartupTabFlag = entry.op === "switchtab" ? (entry.primaryStartupTab ?? false) : false;
                 await this.setTabViewIntoWindow(tabView, tabInitialized, primaryStartupTabFlag);
             } catch (e) {
@@ -772,6 +854,30 @@ export function getAllTermoveWindows(): TermoveBrowserWindow[] {
     return Array.from(waveWindowMap.values());
 }
 
+export function anyTermoveWindowHasActiveTransfersSync(): boolean {
+    for (const ww of waveWindowMap.values()) {
+        if (ww && !ww.isDestroyed() && ww.hasActiveTransfersSync()) {
+            return true;
+        }
+    }
+    return false;
+}
+
+export async function cancelAndCleanupAllWindowsTransfers(): Promise<void> {
+    const allViews = new Set<TermoveTabView>();
+    for (const ww of waveWindowMap.values()) {
+        if (ww && !ww.isDestroyed()) {
+            for (const tv of ww.allLoadedTabViews.values()) {
+                allViews.add(tv);
+            }
+            if (ww.activeTabView) {
+                allViews.add(ww.activeTabView);
+            }
+        }
+    }
+    await cancelAndCleanupTransfersForTabViews(allViews);
+}
+
 export async function createWindowForWorkspace(workspaceId: string) {
     const newWin = await WindowService.CreateWindow(null, workspaceId);
     if (!newWin) {
@@ -804,6 +910,9 @@ export async function createBrowserWindow(
     }
     console.log("createBrowserWindow", waveWindow.oid, workspace.oid, workspace);
     const bwin = new TermoveBrowserWindow(waveWindow, fullConfig, opts);
+    bwin.initialWaveWindowData = waveWindow;
+    bwin.initialWorkspaceData = workspace;
+    bwin.initialFullConfigData = fullConfig;
 
     if (workspace.activetabid) {
         await bwin.setActiveTab(workspace.activetabid, false, opts.isPrimaryStartupWindow ?? false);
@@ -856,10 +965,10 @@ ipcMain.handle("close-tab", async (event, workspaceId: string, tabId: string, co
                 return Boolean(res?.dirty);
             })()
         );
-    if (confirmClose || dirty) {
+    if (confirmClose || dirty || hasTransfer) {
         const choice = dialog.showMessageBoxSync(ww, {
             type: "question",
-            defaultId: dirty ? 0 : 1,
+            defaultId: dirty || hasTransfer ? 0 : 1,
             cancelId: 0,
             buttons: [emainText("Cancel", "取消"), emainText("Close Tab", "关闭标签页")],
             title: emainText("Confirm", "确认"),
@@ -875,6 +984,9 @@ ipcMain.handle("close-tab", async (event, workspaceId: string, tabId: string, co
         if (choice === 0) {
             return false;
         }
+    }
+    if (hasTransfer) {
+        await ww.cancelAndCleanupTransfers(tabId);
     }
     await ww.queueCloseTab(tabId);
     return true;

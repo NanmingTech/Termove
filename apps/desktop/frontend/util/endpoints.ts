@@ -3,17 +3,27 @@
 
 import { isPreviewWindow } from "@/app/store/windowtype";
 import { getEnv } from "./getenv";
-import { lazy } from "./util";
 
 export const WebServerEndpointVarName = "WAVE_SERVER_WEB_ENDPOINT";
 export const WSServerEndpointVarName = "WAVE_SERVER_WS_ENDPOINT";
 
-export const getWebServerEndpoint = lazy(() => {
-    if (isPreviewWindow()) return null;
-    return `http://${getEnv(WebServerEndpointVarName)}`;
-});
+let cachedWebEndpoint: string = null;
+let cachedWSEndpoint: string = null;
 
-export const getWSServerEndpoint = lazy(() => {
+export function getWebServerEndpoint(): string {
     if (isPreviewWindow()) return null;
-    return `ws://${getEnv(WSServerEndpointVarName)}`;
-});
+    if (cachedWebEndpoint != null) return cachedWebEndpoint;
+    const raw = getEnv(WebServerEndpointVarName);
+    if (!raw) return null;
+    cachedWebEndpoint = `http://${raw}`;
+    return cachedWebEndpoint;
+}
+
+export function getWSServerEndpoint(): string {
+    if (isPreviewWindow()) return null;
+    if (cachedWSEndpoint != null) return cachedWSEndpoint;
+    const raw = getEnv(WSServerEndpointVarName);
+    if (!raw) return null;
+    cachedWSEndpoint = `ws://${raw}`;
+    return cachedWSEndpoint;
+}

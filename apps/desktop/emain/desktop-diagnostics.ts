@@ -19,7 +19,10 @@ async function serverRssKiB(pid: number) {
     try {
         const endpoint = getWebServerEndpoint();
         if (endpoint) {
-            const res = await fetch(`http://${endpoint}/wave/diagnostics-rss`, {
+            const url = endpoint.startsWith("http://") || endpoint.startsWith("https://")
+                ? `${endpoint}/wave/diagnostics-rss`
+                : `http://${endpoint}/wave/diagnostics-rss`;
+            const res = await fetch(url, {
                 headers: { "X-AuthKey": AuthKey },
                 signal: AbortSignal.timeout(1500),
             });

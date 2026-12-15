@@ -39,6 +39,50 @@ func relayUploadKey(connName, cleanDisp string) string {
 	return connName + "\x00" + cleanDisp
 }
 
+func cancelAllRelayActiveUploads(ctx context.Context) int {
+	type pendingCancel struct {
+		connName string
+		dir      string
+		uploadID string
+	}
+	relayUploadsMu.Lock()
+	items := make([]pendingCancel, 0, len(relayActiveUploads))
+	for key, active := range relayActiveUploads {
+		delete(relayActiveUploads, key)
+		if active == nil || active.uploadID == "" {
+			continue
+		}
+		sep := strings.IndexByte(key, 0)
+		if sep <= 0 {
+			continue
+		}
+		items = append(items, pendingCancel{
+			connName: key[:sep],
+			dir:      active.dir,
+			uploadID: active.uploadID,
+		})
+	}
+	relayUploadsMu.Unlock()
+
+	var wg sync.WaitGroup
+	for _, item := range items {
+		wg.Add(1)
+		go func(p pendingCancel) {
+			defer wg.Done()
+			cctx, cancel := context.WithTimeout(ctx, 1500*time.Millisecond)
+			defer cancel()
+			_, _ = relayconn.RequestFiles(cctx, p.connName, "", filework.Request{
+				Op:        "upload_cancel",
+				Dir:       p.dir,
+				UploadID:  p.uploadID,
+				Confirmed: true,
+			})
+		}(item)
+	}
+	wg.Wait()
+	return len(items)
+}
+
 func normalizeRelayDisplayPath(p string, isWindows bool) string {
 	if isWindows || isWindowsSftpPath(p) {
 		if strings.TrimSpace(p) == "/" {

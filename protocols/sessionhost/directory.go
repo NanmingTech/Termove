@@ -30,6 +30,9 @@ func ShellDirectory(pid int, fallback string) string {
 			}
 		}
 	}
+	if dir := platformShellDirectory(pid); dir != "" {
+		return dir
+	}
 	return fallback
 }
 

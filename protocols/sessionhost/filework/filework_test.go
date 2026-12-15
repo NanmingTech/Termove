@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestWindowsPathsAndDrives(t *testing.T) {
@@ -323,5 +324,34 @@ func TestChunkedUploadDuplicateProtectionAndCancelCleanup(t *testing.T) {
 		if strings.Contains(entry.Name(), UploadPartPrefix) || entry.Name() == "big.bin" {
 			t.Fatalf("dirty temp file remained after cancel: %s", entry.Name())
 		}
+	}
+
+	// Abandoned upload without upload_cancel is automatically reaped once its lease expires
+	prevLeaseAge := AbandonedUploadLeaseAge
+	AbandonedUploadLeaseAge = 120 * time.Millisecond
+	defer func() { AbandonedUploadLeaseAge = prevLeaseAge }()
+
+	abandonedBegin := Execute(ctx, Request{
+		Op:     "upload_begin",
+		Dir:    root,
+		Name:   "abandoned.bin",
+		Data64: base64.StdEncoding.EncodeToString([]byte("orphan-bytes")),
+	}).Data.(*UploadResult)
+	abandonedPart, err := StagedUploadPartPath(root, abandonedBegin.UploadID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(abandonedPart); err != nil {
+		t.Fatalf("expected staged part file to exist initially: %v", err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, err := os.Stat(abandonedPart); os.IsNotExist(err) {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if _, err := os.Stat(abandonedPart); !os.IsNotExist(err) {
+		t.Fatalf("expected abandoned upload part %s to be automatically reaped", abandonedPart)
 	}
 }
