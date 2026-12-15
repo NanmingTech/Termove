@@ -17,7 +17,10 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import org.json.JSONObject
 
-class RelaySessionController(context: Context) {
+class RelaySessionController(
+    context: Context,
+    private val onClearFilesState: () -> Unit = {},
+) {
     private val profiles = RelayProfiles(context.applicationContext)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val epoch = AtomicLong()
@@ -39,6 +42,7 @@ class RelaySessionController(context: Context) {
     var message by mutableStateOf("")
     var history by mutableStateOf<String?>(null)
     var forget by mutableStateOf(false)
+    var panelOpen by mutableStateOf(false)
     var showFiles by mutableStateOf(false)
     var pasteText by mutableStateOf<String?>(null)
     var pasteExpanded by mutableStateOf(false)
@@ -89,6 +93,7 @@ class RelaySessionController(context: Context) {
         history = null
         forget = false
         showFiles = false
+        onClearFilesState()
         message = ""
     }
 
@@ -100,7 +105,9 @@ class RelaySessionController(context: Context) {
         pasteText = null
         pasteExpanded = false
         history = null
+        panelOpen = false
         showFiles = false
+        onClearFilesState()
         frame = ""
         command = ""
         busy = false

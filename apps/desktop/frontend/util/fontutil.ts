@@ -5,32 +5,10 @@ let isJetBrainsMonoLoaded = false;
 let isHackNerdFontLoaded = false;
 let isInterFontLoaded = false;
 let primaryFontsPromise: Promise<unknown> | null = null;
-let secondaryFontsScheduled = false;
-const deferredFontFaces: FontFace[] = [];
 
 function addToFontFaceSet(fontFaceSet: FontFaceSet, fontFace: FontFace) {
     // any cast to work around typing issue
     (fontFaceSet as any).add(fontFace);
-}
-
-function scheduleSecondaryFonts() {
-    if (secondaryFontsScheduled || deferredFontFaces.length === 0) {
-        return;
-    }
-    secondaryFontsScheduled = true;
-    const loadDeferred = () => {
-        while (deferredFontFaces.length > 0) {
-            const face = deferredFontFaces.shift();
-            void face?.load().catch(() => {});
-        }
-    };
-    setTimeout(() => {
-        if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
-            window.requestIdleCallback(loadDeferred, { timeout: 3000 });
-        } else {
-            loadDeferred();
-        }
-    }, 1500);
 }
 
 function loadJetBrainsMonoFont(): Promise<FontFace> | null {
@@ -53,7 +31,6 @@ function loadJetBrainsMonoFont(): Promise<FontFace> | null {
     addToFontFaceSet(document.fonts, jbmFontNormal);
     addToFontFaceSet(document.fonts, jbmFont200);
     addToFontFaceSet(document.fonts, jbmFont700);
-    deferredFontFaces.push(jbmFont200, jbmFont700);
     return jbmFontNormal.load();
 }
 
@@ -82,7 +59,6 @@ function loadHackNerdFont(): Promise<FontFace> | null {
     addToFontFaceSet(document.fonts, hackBold);
     addToFontFaceSet(document.fonts, hackItalic);
     addToFontFaceSet(document.fonts, hackBoldItalic);
-    deferredFontFaces.push(hackBold, hackItalic, hackBoldItalic);
     return hackRegular.load();
 }
 
@@ -102,9 +78,7 @@ function loadInterFont(): Promise<FontFace> | null {
 function loadFonts(): Promise<unknown> {
     if (primaryFontsPromise == null) {
         const pending = [loadInterFont(), loadJetBrainsMonoFont(), loadHackNerdFont()].filter(Boolean);
-        primaryFontsPromise = Promise.allSettled(pending).finally(() => {
-            scheduleSecondaryFonts();
-        });
+        primaryFontsPromise = Promise.allSettled(pending);
     }
     return primaryFontsPromise;
 }

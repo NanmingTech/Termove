@@ -280,6 +280,8 @@ func ResyncController(ctx context.Context, tabId string, blockId string, rtOpts 
 		if err != nil {
 			return fmt.Errorf("error starting controller: %w", err)
 		}
+	} else if rtOpts != nil && rtOpts.TermSize.Rows > 0 && rtOpts.TermSize.Cols > 0 {
+		_ = controller.SendInput(&BlockInputUnion{TermSize: &rtOpts.TermSize})
 	}
 
 	return nil

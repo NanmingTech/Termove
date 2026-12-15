@@ -18,6 +18,7 @@ import { TabRpcClient } from "@/app/store/wshrpcutil";
 import type { TermViewModel } from "@/app/view/term/term-model";
 import { atoms, getBlockMetaKeyAtom, getOverrideConfigAtom, getSettingsPrefixAtom, WOS } from "@/store/global";
 import { makeDebugLog } from "@/util/dlog";
+import { isWindows } from "@/util/platformutil";
 import { fireAndForget, useAtomValueSafe } from "@/util/util";
 import { computeBgStyleFromMeta } from "@/util/waveutil";
 import { ISearchOptions } from "@xterm/addon-search";
@@ -211,7 +212,8 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
     const termScrollback = Math.max(0, Math.min(50000, Math.floor(
         blockTermScrollback ?? termSettings?.["term:scrollback"] ?? 2000
     )));
-    const useWebGl = !termSettings?.["term:disablewebgl"];
+    const disableWebGlSetting = termSettings?.["term:disablewebgl"];
+    const useWebGl = disableWebGlSetting != null ? !disableWebGlSetting : !isWindows();
     const macOptionIsMeta = jotai.useAtomValue(getOverrideConfigAtom(blockId, "term:macoptionismeta")) ?? false;
     const isFocused = jotai.useAtomValue(model.nodeModel.isFocused);
     const isMI = jotai.useAtomValue(tabModel.isTermMultiInput);
@@ -374,12 +376,16 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
             termWrapInst.setTermRenderer("dom");
             return;
         }
-        const activateActiveTerm = () => {
+        const activateActiveTerm = (enableWebGlNow: boolean) => {
             if (termWrapInst.disposed) {
                 return;
             }
             termWrapInst.handleResize();
-            termWrapInst.setTermRenderer(useWebGl ? "webgl" : "dom");
+            if (!useWebGl) {
+                termWrapInst.setTermRenderer("dom");
+            } else if (enableWebGlNow) {
+                termWrapInst.setTermRenderer("webgl");
+            }
             const rowCount = termWrapInst.terminal.rows;
             if (rowCount > 0) {
                 termWrapInst.terminal.refresh(0, rowCount - 1);
@@ -393,12 +399,16 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
                 (window as any).term = termWrapInst;
             }
         };
-        activateActiveTerm();
-        const timerId = window.setTimeout(activateActiveTerm, 0);
-        const rafId = requestAnimationFrame(activateActiveTerm);
+        activateActiveTerm(false);
+        let raf2Id = 0;
+        const rafId = requestAnimationFrame(() => {
+            raf2Id = requestAnimationFrame(() => activateActiveTerm(true));
+        });
         return () => {
-            window.clearTimeout(timerId);
             cancelAnimationFrame(rafId);
+            if (raf2Id) {
+                cancelAnimationFrame(raf2Id);
+            }
         };
     }, [termWrapInst, useWebGl, isTabActive, isTabAndDocVisible, model, tabModel.tabId]);
 

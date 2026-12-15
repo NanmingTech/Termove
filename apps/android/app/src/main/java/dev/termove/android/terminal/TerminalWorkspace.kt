@@ -42,7 +42,9 @@ class TerminalWorkspace(context: Context, val suggestions: CommandSuggester = Co
     var requestPaste: (() -> Unit)? = null
     val runtime = preparedRuntime ?: TermoveRuntime(context).apply { prepare() }
     val files = FileBrowserController(context, runtime.home)
-    val relay = RelaySessionController(context)
+    internal val fileDrafts = java.util.concurrent.ConcurrentHashMap<String, String>()
+    internal val fileCwds = java.util.concurrent.ConcurrentHashMap<String, String>()
+    val relay = RelaySessionController(context, onClearFilesState = { clearFileState("relay:") })
     private val shellRoot = File(context.cacheDir, "terminal-sessions").apply { mkdirs() }
     private val home = runtime.home
     private val shellConfig = File(home, ".termoverc").apply {
@@ -156,10 +158,29 @@ class TerminalWorkspace(context: Context, val suggestions: CommandSuggester = Co
         onStateChanged()
     }
 
+    internal fun clearFileCwds(prefix: String = "") {
+        if (prefix.isEmpty()) {
+            fileCwds.clear()
+            return
+        }
+        fileCwds.keys.removeIf { it.startsWith(prefix) }
+    }
+
+    internal fun clearFileState(prefix: String = "") {
+        if (prefix.isEmpty()) {
+            fileCwds.clear()
+            fileDrafts.clear()
+            return
+        }
+        fileCwds.keys.removeIf { it.startsWith(prefix) }
+        fileDrafts.keys.removeIf { it.startsWith(prefix) }
+    }
+
     fun closeAll() {
         suggestions.cancel()
         agents?.closeAll()
         relay.close()
+        clearFileState()
         sessions.toList().forEach { it.fileObserver?.stopWatching(); it.terminal.finishIfRunning(); it.directory.deleteRecursively() }
         sessions.clear()
         selectedId = null

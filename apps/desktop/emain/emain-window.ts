@@ -527,11 +527,17 @@ export class TermoveBrowserWindow extends BaseWindow {
     }
 
     private async initializeTab(tabView: TermoveTabView, primaryStartupTab: boolean) {
-        const clientId = await getClientId();
-        await this.awaitWithDevTimeout(tabView.initPromise, "initPromise", tabView.waveTabId);
+        const initBounds = this.getContentBounds();
+        tabView.setBounds({ x: 0, y: 0, width: initBounds.width, height: initBounds.height });
+        if (!this.contentView.children.includes(tabView)) {
+            this.contentView.addChildView(tabView);
+        }
+        const [clientId] = await Promise.all([
+            getClientId(),
+            this.awaitWithDevTimeout(tabView.initPromise, "initPromise", tabView.waveTabId),
+        ]);
         const winBounds = this.getContentBounds();
         tabView.setBounds({ x: 0, y: 0, width: winBounds.width, height: winBounds.height });
-        this.contentView.addChildView(tabView);
         const initOpts: TermoveInitOpts = {
             tabId: tabView.waveTabId,
             clientId: clientId,

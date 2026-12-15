@@ -46,7 +46,12 @@ internal class FilesTransport(
             else -> ""
         }
     val platformHint: String = ssh?.platform ?: "posix"
-    private val key = relay?.origin ?: ssh?.let { it.id + ":" + it.endpoint } ?: "local"
+    private val key =
+        relay?.let { "relay:" + it.origin }
+            ?: ssh?.let { "ssh:" + it.id + ":" + it.endpoint }
+            ?: "local"
+    val stateKey: String
+        get() = "$key|$session|$followActive"
 
     private fun windowsFallbackScript(): String = """
         param([string]§__rawJson)
@@ -488,7 +493,9 @@ internal fun FilesWorkspace(
         FilesTransport(context, workspace.runtime, ssh, relay, session, followActive)
     }
     val scope = rememberCoroutineScope()
-    var draftJson by rememberSaveable(path, transport.hostLabel, session) { mutableStateOf("") }
+    val stateKey = remember(transport, path) { "${transport.stateKey}|$path" }
+    var savedCwd by rememberSaveable(stateKey) { mutableStateOf(workspace.fileCwds[stateKey].orEmpty()) }
+    var draftJson by rememberSaveable(stateKey) { mutableStateOf(workspace.fileDrafts[stateKey].orEmpty()) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var pendingUploadDir by remember { mutableStateOf("") }
     val cancelFlag = remember { AtomicBoolean(false) }
@@ -863,6 +870,20 @@ internal fun FilesWorkspace(
                         object {
                             @JavascriptInterface
                             fun request(id: Int, input: String) {
+                                runCatching {
+                                    val fastQ = JSONObject(input)
+                                    when (fastQ.optString("op")) {
+                                        "draft" -> {
+                                            val next = fastQ.optJSONObject("value")?.toString().orEmpty()
+                                            if (next.isEmpty()) workspace.fileDrafts.remove(stateKey)
+                                            else workspace.fileDrafts[stateKey] = next
+                                        }
+                                        "cwdChanged" -> {
+                                            val nextPath = fastQ.optString("path")
+                                            if (nextPath.isNotBlank()) workspace.fileCwds[stateKey] = nextPath
+                                        }
+                                    }
+                                }
                                 scope.launch {
                                     val result = runCatching {
                                         val q = JSONObject(input)
@@ -871,16 +892,34 @@ internal fun FilesWorkspace(
                                                 val displayHost = transport.hostLabel.ifEmpty {
                                                     if (zh) "本机" else "This device"
                                                 }
-                                                val savedDraft = if (draftJson.isNotBlank()) {
-                                                    runCatching { JSONObject(draftJson) }.getOrNull()
+                                                val activeDraft =
+                                                    workspace.fileDrafts[stateKey]?.takeIf { it.isNotBlank() }
+                                                        ?: draftJson
+                                                if (activeDraft.isNotBlank() && draftJson != activeDraft) {
+                                                    draftJson = activeDraft
+                                                }
+                                                val savedDraft = if (activeDraft.isNotBlank()) {
+                                                    runCatching { JSONObject(activeDraft) }.getOrNull()
                                                 } else null
+                                                val activeCwd =
+                                                    workspace.fileCwds[stateKey]?.takeIf { it.isNotBlank() }
+                                                        ?: savedCwd
+                                                if (activeCwd.isNotBlank() && savedCwd != activeCwd) {
+                                                    savedCwd = activeCwd
+                                                }
+                                                val initialCwd = activeCwd.ifBlank {
+                                                    path.ifBlank {
+                                                        if (transport.hostLabel.isEmpty()) workspace.runtime.home.path
+                                                        else ""
+                                                    }
+                                                }
                                                 val canInsertTerminal =
                                                     onInsertPath != null ||
                                                         (relay != null && workspace.relay.socket != null) ||
                                                         (ssh != null && workspace.selected?.running == true)
                                                 JSONObject()
                                                     .put("host", displayHost)
-                                                    .put("cwd", path.ifBlank { if (transport.hostLabel.isEmpty()) workspace.runtime.home.path else "" })
+                                                    .put("cwd", initialCwd)
                                                     .put("confirmWrites", relay != null)
                                                     .put("hasTerminal", canInsertTerminal)
                                                     .put("platform", transport.platformHint)
@@ -891,10 +930,18 @@ internal fun FilesWorkspace(
                                             }
                                             "draft" -> {
                                                 val v = q.optJSONObject("value")
-                                                draftJson = v?.toString().orEmpty()
+                                                val next = v?.toString().orEmpty()
+                                                draftJson = next
+                                                if (next.isEmpty()) workspace.fileDrafts.remove(stateKey)
+                                                else workspace.fileDrafts[stateKey] = next
                                                 JSONObject()
                                             }
                                             "cwdChanged" -> {
+                                                val nextPath = q.optString("path")
+                                                if (nextPath.isNotBlank()) {
+                                                    savedCwd = nextPath
+                                                    workspace.fileCwds[stateKey] = nextPath
+                                                }
                                                 val short = q.optString("shortPath", "~")
                                                 val label = transport.hostLabel.ifEmpty {
                                                     if (zh) "本机" else "This device"

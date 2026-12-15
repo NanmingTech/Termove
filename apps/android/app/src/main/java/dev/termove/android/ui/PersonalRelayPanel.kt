@@ -68,7 +68,10 @@ internal fun PersonalRelayPanel(
     }
 
     if (relay.showFiles && relay.client != null) {
-        BackHandler { relay.showFiles = false }
+        BackHandler {
+            relay.showFiles = false
+            workspace.clearFileCwds("relay:")
+        }
         FilesWorkspace(
             workspace = workspace,
             path = "",
@@ -78,6 +81,7 @@ internal fun PersonalRelayPanel(
                 { text ->
                     relay.send(text)
                     relay.showFiles = false
+                    workspace.clearFileCwds("relay:")
                     true
                 }
             } else null,

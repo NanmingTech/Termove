@@ -84,15 +84,25 @@ const (
 	ZshHistoryFileName = ".zsh_history"
 )
 
+var (
+	cachedWindowsLocalShell     string
+	cachedWindowsLocalShellOnce sync.Once
+)
+
 func DetectLocalShellPath() string {
 	if runtime.GOOS == "windows" {
-		if pwshPath, lpErr := exec.LookPath("pwsh"); lpErr == nil {
-			return pwshPath
-		}
-		if powershellPath, lpErr := exec.LookPath("powershell"); lpErr == nil {
-			return powershellPath
-		}
-		return "powershell.exe"
+		cachedWindowsLocalShellOnce.Do(func() {
+			if pwshPath, lpErr := exec.LookPath("pwsh"); lpErr == nil {
+				cachedWindowsLocalShell = pwshPath
+				return
+			}
+			if powershellPath, lpErr := exec.LookPath("powershell"); lpErr == nil {
+				cachedWindowsLocalShell = powershellPath
+				return
+			}
+			cachedWindowsLocalShell = "powershell.exe"
+		})
+		return cachedWindowsLocalShell
 	}
 	shellPath := GetMacUserShell()
 	if shellPath == "" {

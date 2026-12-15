@@ -341,7 +341,7 @@ func RunSysInfoLoop(client *wshutil.WshRpc, connName string) {
 	}()
 	go prewarmPlatformGpu()
 	if connName == wshrpc.LocalConnName {
-		time.Sleep(10 * time.Second)
+		time.Sleep(20 * time.Second)
 	}
 	collector := &sysInfoCollector{}
 	for {

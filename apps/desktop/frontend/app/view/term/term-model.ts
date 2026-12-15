@@ -44,7 +44,7 @@ import * as React from "react";
 import { getBlockingCommand } from "./shellblocking";
 import { getTerminalMainKeyAction } from "./term-keyutil";
 import { computeTheme, DefaultTermTheme, isLikelyOnSameHost, trimTerminalSelection } from "./termutil";
-import { TermWrap, WebGLSupported } from "./termwrap";
+import { isWebGLSupported, TermWrap } from "./termwrap";
 
 export class TermViewModel implements ViewModel {
     journalVisible = jotai.atom(false);
@@ -488,7 +488,7 @@ export class TermViewModel implements ViewModel {
     }
 
     getWebGlIconButton(get: jotai.Getter): IconButtonDecl | null {
-        if (!WebGLSupported) {
+        if (!isWebGLSupported()) {
             return {
                 elemtype: "iconbutton",
                 icon: "microchip",

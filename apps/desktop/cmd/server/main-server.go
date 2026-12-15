@@ -55,10 +55,10 @@ import (
 var TermoveVersion = "0.0.0"
 var BuildTime = "0"
 
-const InitialTelemetryWait = 10 * time.Second
+const InitialTelemetryWait = 30 * time.Second
 const TelemetryTick = 2 * time.Minute
 const TelemetryInterval = 5 * time.Minute
-const TelemetryInitialCountsWait = 5 * time.Second
+const TelemetryInitialCountsWait = 30 * time.Second
 const TelemetryCountsInterval = 1 * time.Hour
 const BackupCleanupTick = 2 * time.Minute
 const BackupCleanupInterval = 4 * time.Hour
@@ -276,7 +276,7 @@ func startupActivityUpdate(firstLaunch bool) {
 		log.Printf("error updating startup activity: %v\n", err)
 	}
 	// Defer shell version subprocess probing so initial window & ConPTY restore have zero contention.
-	time.Sleep(4 * time.Second)
+	time.Sleep(25 * time.Second)
 	ctx, cancelFn := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancelFn()
 	autoUpdateChannel := telemetry.AutoUpdateChannel()
@@ -422,6 +422,73 @@ func maybeStartPprofServer() {
 	}()
 }
 
+func prewarmPrimaryActiveTabShells() {
+	defer func() {
+		panichandler.PanicHandler("prewarmPrimaryActiveTabShells", recover())
+	}()
+	if err := shellutil.InitCustomShellStartupFiles(); err != nil {
+		log.Printf("error initializing shell startup files during prewarm: %v\n", err)
+	}
+	ctx, cancelFn := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancelFn()
+	clientData, err := wcore.GetClientData(ctx)
+	if err != nil || clientData == nil || len(clientData.WindowIds) == 0 {
+		return
+	}
+	winData, err := wstore.DBGet[*waveobj.Window](ctx, clientData.WindowIds[0])
+	if err != nil || winData == nil || winData.WorkspaceId == "" {
+		return
+	}
+	wsData, err := wstore.DBGet[*waveobj.Workspace](ctx, winData.WorkspaceId)
+	if err != nil || wsData == nil || wsData.ActiveTabId == "" {
+		return
+	}
+	tabData, err := wstore.DBGet[*waveobj.Tab](ctx, wsData.ActiveTabId)
+	if err != nil || tabData == nil {
+		return
+	}
+	for _, blockId := range tabData.BlockIds {
+		if blockId == "" {
+			continue
+		}
+		bdata, err := wstore.DBGet[*waveobj.Block](ctx, blockId)
+		if err != nil || bdata == nil {
+			continue
+		}
+		if bdata.Meta.GetString(waveobj.MetaKey_Controller, "") != blockcontroller.BlockController_Shell {
+			continue
+		}
+		connName := bdata.Meta.GetString(waveobj.MetaKey_Connection, "")
+		if connName != "" && connName != "local" {
+			continue
+		}
+		if !bdata.Meta.GetBool(waveobj.MetaKey_CmdRunOnStart, true) || bdata.Meta.GetBool(waveobj.MetaKey_CmdClearOnStart, false) {
+			continue
+		}
+		var prewarmOpts *waveobj.RuntimeOpts
+		if bdata.RuntimeOpts != nil && bdata.RuntimeOpts.TermSize.Rows > 0 && bdata.RuntimeOpts.TermSize.Cols > 0 {
+			prewarmOpts = bdata.RuntimeOpts
+		} else {
+			winW := winData.WinSize.Width
+			if winW <= 0 {
+				winW = 1440
+			}
+			winH := winData.WinSize.Height
+			if winH <= 0 {
+				winH = 900
+			}
+			estRows := max(24, (winH-110)/17)
+			estCols := max(80, (winW-60)/8)
+			prewarmOpts = &waveobj.RuntimeOpts{
+				TermSize: waveobj.TermSize{Rows: estRows, Cols: estCols},
+			}
+		}
+		if err := blockcontroller.ResyncController(ctx, tabData.OID, blockId, prewarmOpts, false); err != nil {
+			log.Printf("error prewarming active tab shell %s: %v\n", blockId, err)
+		}
+	}
+}
+
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "--migrate-installation" {
 		var request struct {
@@ -555,6 +622,9 @@ func main() {
 	blocklogger.InitBlockLogger()
 	jobcontroller.InitJobController()
 	blockcontroller.InitBlockController()
+	if !firstLaunch {
+		go prewarmPrimaryActiveTabShells()
+	}
 	err = wcore.InitBadgeStore()
 	if err != nil {
 		log.Printf("error initializing badge store: %v\n", err)
@@ -564,7 +634,7 @@ func main() {
 		defer func() {
 			panichandler.PanicHandler("GetSystemSummary", recover())
 		}()
-		time.Sleep(5 * time.Second)
+		time.Sleep(25 * time.Second)
 		wavebase.GetSystemSummary()
 	}()
 

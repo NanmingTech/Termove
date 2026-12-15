@@ -41,7 +41,8 @@ Claude 侧用 `/dev` skill（[.claude/skills/dev/SKILL.md](../../.claude/skills/
 
 | 文档 | 标题 | 状态 | 上一份 |
 |---|---|---|---|
-| [2026-12-15-01-android-drafts-and-windows-recovery](2026-12-15-01-android-drafts-and-windows-recovery.md) | 保留 Android 旋转前的中继文件草稿，复验 Windows 恢复性能和目录链接 | 待实现 | [修复异常恢复丢稿与上传中关窗，补验终端性能和移动端跨机操作](2026-12-14-04-recovery-and-mobile-gaps.md) |
+| [2026-12-15-02-windows-scrolling-pauses](2026-12-15-02-windows-scrolling-pauses.md) | Windows 四标签恢复后翻阅长输出时减少明显停顿 | 待实现 | [保留 Android 旋转前的中继文件草稿，复验 Windows 恢复性能和目录链接](2026-12-15-01-android-drafts-and-windows-recovery.md) |
+| [2026-12-15-01-android-drafts-and-windows-recovery](2026-12-15-01-android-drafts-and-windows-recovery.md) | 保留 Android 旋转前的中继文件草稿，复验 Windows 恢复性能和目录链接 | 验收不通过 | [修复异常恢复丢稿与上传中关窗，补验终端性能和移动端跨机操作](2026-12-14-04-recovery-and-mobile-gaps.md) |
 | [2026-12-14-04-recovery-and-mobile-gaps](2026-12-14-04-recovery-and-mobile-gaps.md) | 修复异常恢复丢稿与上传中关窗，补验终端性能和移动端跨机操作 | 验收不通过 | [跨设备重复保存、Windows 恢复、连接提示及跨端回归](2026-12-14-03-acceptance-regressions.md) |
 | [2026-12-14-03-acceptance-regressions](2026-12-14-03-acceptance-regressions.md) | 跨设备重复保存、Windows 恢复、连接提示及跨端回归 | 验收不通过 | [跨设备文件](2026-12-13-03-cross-device-files.md)、[桌面内存与启动](2026-12-14-01-desktop-memory-and-startup-slimming.md)、[桌面设计巡检](2026-12-14-02-desktop-design-patrol-fixes.md) |
 | [2026-12-14-02-desktop-design-patrol-fixes](2026-12-14-02-desktop-design-patrol-fixes.md) | 桌面端使用者设计巡检问题修复 | 验收不通过 | [跨设备文件浏览与传输](2026-12-13-03-cross-device-files.md)、[桌面端内存与启动瘦身](2026-12-14-01-desktop-memory-and-startup-slimming.md) |

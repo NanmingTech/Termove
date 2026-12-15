@@ -53,18 +53,12 @@ const MinDataProcessedForCache = 100 * 1024;
 export const SupportsImageInput = true;
 const MaxRepaintTransactionMs = 2000;
 
-// detect webgl support
-function detectWebGLSupport(): boolean {
-    try {
-        const canvas = document.createElement("canvas");
-        const ctx = canvas.getContext("webgl2");
-        return !!ctx;
-    } catch (e) {
-        return false;
-    }
+let webglSupportedState = true;
+
+export function isWebGLSupported(): boolean {
+    return webglSupportedState;
 }
 
-export const WebGLSupported = detectWebGLSupport();
 let loggedWebGL = false;
 
 type TermWrapOptions = {
@@ -125,6 +119,9 @@ export class TermWrap {
     disposed: boolean = false;
     idleTimeoutId: ReturnType<typeof setTimeout> | null = null;
     idleCallbackId: number | null = null;
+    initialResyncPromise: Promise<void> | null = null;
+    lastFitWidth: number = 0;
+    lastFitHeight: number = 0;
 
     constructor(
         tabId: string,
@@ -183,7 +180,7 @@ export class TermWrap {
                 }
             )
         );
-        this.setTermRenderer(WebGLSupported && waveOptions.useWebGl ? "webgl" : "dom");
+        this.setTermRenderer("dom");
         // Register OSC handlers
         this.terminal.parser.registerOscHandler(7, (data: string) => {
             try {
@@ -349,6 +346,8 @@ export class TermWrap {
         try {
             term.options.fontFamily = family;
             term.options.fontSize = size;
+            this.lastFitWidth = 0;
+            this.lastFitHeight = 0;
             this.handleResize();
             if (anchor && !anchor.isDisposed) {
                 let row = anchor.line;
@@ -377,7 +376,7 @@ export class TermWrap {
             if (this.webglAddon != null) {
                 return;
             }
-            if (!WebGLSupported) {
+            if (!webglSupportedState) {
                 renderer = "dom";
             }
         } else {
@@ -411,6 +410,7 @@ export class TermWrap {
                     loggedWebGL = true;
                 }
             } catch (e) {
+                webglSupportedState = false;
                 console.warn("WebGL terminal renderer unavailable, falling back to DOM renderer:", e);
                 this.webglContextLossDisposable?.dispose();
                 this.webglContextLossDisposable = null;
@@ -474,7 +474,7 @@ export class TermWrap {
             this.handleResize();
             if (!this.hasResized) {
                 this.hasResized = true;
-                fireAndForget(() => this.resyncController("init terminal"));
+                this.initialResyncPromise = this.resyncController("init terminal");
             }
         }
 
@@ -502,7 +502,11 @@ export class TermWrap {
         })();
 
         try {
-            await Promise.all([rtInfoTask, this.loadInitialTerminalData()]);
+            await Promise.all([
+                this.initialResyncPromise ?? Promise.resolve(),
+                rtInfoTask,
+                this.loadInitialTerminalData(),
+            ]);
         } finally {
             this.loaded = true;
         }
@@ -664,6 +668,13 @@ export class TermWrap {
         ) {
             return;
         }
+        const elemW = this.connectElem.clientWidth;
+        const elemH = this.connectElem.clientHeight;
+        if (this.hasResized && elemW === this.lastFitWidth && elemH === this.lastFitHeight) {
+            return;
+        }
+        this.lastFitWidth = elemW;
+        this.lastFitHeight = elemH;
         const oldRows = this.terminal.rows;
         const oldCols = this.terminal.cols;
         this.fitAddon.fit();
@@ -680,7 +691,7 @@ export class TermWrap {
         dlog("resize", `${this.terminal.rows}x${this.terminal.cols}`, `${oldRows}x${oldCols}`, this.hasResized);
         if (!this.hasResized) {
             this.hasResized = true;
-            this.resyncController("initial resize");
+            this.initialResyncPromise = this.resyncController("initial resize");
         }
     }
 

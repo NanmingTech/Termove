@@ -69,6 +69,8 @@ type ShellController struct {
 	ShellInputCh chan *BlockInputUnion
 }
 
+const ShellInputBufferSize = 64
+
 // Constructor that returns the Controller interface
 func MakeShellController(tabId string, blockId string, controllerType string, connName string) Controller {
 	return &ShellController{
@@ -79,6 +81,7 @@ func MakeShellController(tabId string, blockId string, controllerType string, co
 		ConnName:       connName,
 		ProcStatus:     Status_Init,
 		RunLock:        &atomic.Bool{},
+		ShellInputCh:   make(chan *BlockInputUnion, ShellInputBufferSize),
 	}
 }
 
@@ -143,6 +146,21 @@ func (sc *ShellController) GetConnName() string {
 	return sc.ConnName
 }
 
+func (sc *ShellController) ensureShellInputCh() chan *BlockInputUnion {
+	sc.Lock.Lock()
+	defer sc.Lock.Unlock()
+	if sc.ShellInputCh == nil {
+		sc.ShellInputCh = make(chan *BlockInputUnion, ShellInputBufferSize)
+	}
+	return sc.ShellInputCh
+}
+
+func (sc *ShellController) resetShellInputChOnStartFail() {
+	sc.Lock.Lock()
+	defer sc.Lock.Unlock()
+	sc.ShellInputCh = make(chan *BlockInputUnion, ShellInputBufferSize)
+}
+
 func (sc *ShellController) SendInput(inputUnion *BlockInputUnion) error {
 	var shellInputCh chan *BlockInputUnion
 	sc.WithLock(func() {
@@ -151,8 +169,12 @@ func (sc *ShellController) SendInput(inputUnion *BlockInputUnion) error {
 	if shellInputCh == nil {
 		return fmt.Errorf("no shell input chan")
 	}
-	shellInputCh <- inputUnion
-	return nil
+	select {
+	case shellInputCh <- inputUnion:
+		return nil
+	default:
+		return fmt.Errorf("shell input buffer full")
+	}
 }
 
 func (sc *ShellController) WithLock(f func()) {
@@ -238,7 +260,11 @@ func (sc *ShellController) DoRunShellCommand(logCtx context.Context, rc *RunShel
 	blocklogger.Debugf(logCtx, "[conndebug] DoRunShellCommand\n")
 	shellProc, err := sc.setupAndStartShellProcess(logCtx, rc, blockMeta)
 	if err != nil {
+		sc.resetShellInputChOnStartFail()
 		return err
+	}
+	if shellProc == nil {
+		return nil
 	}
 	return sc.manageRunningShellProcess(shellProc, rc, blockMeta)
 }
@@ -549,8 +575,7 @@ func (bc *ShellController) setupAndStartShellProcess(logCtx context.Context, rc 
 }
 
 func (bc *ShellController) manageRunningShellProcess(shellProc *shellexec.ShellProc, rc *RunShellOpts, blockMeta waveobj.MetaMapType) error {
-	shellInputCh := make(chan *BlockInputUnion, 32)
-	bc.ShellInputCh = shellInputCh
+	shellInputCh := bc.ensureShellInputCh()
 
 	go func() {
 		// handles regular output from the pty (goes to the blockfile and xterm)
@@ -561,8 +586,9 @@ func (bc *ShellController) manageRunningShellProcess(shellProc *shellexec.ShellP
 			log.Printf("[shellproc] pty-read loop done\n")
 			shellProc.Close()
 			bc.WithLock(func() {
-				// so no other events are sent
-				bc.ShellInputCh = nil
+				if bc.ShellInputCh == shellInputCh {
+					bc.ShellInputCh = nil
+				}
 			})
 			shellProc.Cmd.Wait()
 			exitCode := shellProc.Cmd.ExitCode()

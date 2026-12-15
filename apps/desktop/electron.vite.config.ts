@@ -72,6 +72,8 @@ function whoImportsTarget(target: string) {
     };
 }
 
+const enableSourcemap = !process.argv.includes("production");
+
 export default defineConfig({
     main: {
         root: ".",
@@ -105,7 +107,7 @@ export default defineConfig({
         root: ".",
         build: {
             target: NODE,
-            sourcemap: true,
+            sourcemap: enableSourcemap,
             rollupOptions: {
                 input: {
                     index: "emain/preload.ts",
@@ -127,7 +129,7 @@ export default defineConfig({
         root: ".",
         build: {
             target: CHROME,
-            sourcemap: true,
+            sourcemap: enableSourcemap,
             outDir: "dist/frontend",
             rollupOptions: {
                 input: {

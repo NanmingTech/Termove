@@ -44,10 +44,11 @@ import { createElement } from "react";
 import { createRoot } from "react-dom/client";
 
 const platform = getApi().getPlatform();
-document.title = `Termove`;
+document.title = "Termove";
 let savedInitOpts: TermoveInitOpts = null;
-let primaryFontsReadyPromise: Promise<unknown> = null;
 let tabSwitchChain: Promise<void> = Promise.resolve();
+
+installDraftProtectionListeners();
 
 (window as any).WOS = WOS;
 (window as any).globalStore = globalStore;
@@ -81,28 +82,6 @@ function syncWindowActiveTerm(tabId: string) {
     }
 }
 
-async function initBare() {
-    getApi().sendLog("Init Bare");
-    document.body.style.visibility = "hidden";
-    document.body.style.opacity = "0";
-    document.body.classList.add("is-transparent");
-    installDraftProtectionListeners();
-    getApi().onTermoveInit(initTermoveWrap);
-    getApi().onTabClosed(unmountClosedTab);
-    getApi().onClearTabCache(clearInactiveMountedTabs);
-    getApi().onBuilderInit(initBuilderWrap);
-    setKeyUtilPlatform(platform);
-    primaryFontsReadyPromise = loadFonts();
-    updateZoomFactor(getApi().getZoomFactor());
-    getApi().onZoomFactorChange((zoomFactor) => {
-        updateZoomFactor(zoomFactor);
-    });
-    console.log("Init Bare Done");
-    getApi().setWindowInitStatus("ready");
-}
-
-document.addEventListener("DOMContentLoaded", initBare);
-
 async function switchActiveTabInRenderer(initOpts: TermoveInitOpts) {
     const nextTabId = initOpts.tabId;
     if (!nextTabId) {
@@ -135,6 +114,31 @@ async function switchActiveTabInRenderer(initOpts: TermoveInitOpts) {
     });
 }
 
+async function initBare() {
+    getApi().sendLog("Init Bare");
+    document.body.style.visibility = "hidden";
+    document.body.style.opacity = "0";
+    document.body.classList.add("is-transparent");
+    getApi().onTermoveInit(initTermoveWrap);
+    getApi().onTabClosed(unmountClosedTab);
+    getApi().onClearTabCache(clearInactiveMountedTabs);
+    getApi().onBuilderInit(initBuilderWrap);
+    setKeyUtilPlatform(platform);
+    void loadFonts();
+    updateZoomFactor(getApi().getZoomFactor());
+    getApi().onZoomFactorChange((zoomFactor) => {
+        updateZoomFactor(zoomFactor);
+    });
+    console.log("Init Bare Done");
+    getApi().setWindowInitStatus("ready");
+}
+
+if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initBare, { once: true });
+} else {
+    void initBare();
+}
+
 async function initTermoveWrap(initOpts: TermoveInitOpts) {
     try {
         if (savedInitOpts) {
@@ -164,7 +168,6 @@ async function reinitTermove() {
     console.log("Reinit Termove");
     getApi().sendLog("Reinit Termove");
 
-    // We use this hack to prevent a flicker of the previously-hovered tab when this view was last active.
     document.body.classList.add("nohover");
     requestAnimationFrame(() =>
         setTimeout(() => {
@@ -178,7 +181,7 @@ async function reinitTermove() {
     const initialTab = await WOS.reloadTermoveObject<Tab>(WOS.makeORef("tab", savedInitOpts.tabId));
     await WOS.reloadTermoveObject<LayoutState>(WOS.makeORef("layout", initialTab.layoutstate));
     reloadAllWorkspaceTabs(ws);
-    document.title = `Termove - ${initialTab.name}`; // TODO update with tab name change
+    document.title = `Termove - ${initialTab.name}`;
     getApi().setWindowInitStatus("wave-ready");
     globalStore.set(atoms.reinitVersion, globalStore.get(atoms.reinitVersion) + 1);
     globalStore.set(atoms.updaterStatusAtom, getApi().getUpdaterStatus());
@@ -230,14 +233,12 @@ async function initTermove(initOpts: TermoveInitOpts) {
     initGlobal(globalInitOpts);
     (window as any).globalAtoms = atoms;
 
-    // Init WPS event handlers on a window-scoped route so closing any individual tab keeps subscriptions alive
     const globalWS = initWshrpc(makeWindowRouteId(initOpts.windowId));
     registerTabRpcRoute(initOpts.tabId);
     ensureMountedTab(initOpts.tabId);
     (window as any).globalWS = globalWS;
     (window as any).TabRpcClient = TabRpcClient;
 
-    // Load required objects, config, and primary fonts in parallel before first render
     let fullConfig: FullConfigType = initOpts.fullConfig ?? null;
     let waveaiModeConfig: Record<string, AIModeConfigType> = null;
     const seededWindow = initOpts.waveWindow ? { ...initOpts.waveWindow, otype: "window" as const } : null;
@@ -275,7 +276,7 @@ async function initTermove(initOpts: TermoveInitOpts) {
             WOS.loadAndPinTermoveObject<Tab>(WOS.makeORef("tab", initOpts.tabId)),
             fullConfig ? Promise.resolve(fullConfig) : RpcApi.GetFullConfigCommand(TabRpcClient),
             RpcApi.GetTermoveAIModeConfigCommand(TabRpcClient),
-            primaryFontsReadyPromise ?? loadFonts(),
+            loadFonts(),
             ...preknownOtherTabLoads,
         ]);
         fullConfig = fetchedFullConfig;
@@ -299,7 +300,7 @@ async function initTermove(initOpts: TermoveInitOpts) {
             );
         }
         WOS.wpsSubscribeToObject(WOS.makeORef("workspace", waveWindow.workspaceid));
-        document.title = `Termove - ${initialTab.name}`; // TODO update with tab name change
+        document.title = `Termove - ${initialTab.name}`;
     } catch (e) {
         console.error("Failed initialization error", e);
         getApi().sendLog("Error in initialization (wave.ts, loading required objects) " + e.message + "\n" + e.stack);
@@ -390,7 +391,7 @@ async function initBuilder(initOpts: BuilderInitOpts) {
         import("@/builder/builder-app"),
         RpcApi.GetFullConfigCommand(TabRpcClient),
         RpcApi.GetTermoveAIModeConfigCommand(TabRpcClient),
-        primaryFontsReadyPromise ?? loadFonts(),
+        loadFonts(),
     ]);
     await loadMonaco();
     console.log("fullconfig", fullConfig);

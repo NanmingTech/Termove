@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.util.Base64
 import android.view.View
 import android.view.ViewGroup
+import android.view.accessibility.AccessibilityNodeInfo
 import android.webkit.WebView
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
@@ -15,10 +16,19 @@ import androidx.compose.ui.Modifier
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
+import dev.termove.android.remote.RelayClient
+import dev.termove.android.remote.RelayTask
+import dev.termove.android.terminal.TerminalWorkspace
 import dev.termove.android.terminal.TermoveRuntime
 import dev.termove.android.ui.FilesTransport
 import dev.termove.android.ui.FilesWorkspace
 import kotlinx.coroutines.runBlocking
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import okio.Buffer
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -237,6 +247,207 @@ class FilesIntegrationTest {
             assertTrue(folder.listFiles().orEmpty().none { it.name.endsWith(".part") })
         } finally {
             folder.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun relayFilesDraftAndParentFolderSurviveRotationAcrossExpandedLayoutAndSaveBothEdits() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val originalLanguage = AppLanguage.selection(context)
+        val hostRoot = File(context.cacheDir, "relay-draft-" + UUID.randomUUID().toString()).apply { mkdirs() }
+        val atlasDir = File(hostRoot, "Atlas").apply { mkdirs() }
+        val nestedDir = File(atlasDir, "nested").apply { mkdirs() }
+        val notesFile = File(atlasDir, "notes.txt").apply { writeText("HelloQA") }
+        File(nestedDir, "inside.txt").writeText("nested-marker\n")
+
+        fun nodes(): List<AccessibilityNodeInfo> {
+            fun visit(node: AccessibilityNodeInfo?): List<AccessibilityNodeInfo> =
+                if (node == null) emptyList()
+                else listOf(node) + (0 until node.childCount).flatMap { visit(node.getChild(it)) }
+            return visit(instrumentation.uiAutomation.rootInActiveWindow)
+        }
+
+        fun clickNode(label: String) {
+            val deadline = SystemClock.elapsedRealtime() + 25_000
+            while (SystemClock.elapsedRealtime() < deadline) {
+                val current = nodes()
+                var node =
+                    current.firstOrNull { it.contentDescription?.toString() == label }
+                        ?: current.firstOrNull { it.text?.toString() == label }
+                while (node != null) {
+                    if (node.isClickable && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                        instrumentation.waitForIdleSync()
+                        return
+                    }
+                    node = node.parent
+                }
+                SystemClock.sleep(100)
+            }
+            fail("Missing clickable UI element: $label")
+        }
+
+        try {
+            AppLanguage.select(context, "zh")
+            val runtime = TermoveRuntime(context).apply { prepare() }
+            val localEngine = FilesTransport(context, runtime)
+            val sessionId = "11111111-2222-3333-4444-555555555555"
+            val credential = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee." + "a".repeat(64)
+            val relayHttp =
+                OkHttpClient.Builder()
+                    .addInterceptor { chain ->
+                        val req = chain.request()
+                        val bodyBuffer = Buffer()
+                        req.body?.writeTo(bodyBuffer)
+                        val reqJson = JSONObject(bodyBuffer.readUtf8().ifBlank { "{}" })
+                        if (reqJson.optString("op") == "list" && reqJson.optString("path").isBlank()) {
+                            reqJson.put("path", nestedDir.path)
+                        }
+                        val respJson = runBlocking { localEngine.request(reqJson) }
+                        Response.Builder()
+                            .request(req)
+                            .protocol(Protocol.HTTP_1_1)
+                            .code(200)
+                            .message("OK")
+                            .body(respJson.toString().toResponseBody("application/json".toMediaType()))
+                            .build()
+                    }
+                    .build()
+            val relayClient = RelayClient("https://127.0.0.1:19443", credential, relayHttp)
+
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                var ws: TerminalWorkspace? = null
+                val wsDeadline = SystemClock.elapsedRealtime() + 30_000
+                while (ws == null && SystemClock.elapsedRealtime() < wsDeadline) {
+                    scenario.onActivity { ws = it.workspace }
+                    if (ws == null) SystemClock.sleep(100)
+                }
+                val activeWs = checkNotNull(ws) { "Workspace did not initialize" }
+                scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+                instrumentation.waitForIdleSync()
+
+                // Navigate through the real TermoveScreen -> RemoteConnectionsPage -> PersonalRelayPanel -> FilesWorkspace
+                clickNode("打开导航抽屉")
+                clickNode("远程连接")
+                val scrollDeadline = SystemClock.elapsedRealtime() + 25_000
+                while (SystemClock.elapsedRealtime() < scrollDeadline) {
+                    scrollDownTo("连接个人中继设备", ::nodes)
+                    if (
+                        nodes().any {
+                            it.isVisibleToUser &&
+                                (it.text?.toString() == "连接个人中继设备" ||
+                                    it.contentDescription?.toString() == "连接个人中继设备")
+                        }
+                    ) {
+                        break
+                    }
+                    SystemClock.sleep(100)
+                }
+                clickNode("连接个人中继设备")
+
+                scenario.onActivity {
+                    activeWs.relay.address = relayClient.origin
+                    activeWs.relay.client = relayClient
+                    val task = RelayTask(sessionId, "Takeover", true, "")
+                    activeWs.relay.tasks = listOf(task)
+                    activeWs.relay.selected = task
+                }
+                clickNode("文件")
+
+                // Starts in session's live cwd (Atlas/nested), then moves up to parent (Atlas)
+                awaitScript(
+                    scenario,
+                    "Array.from(document.querySelectorAll('.xfb-entry-name')).some(n => n.textContent === 'inside.txt')"
+                )
+                awaitScript(
+                    scenario,
+                    "(document.querySelector('button[aria-label=\"返回上级目录\"]').click(), true)"
+                )
+                awaitScript(
+                    scenario,
+                    "Array.from(document.querySelectorAll('.xfb-entry-name')).some(n => n.textContent === 'notes.txt')"
+                )
+
+                // Open notes.txt, enter edit mode, type first draft without saving
+                awaitScript(
+                    scenario,
+                    "(Array.from(document.querySelectorAll('button.xfb-entry')).find(b => b.getAttribute('aria-label') === 'notes.txt').click(), true)"
+                )
+                awaitScript(
+                    scenario,
+                    "(Array.from(document.querySelectorAll('.xfb-detailbar button')).find(b => b.textContent.trim() === '编辑').click(), true)"
+                )
+                awaitScript(scenario, "!!document.querySelector('textarea.xfb-editor')")
+                awaitScript(
+                    scenario,
+                    """
+                    (() => {
+                      const ta = document.querySelector('textarea.xfb-editor')
+                      ta.value = 'HelloQAROTATE1501'
+                      ta.dispatchEvent(new Event('input', { bubbles: true }))
+                      return true
+                    })()
+                    """.trimIndent()
+                )
+                assertEquals("HelloQA", notesFile.readText())
+
+                // Rotate to landscape (crosses 840dp expanded drawer threshold on phone display) and back to portrait
+                scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE }
+                awaitScript(
+                    scenario,
+                    "innerWidth > innerHeight && document.querySelector('.xfb-cwd')?.title?.endsWith('Atlas') && document.querySelector('textarea.xfb-editor')?.value === 'HelloQAROTATE1501'"
+                )
+                assertEquals("HelloQA", notesFile.readText())
+
+                scenario.onActivity { it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+                awaitScript(
+                    scenario,
+                    "document.querySelector('.xfb-cwd')?.title?.endsWith('Atlas') && document.querySelector('textarea.xfb-editor')?.value === 'HelloQAROTATE1501'"
+                )
+
+                // Also survive full Activity recreation without losing remote directory or unsaved draft
+                scenario.recreate()
+                awaitScript(
+                    scenario,
+                    "document.querySelector('.xfb-cwd')?.title?.endsWith('Atlas') && document.querySelector('textarea.xfb-editor')?.value === 'HelloQAROTATE1501'"
+                )
+                assertEquals("HelloQA", notesFile.readText())
+
+                // Continue editing second input and save with relay write confirmation
+                awaitScript(
+                    scenario,
+                    """
+                    (() => {
+                      const ta = document.querySelector('textarea.xfb-editor')
+                      ta.value = ta.value + '-CONTINUE'
+                      ta.dispatchEvent(new Event('input', { bubbles: true }))
+                      return true
+                    })()
+                    """.trimIndent()
+                )
+                assertEquals("HelloQA", notesFile.readText())
+                awaitScript(
+                    scenario,
+                    "(Array.from(document.querySelectorAll('.xfb-detailbar button')).find(b => b.textContent.trim() === '保存').click(), true)"
+                )
+                awaitScript(
+                    scenario,
+                    "(Array.from(document.querySelectorAll('.xfb-sheet button')).find(b => b.textContent.trim() === '确认执行').click(), true)"
+                )
+                awaitScript(
+                    scenario,
+                    "document.querySelector('.xfb-code')?.textContent?.includes('HelloQAROTATE1501-CONTINUE') === true"
+                )
+                assertEquals("HelloQAROTATE1501-CONTINUE", notesFile.readText())
+
+                scenario.onActivity {
+                    activeWs.relay.close()
+                    it.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                }
+            }
+        } finally {
+            AppLanguage.select(context, originalLanguage)
+            hostRoot.deleteRecursively()
         }
     }
 }

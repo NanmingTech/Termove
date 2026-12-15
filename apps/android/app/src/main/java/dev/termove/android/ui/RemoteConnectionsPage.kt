@@ -73,7 +73,10 @@ internal fun RemoteConnectionsPage(
     var help by rememberSaveable { mutableStateOf(false) }
     var remove by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
-    var relay by rememberSaveable { mutableStateOf(false) }
+    var relay by rememberSaveable { mutableStateOf(workspace.relay.panelOpen) }
+    LaunchedEffect(relay) {
+        if (relay) workspace.relay.panelOpen = true
+    }
     var relaySeed by rememberSaveable { mutableStateOf("") }
     var relaySeedNonce by rememberSaveable { mutableIntStateOf(0) }
     var showImport by rememberSaveable { mutableStateOf(false) }
@@ -98,6 +101,7 @@ internal fun RemoteConnectionsPage(
                 .onSuccess {
                     relaySeed = source
                     relaySeedNonce++
+                    workspace.relay.panelOpen = true
                     relay = true
                     editing = false
                     showImport = false
@@ -107,7 +111,8 @@ internal fun RemoteConnectionsPage(
                 .onFailure { error = it.message }
             return
         }
-        if (relay) workspace.relay.close()
+        if (relay || workspace.relay.panelOpen) workspace.relay.close()
+        workspace.relay.panelOpen = false
         relay = false
         runCatching { SessionLink.parse(source) }.onSuccess {
             startEditing(it); error = null; showImport = false; importText = ""
@@ -156,8 +161,9 @@ internal fun RemoteConnectionsPage(
             onTerminal()
         }.onFailure { error = it.message }
     }
-    if (relay) {
+    if (relay || workspace.relay.panelOpen) {
         PersonalRelayPanel(workspace, relaySeed, relaySeedNonce) {
+            workspace.relay.panelOpen = false
             relay = false
             relaySeed = ""
         }
@@ -198,7 +204,7 @@ internal fun RemoteConnectionsPage(
             }
             QuietButton(onClick = { startEditing(RemoteConnection()); error = null }) { Text(stringResource(R.string.mobile_add_connection)) }
             QuietButton(onClick = { showImport = !showImport }) { Text(stringResource(R.string.mobile_import_connection_link)) }
-            QuietButton(onClick = {relaySeed="";relay=true}) {Text(stringResource(R.string.mobile_connect_to_personal_relay))}
+            QuietButton(onClick = { relaySeed = ""; workspace.relay.panelOpen = true; relay = true }) { Text(stringResource(R.string.mobile_connect_to_personal_relay)) }
             if (showImport) {
                 RemoteField(uiResources.getString(R.string.mobile_termove_connection_link), importText) { importText = it }
                 QuietButton(onClick = { reviewLink(importText) }) { Text(stringResource(R.string.mobile_preview_connection)) }
