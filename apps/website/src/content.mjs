@@ -168,8 +168,8 @@ export const copy = {
   },
   macosReq: { en: 'macOS 12+ · Apple Silicon & Intel', zh: 'macOS 12+ · Apple 芯片与 Intel' },
   macosHint: {
-    en: 'Signed disk images (.dmg) for M1–M4 Macs and Intel Macs. Check “About This Mac” if unsure which chip you have.',
-    zh: '提供 Apple 芯片（M1–M4）与 Intel 双架构签名镜像；可在系统左上角「关于本机」确认芯片类型。',
+    en: 'Signed disk images (.dmg) for M1–M4 Macs and Intel Macs. Check “About This Mac” if unsure which chip you have. To upgrade from 0.4.0, quit Termove, download the DMG for your Mac and replace Termove in Applications.',
+    zh: '提供 Apple 芯片（M1–M4）与 Intel 双架构签名镜像，可在系统左上角「关于本机」确认芯片类型。从 0.4.0 升级时，请退出 Termove，下载对应的 DMG，打开后将 Termove 拖入「应用程序」并选择「替换」。',
   },
   windowsReq: { en: 'Windows 10 / 11 · 64-bit', zh: 'Windows 10 / 11 · 64 位系统' },
   windowsHint: {

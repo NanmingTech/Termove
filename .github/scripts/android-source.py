@@ -25,8 +25,10 @@ paths = [android + path for path in (
     'gradlew', 'gradlew.bat', 'gradle', 'gradle.properties', 'third-party', 'runtime', 'tools/prepare-runtime.py',
 )]
 has_helper = b'protocols/sessionhost' in tagged(android + 'tools/prepare-runtime.py')
-if b'protocols/git-ui' in tagged(android + 'app/build.gradle.kts'):
-    paths.append('protocols/git-ui')
+gradle = tagged(android + 'app/build.gradle.kts')
+for shared in ('protocols/git-ui', 'protocols/files-ui'):
+    if shared.encode() in gradle:
+        paths.append(shared)
 if has_helper:
     paths.extend(['protocols/sessionhost', 'LICENSE', 'NOTICE'])
 

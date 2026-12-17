@@ -59,8 +59,8 @@ def android(directory, env, commit, version):
     keystore = Path.home() / ".android/debug.keystore"
     if not keystore.is_file():
         raise ValueError("Install the existing distribution keystore in the Mac user's .android directory")
-    dirty = git("status", "--porcelain", "--untracked-files=all", "--", "apps/android", "protocols/sessionhost", "protocols/git-ui",
-                ":(exclude)**/*.md")
+    dirty = git("status", "--porcelain", "--untracked-files=all", "--", "apps/android",
+                "protocols/sessionhost", "protocols/git-ui", "protocols/files-ui", ":(exclude)**/*.md")
     if dirty:
         raise ValueError("Android source inputs differ from the source archive commit:\n" + dirty)
     apks = []
@@ -118,7 +118,8 @@ def build(target, bundle, version, commit):
                 if any(env.get(k) for k in signing):
                     if not all(env.get(k) for k in signing):
                         raise ValueError("Incomplete Developer ID signing or notarization configuration")
-                    cmd += ["--", "-c.forceCodeSigning=true", "-c.mac.type=distribution"]
+                    cmd += ["--", "-c.forceCodeSigning=true", "-c.mac.type=distribution",
+                            "-c.mac.hardenedRuntime=true", "-c.dmg.sign=true"]
                 else:
                     env["CSC_IDENTITY_AUTO_DISCOVERY"] = "false"
                     cmd += ["--", "-c.mac.identity=-"]
@@ -127,7 +128,11 @@ def build(target, bundle, version, commit):
                 if not env.get("SM_CODE_SIGNING_CERT_SHA1_HASH"):
                     raise ValueError("Windows signing is configured without a signing certificate selector")
                 cmd += ["--", "-c.forceCodeSigning=true"]
-            subprocess.run(cmd, cwd=DESKTOP, env=env, check=True)
+            if target == "mac" and env.get("CSC_LINK"):
+                from release_macos import signed_package
+                signed_package(cmd, DESKTOP, env, version)
+            else:
+                subprocess.run(cmd, cwd=DESKTOP, env=env, check=True)
             for name in filenames(target, version):
                 source = DESKTOP / ("dist" if name == "Termove-desktop-notices.zip" else "make") / name
                 shutil.copyfile(source, directory / name)

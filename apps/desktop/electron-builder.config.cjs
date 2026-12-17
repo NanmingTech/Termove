@@ -69,6 +69,11 @@ const config = {
         "dist/schema/**/*", // schema files for Monaco editor
     ],
     mac: {
+        // Keep the certificate fingerprint selected by the packager. Its default
+        // signer substitutes the full account name in the codesign arguments.
+        ...(process.env.CSC_KEYCHAIN && process.env.APPLE_KEYCHAIN_PROFILE
+            ? { sign: (options) => require("app-builder-lib/out/codeSign/macCodeSign").sign(options) }
+            : {}),
         target: [
             {
                 target: "zip",
