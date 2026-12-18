@@ -406,14 +406,11 @@ export function render({ language, distribution, screenshots, installerUrl = sto
           <p>${t('privacyIntro')}</p>
         </div>
         <div class="privacy-cards">
+          ${['Local', 'Secrets', 'Ai', 'Ssh', 'Relay', 'FirstOpen', 'Usage'].map(topic => `
           <article class="privacy-card">
-            <h3>${t('privacyFirstOpenTitle')}</h3>
-            <p>${t('firstOpenPrivacy')}</p>
-          </article>
-          <article class="privacy-card">
-            <h3>${t('privacyUsageTitle')}</h3>
-            <p>${t('usagePrivacy')}</p>
-          </article>
+            <h3>${t(`privacy${topic}Title`)}</h3>
+            <p>${t(`privacy${topic}`)}</p>
+          </article>`).join('')}
           <article class="privacy-card">
             <h3>${t('privacySiteTitle')}</h3>
             <p>${t('downloadPrivacy')} ${feedbackPrivacy(language)}</p>

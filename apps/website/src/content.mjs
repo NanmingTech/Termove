@@ -8,19 +8,44 @@ export const copy = {
   privacy: { en: 'Privacy policy', zh: '隐私政策' },
   privacyEyebrow: { en: 'TRANSPARENCY & DATA', zh: '数据与隐私透明' },
   privacyIntro: {
-    en: 'No account required. No terminal commands, file paths, SSH hosts or conversations are collected.',
-    zh: '无需注册账号。不采集任何终端命令、文件路径、SSH 主机地址或对话内容。',
+    en: 'The local terminal needs no account. Wanying Zhang publishes the Microsoft Store edition as an individual developer. Use the feedback form below to ask about access or deletion. Never include passwords, keys or private output.',
+    zh: '使用本机终端无需注册。Microsoft Store 版由个人开发者 Wanying Zhang 发布。如需查询或删除数据，请通过下方反馈表单联系，切勿附上密码、密钥或私人输出。',
+  },
+  privacyLocalTitle: { en: 'Desktop history and files', zh: '桌面端记录与文件' },
+  privacyLocal: {
+    en: 'To reopen work, Termove can keep tabs, paths, terminal output and AI chats in your local profile. Review them in the corresponding panels. Find the profile in Diagnostics and local data. The Store edition uses %USERPROFILE%\\.termove-store. Your shell can also save command history. Account permissions protect these files. They may contain readable secrets. Lock your account and use disk encryption. To clear a profile, quit the app, back up what you need and remove only that profile. Clear shell history separately.',
+    zh: '为方便继续工作，Termove 可在本机用户目录中保存标签、路径、终端输出和 AI 对话。可在相应面板回看，在「诊断与本地数据」查看位置。商店版使用 %USERPROFILE%\\.termove-store。Shell 还可能单独记录命令。这些文件依靠账号权限保护，可能含有明文机密。请锁定账号并开启磁盘加密。清理前退出应用、备份所需资料，只删除对应的应用数据。Shell 历史需另行清理。',
+  },
+  privacySecretsTitle: { en: 'Saved credentials', zh: '保存的凭据' },
+  privacySecrets: {
+    en: 'Desktop Secrets stores saved API keys and relay credentials in secrets.enc using Electron safeStorage. Protection depends on Windows DPAPI, macOS Keychain or the Linux keyring. Other programs running as you may have access. Without a Linux keyring the basic_text fallback offers no meaningful protection. Avoid saving secrets there or in plain text settings. Review and delete entries under Settings → Secrets. Manage SSH keys and external tool logins separately. Revoke compromised keys at their source.',
+    zh: '桌面端「凭据」通过 Electron safeStorage 将保存的 API 密钥和中继凭据写入 secrets.enc。保护依赖 Windows DPAPI、macOS 钥匙串或 Linux 密钥环。同一账号下的其他程序可能有权读取。Linux 缺少密钥环时，basic_text 回退方式无法有效保护凭据，请勿保存，也不要写进明文配置。在「设置 → 凭据」查看和删除条目。SSH 密钥和外部工具登录需分别管理，泄露后请在签发处撤销。',
+  },
+  privacyAiTitle: { en: 'When you ask AI', zh: '使用 AI 时' },
+  privacyAi: {
+    en: 'The model or tool you choose can receive prompts, conversation context, attachments, terminal output, paths, code and results of authorized tools to answer you. Remote providers also receive authentication data and apply their own retention rules. Verify the endpoint, use HTTPS for remote models and review context and permissions before sending. Cancel the task, sign out or remove the key to stop future use. Ask the provider to delete copies already sent.',
+    zh: '为回答问题，你选择的模型或工具可能收到提示词、对话上下文、附件、终端输出、路径、代码和获准调用的工具结果。远程服务商还会收到认证信息，按其规则保留数据。发送前核对接收地址、上下文和权限，远程模型请用 HTTPS。取消任务、退出登录或移除密钥可停止后续使用。已发送的副本需联系服务商删除。',
+  },
+  privacySshTitle: { en: 'SSH and file transfers', zh: 'SSH 与文件传输' },
+  privacySsh: {
+    en: 'When you connect, the selected host receives your username and authentication exchange, then your commands, input, paths and files you choose to transfer. SSH and SFTP encrypt traffic. Verify host fingerprints, including any jump host. The host can log activity. Check saved connections, disconnect and remove unused entries. Revoke access on the server. Disconnecting leaves persistent tasks running. End them on the host to stop them.',
+    zh: '连接时，所选主机接收用户名和认证信息，随后接收命令、输入、路径及你选择传输的文件。SSH 和 SFTP 加密传输，请核对主机及跳板机指纹。主机可能记录活动。可查看已保存的连接，断开并移除不用的条目，在服务器上撤销权限。断开后持久任务仍会运行，要停止请在主机上结束任务。',
+  },
+  privacyRelayTitle: { en: 'Personal relay and shared sessions', zh: '个人中继与共享会话' },
+  privacyRelay: {
+    en: 'A paired device presents a credential to your relay. To preview or control the host it can exchange session details, screen output, input, file contents and Git changes. Verify the HTTPS address. TLS protects traffic to the endpoint. A proxy terminating TLS can read it. Each device credential grants access to the host account. Use only trusted devices and relays. Approved guests can see shared output and controllers can run commands. On the host, open Sessions → Manage relay devices to review or revoke a device. Revoke guest invitations separately. Deleting local credentials alone leaves other copies valid.',
+    zh: '配对设备向你指定的中继出示凭据，预览或接管主机时可交换会话信息、屏幕输出、输入、文件内容和 Git 变更。请核对 HTTPS 地址。TLS 保护到接收端的传输，终止 TLS 的代理可读取内容。设备凭据授予主机账号权限，请只用可信的设备和中继。获准访客能看到共享输出，控制者能运行命令。在主机「会话 → 管理中继设备」核对或撤销设备，访客邀请需另行撤销。仅删除本地凭据不会使其他副本失效。',
   },
   privacyFirstOpenTitle: { en: 'First-open counter', zh: '首次打开计数' },
-  privacyUsageTitle: { en: 'Opt-in usage totals', zh: '可选功能统计' },
+  privacyUsageTitle: { en: 'Opt-in usage totals', zh: '自愿加入使用统计' },
   privacySiteTitle: { en: 'Website & feedback', zh: '官网统计与反馈' },
-  firstOpenPrivacy: {
-    en: 'Starting with 0.1.1, Termove sends Nanming Tech the platform, app version and edition once on first use of a new installation. Our website uses Cloudflare to receive the request and count first opens by day. The counter stores no IP address, account, device identifier or terminal content. Network providers process connection information such as IP addresses to deliver the request. On desktop the counter follows your usage statistics preference. Contact Nanming Tech using the feedback form below.',
-    zh: '从 0.1.1 起，新安装的 Termove 在首次使用时向南溟科技发送平台、应用版本和发行版。官网通过 Cloudflare 接收请求，按日统计首次打开次数。计数记录不保存 IP 地址、账号、设备标识或终端内容。网络服务商在传输请求时会处理 IP 地址等连接信息。桌面端遵循使用统计设置。如需联系南溟科技，请使用下方的反馈表单。',
+  privacyFirstOpen: {
+    en: 'Usage statistics are off by default for new Microsoft Store profiles. The same default applies to new Windows, macOS and Linux profiles in builds with this change. Older downloads may have this option preselected. Only if enabled at setup does desktop send a first-open count. Android counts first use independently. Since 0.1.1 the counter sends platform, version and edition to the Termove website over HTTPS. We use Cloudflare to count first opens by day. Network providers process IP addresses for delivery. The counter stores no IP address, account, device ID or terminal content.',
+    zh: 'Microsoft Store 版新配置默认不勾选使用统计。采用此设置的 Windows、macOS 和 Linux 版本一致，旧安装包可能已预选。桌面端只有在首次设置时开启才上报首次打开，安卓独立计数。从 0.1.1 起，计数请求通过 HTTPS 向 Termove 官网发送平台、版本和发行版。官网通过 Cloudflare 按日统计首次打开次数。网络服务商为传输请求会处理 IP 地址。计数记录不保存 IP 地址、账号、设备标识或终端内容。',
   },
-  usagePrivacy: {
-    en: 'When usage statistics are enabled, Nanming Tech also receives daily foreground and active time and counters for terminal, SSH, files and AI, with platform, app version, edition and a random installation ID. We use these totals to see how features are used over time. The ID applies to one installation or desktop profile. Commands, file paths, host addresses and conversations are excluded. Desktop uses the usage statistics setting. Android users can opt in under Settings. Turning it off clears pending usage data and the local ID. The website processes reports through Cloudflare Analytics Engine.',
-    zh: '启用使用统计后，南溟科技还会收到按天汇总的前台时长、活跃时长和终端、SSH、文件、AI 的功能计数，以及平台、版本、发行版和随机安装编号，用于了解功能在一段时间内的使用情况。编号对应一次安装或一个桌面配置，不关联账号。上报不含命令正文、文件路径、连接地址和对话。桌面沿用使用统计开关；安卓可在设置中开启。关闭后会清除本机待发送的使用统计和随机编号。官网使用 Cloudflare Analytics Engine 处理报表。',
+  privacyUsage: {
+    en: 'If you opt in, the publisher receives daily foreground, active and AI time, feature and command counts, platform, version, edition and a random ID per installation or profile over HTTPS via the website and Cloudflare Analytics Engine. These totals help us understand usage and exclude commands, paths, host addresses and conversations. Check telemetry:enabled in desktop settings.json and set it to false to stop. On Android use Settings. Turning it off clears pending usage and the local ID. Previously delivered reports and local diagnostic records may remain.',
+    zh: '开启后，应用通过 HTTPS 上报，发布者通过官网和 Cloudflare Analytics Engine 接收按日汇总的前台、活跃及 AI 时长、功能及命令次数、平台、版本、发行版和每次安装或每份配置的随机编号，用于了解使用情况。汇总不含命令正文、路径、主机地址和对话。在桌面端 settings.json 查看 telemetry:enabled，设为 false 即可关闭。安卓在设置中操作。关闭后会清除待发送的使用统计和本地编号，已送达的报告和本机诊断记录可能仍会保留。',
   },
   sourceCode: { en: 'Source code', zh: '源代码' },
   skip: { en: 'Skip to content', zh: '跳到正文' },

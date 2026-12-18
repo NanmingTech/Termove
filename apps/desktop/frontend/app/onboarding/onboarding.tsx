@@ -1,6 +1,7 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { Publisher } from "@/app/publisher";
 import { useUiText } from "@/app/store/ui-language";
 import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
@@ -89,12 +90,13 @@ const InitPage = ({
                         </div>
                         <div className="flex flex-col items-start gap-1 flex-1">
                             <div className="text-secondary leading-5">
-                                {t("Share usage time and feature counts with Nanming Tech using a random installation ID.", "允许使用随机安装标识向 Nanming Tech 分享使用时长和功能计数。")}
+                                {t(`Share a first-open count, usage time and feature counts with ${Publisher}. Usage totals include a random installation ID.`,
+                                    `向 ${Publisher} 分享首次打开次数、使用时长和功能计数。使用汇总包含随机安装标识。`)}
                                 <br />
                                 <a
                                     className="text-secondary! hover:underline!"
                                     target="_blank"
-                                    href="https://termove.nanmingtech.com/#privacy"
+                                    href={t("https://termove.nanmingtech.com/#privacy", "https://termove.nanmingtech.com/zh#privacy")}
                                     rel="noopener"
                                 >
                                     {t("Termove privacy policy", "Termove 隐私政策")}

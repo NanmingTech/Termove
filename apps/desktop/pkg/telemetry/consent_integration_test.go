@@ -28,7 +28,7 @@ func TestConsentControlsOutgoingRequests(t *testing.T) {
 	// Each mode gets its own process because the product caches its database and settings watcher.
 	root := os.Getenv("TERMOVE_CONSENT_TEST_PROFILE")
 	if root == "" {
-		for _, mode := range []string{"release-allow", "release-deny", "dev-allow", "dev-deny"} {
+		for _, mode := range []string{"release-default", "release-allow", "release-deny", "dev-allow", "dev-deny"} {
 			t.Run(mode, func(t *testing.T) {
 				child := exec.Command(os.Args[0], "-test.run=^TestConsentControlsOutgoingRequests$")
 				child.Env = append(os.Environ(), "TERMOVE_CONSENT_TEST_PROFILE="+t.TempDir(), "TERMOVE_CONSENT_TEST_MODE="+mode)
@@ -44,9 +44,11 @@ func TestConsentControlsOutgoingRequests(t *testing.T) {
 	if strings.HasPrefix(mode, "dev") {
 		wavebase.Dev_VarCache = "1"
 	}
-	config, _ := json.Marshal(map[string]bool{"telemetry:enabled": strings.HasSuffix(mode, "allow")})
-	if err := os.WriteFile(filepath.Join(root, "settings.json"), config, 0600); err != nil {
-		t.Fatal(err)
+	if mode != "release-default" {
+		config, _ := json.Marshal(map[string]bool{"telemetry:enabled": strings.HasSuffix(mode, "allow")})
+		if err := os.WriteFile(filepath.Join(root, "settings.json"), config, 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := wavebase.EnsureTermoveDBDir(); err != nil {
 		t.Fatal(err)

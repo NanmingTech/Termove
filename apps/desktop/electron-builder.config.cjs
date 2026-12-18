@@ -2,6 +2,7 @@ const pkg = require("./package.json");
 const fs = require("fs");
 const path = require("path");
 
+const storePublisher = process.env.RENDERER_VITE_STORE_PUBLISHER;
 const windowsShouldSign = !!process.env.SM_CODE_SIGNING_CERT_SHA1_HASH;
 const defaultUpdateUrl = "https://github.com/NanmingTech/Termove-Releases/releases/latest/download";
 
@@ -33,6 +34,12 @@ function getPublishConfig() {
  */
 const config = {
     appId: pkg.build.appId,
+    ...(storePublisher && {
+        extraMetadata: {
+            author: { name: storePublisher, email: null },
+            description: `Cross-device AI terminal by ${storePublisher}`,
+        },
+    }),
     productName: pkg.productName,
     executableName: pkg.productName,
     artifactName: "${productName}-${platform}-${arch}-${version}.${ext}",

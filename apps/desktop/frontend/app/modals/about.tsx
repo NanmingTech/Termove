@@ -1,6 +1,7 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { Publisher } from "@/app/publisher";
 import Logo from "@/app/asset/logo.svg";
 import { OnboardingGradientBg } from "@/app/onboarding/onboarding-common";
 import { atoms, getApi } from "@/app/store/global";
@@ -81,9 +82,9 @@ const AboutModalV = ({ versionString, updaterChannel, onClose }: AboutModalVProp
                     </a>
                 </div>
                 <div className="items-center gap-4 self-stretch w-full text-center">
-                    <a className="text-accent" href="https://termove.nanmingtech.com/#privacy" target="_blank" rel="noopener">{t("Privacy Policy", "隐私政策")}</a>
+                    <a className="text-accent" href={t("https://termove.nanmingtech.com/#privacy", "https://termove.nanmingtech.com/zh#privacy")} target="_blank" rel="noopener">{t("Privacy Policy", "隐私政策")}</a>
                     <br />
-                    {t("Termove is maintained by Nanming Tech.", "Termove 由 Nanming Tech 维护。")}<br />
+                    {t(`Published by ${Publisher}.`, `发布者为 ${Publisher}。`)}<br />
                     {t("Built on Wave Terminal, © Command Line Inc.", "基于 Wave Terminal，© Command Line Inc.")}
                 </div>
             </div>

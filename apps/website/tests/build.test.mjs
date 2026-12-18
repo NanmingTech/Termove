@@ -16,6 +16,21 @@ const international = await build('international', temp);
 const domestic = await build('domestic', temp);
 test.after(() => rm(temp, { recursive: true, force: true }));
 
+test('both sites disclose desktop data flows and consent at the Store privacy anchors', async () => {
+  for (const dir of [international, domestic]) {
+    for (const file of ['index.html', 'zh.html']) {
+      const html = await readFile(join(dir, file), 'utf8');
+      const policy = html.match(/<section id="privacy"[\s\S]*?<\/section>/)?.[0];
+      const terms = file === 'index.html'
+        ? ['off by default', 'shell history', 'remote models', 'host fingerprints', 'Manage relay devices', 'revoke']
+        : ['默认不勾选', 'Shell 历史', '远程模型', '跳板机指纹', '管理中继设备', '撤销'];
+      for (const term of [...terms, 'Wanying Zhang', '.termove-store', 'secrets.enc', 'DPAPI', 'HTTPS', 'SFTP', 'telemetry:enabled', 'false']) {
+        assert.ok(policy?.includes(term), `Missing ${term} in ${file}`);
+      }
+    }
+  }
+});
+
 test('each language has real local navigation, complete images, and platform-specific release downloads', async () => {
   for (const dir of [international, domestic]) {
     for (const file of ['index.html', 'zh.html']) {

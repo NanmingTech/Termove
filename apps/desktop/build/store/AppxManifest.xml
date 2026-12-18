@@ -7,7 +7,7 @@
               ProcessorArchitecture="x64" Version="@VERSION@" />
     <Properties>
         <DisplayName>Termove</DisplayName>
-        <PublisherDisplayName>NanmingTech</PublisherDisplayName>
+        <PublisherDisplayName>Wanying Zhang</PublisherDisplayName>
         <Logo>Assets\StoreLogo.png</Logo>
     </Properties>
     <Dependencies>

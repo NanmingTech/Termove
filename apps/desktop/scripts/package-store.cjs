@@ -22,7 +22,10 @@ async function build() {
     const { version } = require("../package.json");
     const identity = packageVersion(version);
     const makeappx = process.env.MAKEAPPX || "makeappx.exe";
-    const env = { ...process.env, CSC_IDENTITY_AUTO_DISCOVERY: "false" };
+    const template = fs.readFileSync("build/store/AppxManifest.xml", "utf8");
+    const publisher = template.match(/<PublisherDisplayName>([^<&]+)<\/PublisherDisplayName>/)?.[1].trim();
+    if (!publisher) throw new Error("Missing Store publisher display name");
+    const env = { ...process.env, RENDERER_VITE_STORE_PUBLISHER: publisher, CSC_IDENTITY_AUTO_DISCOVERY: "false" };
     for (const key of ["SM_CODE_SIGNING_CERT_SHA1_HASH", "CSC_LINK", "WIN_CSC_LINK"]) delete env[key];
     execFileSync("task", ["package", "--", "--win", "dir", "--x64", "-c.directories.output=make/store"], {
         env,
@@ -41,7 +44,6 @@ async function build() {
         if (!fs.statSync(path.join(dir, file)).size) throw new Error("Empty " + file);
     }
     fs.rmSync(path.join(dir, "resources/app-update.yml"), { force: true });
-    const template = fs.readFileSync("build/store/AppxManifest.xml", "utf8");
     fs.writeFileSync(path.join(dir, "AppxManifest.xml"), template.replace("@VERSION@", identity));
     fs.mkdirSync(path.join(dir, "Assets"), { recursive: true });
     for (const [name, size] of [["StoreLogo", 50], ["Square44x44Logo", 44], ["Square150x150Logo", 150]]) {

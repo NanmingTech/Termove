@@ -43,6 +43,8 @@ Alienware 在原生 Windows PowerShell 运行 `python scripts/local-release.py b
 
 ## Microsoft Store 单独打包
 
+送审前，先在 Partner Center 的产品身份页核对显示名 **Wanying Zhang**、包名 `NanmingTech.Termove` 和发布者 `CN=C2791737-27AD-47EE-9FCB-D91C71B98D0E`。个人改名审核未完成或任何一项不一致时暂缓上传。仅显示名调整时，在 [AppxManifest.xml](build/store/AppxManifest.xml) 核准 `PublisherDisplayName` 后重跑下方命令。脚本从清单取署名，随这次打包传给欢迎页、关于、帮助、Windows 文件属性和组件清单。复用本机 npm、Go 依赖缓存即可，无需改官网包或切换更新源。
+
 在 Alienware 原生 Windows x64 上，使用包含 `apps/desktop` 和整个 `protocols` 的独立构建目录。沿用上面的 Windows 工具，另需 Windows SDK 的 x64 MakeAppx。将它放进 PATH，或把当前 PowerShell 的 `$env:MAKEAPPX` 设为其完整路径。在仓库根目录运行下列命令。底层 `task package` 会清空桌面端的 `make` 和 `dist`，先保存此前需要的产物。
 
 ```powershell
@@ -51,6 +53,8 @@ try {
     node scripts/package-store.cjs
     if ($LASTEXITCODE) { throw 'MSIX build failed' }
     Get-FileHash make/store/*.msix -Algorithm SHA256
+    (Get-Item make/store/win-unpacked/Termove.exe).VersionInfo.CompanyName
+    ([xml](Get-Content -Raw make/store/win-unpacked/AppxManifest.xml)).Package.Properties.PublisherDisplayName
 } finally { Pop-Location }
 ```
 

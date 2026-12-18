@@ -272,6 +272,7 @@ declare interface WindowEventMap {
 
 // import.meta.glob — provided by Vite at build time
 interface ImportMeta {
+    readonly env: { readonly RENDERER_VITE_STORE_PUBLISHER?: string };
     glob<T = Record<string, unknown>>(
         pattern: string | string[],
         options?: { eager?: boolean; import?: string; query?: string | Record<string, string> }

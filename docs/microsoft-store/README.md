@@ -6,7 +6,8 @@ Windows PC x64 · 0.4.1 · [构建与本机验证](../../apps/desktop/RELEASES.m
 
 | 字段 / Field | 值 / Value |
 |---|---|
-| Name · Publisher display name | Termove · NanmingTech |
+| Name · Publisher display name | Termove · Wanying Zhang |
+| 账号类型 / Account type | 个人开发者 / Individual developer |
 | Package identity | `NanmingTech.Termove` · `CN=C2791737-27AD-47EE-9FCB-D91C71B98D0E` |
 | Store ID | [9NNKQWKQX5Z7](https://apps.microsoft.com/detail/9NNKQWKQX5Z7)（获批后验证 / verify after publication） |
 | 类型与分类 / Type and category | 应用 → 开发人员工具 / App → Developer tools |
@@ -15,8 +16,10 @@ Windows PC x64 · 0.4.1 · [构建与本机验证](../../apps/desktop/RELEASES.m
 | 产品主页 / Website | [简体中文](https://termove.nanmingtech.com/zh) · [English](https://termove.nanmingtech.com/) |
 | 隐私 / Privacy | [简体中文](https://termove.nanmingtech.com/zh#privacy) · [English](https://termove.nanmingtech.com/#privacy) |
 | 支持与举报 / Support and reports | [官网反馈](https://termove.nanmingtech.com/zh#feedback) · [Website feedback](https://termove.nanmingtech.com/#feedback) |
-| 版权与许可 / Copyright and license | © 2026 Nanming Tech. Based on Wave Terminal © Command Line Inc. [Apache-2.0](../../apps/desktop/LICENSE) · [NOTICE](../../apps/desktop/NOTICE) · [Acknowledgements](../../apps/desktop/ACKNOWLEDGEMENTS.md) |
+| 版权与许可 / Copyright and license | © 2026 Wanying Zhang. Based on Wave Terminal © Command Line Inc. [Apache-2.0](../../apps/desktop/LICENSE) · [NOTICE](../../apps/desktop/NOTICE) · [Acknowledgements](../../apps/desktop/ACKNOWLEDGEMENTS.md) |
 | 商店图标 / Store tile | [300 × 300 PNG](termove-300.png)，两种语言共用 / both languages |
+
+**送审前 / Before submission**　等待产品身份页的显示名与包内 Wanying Zhang 完全一致，核对包名和 CN，确认两条公开隐私链接已展示新版内容。请使用[未签名原件及其校验值](wack.md)，重打后重新核对并复测。Wait for the product identity page to match Wanying Zhang exactly. Verify the package name and CN, both live privacy pages and the unsigned package hash. Recheck any rebuild. [Open certification risks](review.md#政策核对--policy-review)
 
 ## 官网切换清单 / Website activation checklist
 
@@ -36,7 +39,7 @@ Keep `storeInstallerUrl` at `null` until the free package is approved and availa
 
 ### 详细描述
 
-Termove 是一款开源终端。本机终端可离线使用，无需注册。Git 面板需要安装 Git，远程连接需要你有权访问的主机和网络。可选的 AI 会话使用实时生成式 AI，需要自行配置服务或工具，第三方可能收费。
+Termove 是由个人开发者 Wanying Zhang 发布的开源终端。本机终端可离线使用，无需注册。Git 面板需要安装 Git，远程连接需要你有权访问的主机和网络。可选的 AI 会话使用实时生成式 AI，需要自行配置服务或工具，第三方可能收费。
 
 在同一窗口里，你可以一边运行命令，一边查看项目目录、预览 Markdown、暂存文件并检查差异。为不同项目保存工作区，重开应用后继续使用原来的标签和布局。
 
@@ -57,7 +60,7 @@ Termove 是一款开源终端。本机终端可离线使用，无需注册。Git
 
 **搜索词**　终端、命令行、持久会话、跨设备、SSH、文件传输、版本控制
 
-**此版本的新功能**　首次提供 Windows x64 商店安装包。应用通过 Microsoft Store 更新，保留独立的工作区和设置。
+**此版本的新功能**　首次提供 Windows x64 商店安装包。使用统计默认关闭。应用通过 Microsoft Store 更新，保留独立的工作区和设置。
 
 ## English · en-US
 
@@ -67,7 +70,7 @@ Run PowerShell, browse files and review Git changes in one workspace. Leave a ta
 
 ### Description
 
-Termove is an open-source terminal. Local shells work offline without an account. The Git panel requires Git. Remote access needs a network and a host you can use. Optional live generative AI uses a provider or tool you configure. Third-party charges may apply.
+Termove is an open-source terminal published by individual developer Wanying Zhang. Local shells work offline without an account. The Git panel requires Git. Remote access needs a network and a host you can use. Optional live generative AI uses a provider or tool you configure. Third-party charges may apply.
 
 Run a command beside your project files, preview a README, stage changes and read the diff in the same window. Save separate workspaces for your projects and reopen their tabs and layouts.
 
@@ -88,7 +91,7 @@ Microsoft Store manages updates. The Store edition keeps separate workspaces and
 
 **Search terms**　terminal, command line, persistent sessions, cross-device, SSH, file transfer, version control
 
-**What's new**　First Windows x64 Store package. Microsoft Store manages updates. Workspaces and settings are separate from the website edition.
+**What's new**　First Windows x64 Store package. Usage statistics are off by default. Microsoft Store manages updates. Workspaces and settings are separate from the website edition.
 
 ## 桌面截图与图注 / Desktop screenshots and captions
 

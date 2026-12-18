@@ -1,6 +1,7 @@
 """Collect third-party notices from the dependency versions used by task package."""
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -61,5 +62,6 @@ with zipfile.ZipFile(args.output, 'w', zipfile.ZIP_DEFLATED) as archive:
         notices(archive, directory, 'Go/' + spec)
         index.append(spec)
 
-    archive.writestr('COMPONENTS.txt', 'Termove desktop by Nanming Tech\nBased on Wave Terminal by Command Line Inc.\n\n'
+    publisher = os.environ.get('RENDERER_VITE_STORE_PUBLISHER', 'Nanming Tech')
+    archive.writestr('COMPONENTS.txt', f'Termove desktop by {publisher}\nBased on Wave Terminal by Command Line Inc.\n\n'
                      + '\n'.join(index) + '\n')

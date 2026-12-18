@@ -1,6 +1,7 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { Publisher } from "@/app/publisher";
 import { CurrentOnboardingVersion } from "@/app/onboarding/onboarding-common";
 import { getBlockMetaKeyAtom } from "@/app/store/global";
 import { uiTextForGetter, useIsUiChinese } from "@/app/store/ui-language";
@@ -51,8 +52,8 @@ const topics = [
         "release",
         "Release notes",
         "发布说明",
-        "This installation is maintained by Nanming Tech and is based on Wave Terminal. See the Termove release archive for changes published with each version.",
-        "此版本由南溟科技（Nanming Tech）维护，基于 Wave Terminal 构建。各发布版本的变更可在 Termove 发布记录中查看。",
+        `Published by ${Publisher}. Based on Wave Terminal. See the Termove release archive for changes published with each version.`,
+        `此版本由 ${Publisher} 发布，基于 Wave Terminal 构建。各发布版本的变更可在 Termove 发布记录中查看。`,
     ],
 ] as const;
 
