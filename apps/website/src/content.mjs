@@ -149,7 +149,7 @@ export const copy = {
     zh: `Termove ${tag} 桌面端与安卓统一正式版本。免费下载使用，无需注册账号。`,
   },
   downloadMetaShort: {
-    en: 'Signed release packages & SHA-256 checksums on GitHub · Server counts package downloads without storing IP addresses or using cookies.',
+    en: 'SHA-256 checksums and open source notices on GitHub · Server counts package downloads without storing IP addresses or using cookies.',
     zh: 'GitHub 发布页提供完整 SHA-256 校验值与开源说明 · 下载仅按安装包做匿名计数，不保存 IP 地址，不使用 cookie。',
   },
   downloadPrivacy: {
@@ -173,9 +173,17 @@ export const copy = {
   },
   windowsReq: { en: 'Windows 10 / 11 · 64-bit', zh: 'Windows 10 / 11 · 64 位系统' },
   windowsHint: {
-    en: 'Standard 64-bit Windows installer (.exe) with PowerShell, WSL, SSH, SFTP and persistent session support.',
-    zh: '64 位桌面安装程序（.exe），支持本地 PowerShell / WSL、SSH、远程文件与跨设备会话。',
+    en: 'The EXE and MSI are unsigned. If Microsoft Defender SmartScreen warns you, choose “More info” → “Run anyway” only if you trust the source and the SHA-256 matches.',
+    zh: 'EXE 和 MSI 均无代码签名，安装时可能弹出 SmartScreen「Windows 已保护你的电脑」。确认来源可信且 SHA-256 一致后，才可点击「更多信息」→「仍要运行」。',
   },
+  windowsVerify: { en: 'Verify your download with SHA-256', zh: '用 SHA-256 校验下载的文件' },
+  windowsVerifySteps: {
+    en: 'Open PowerShell in the download folder. Run the command for your file and compare the entire Hash value below, ignoring case. If it differs, do not run the file.',
+    zh: '在下载目录打开 PowerShell，运行对应命令，逐位核对输出中的 Hash 与下方校验值（不区分大小写）。不一致时请勿运行安装包。',
+  },
+  storeInstaller: { en: 'Web Installer', zh: '下载网页安装器' },
+  storeListing: { en: 'View in Store', zh: '查看商店页面' },
+  windowsFallback: { en: 'Other downloads', zh: '备用下载' },
   linuxReq: { en: '64-bit Linux · AppImage & DEB', zh: '64 位 Linux · AppImage 与 DEB' },
   linuxHint: {
     en: 'Choose portable AppImage for any x86_64 distro, or DEB package for Ubuntu and Debian.',

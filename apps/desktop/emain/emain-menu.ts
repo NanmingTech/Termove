@@ -193,6 +193,7 @@ function makeAppMenuItems(webContents: electron.WebContents, chinese: boolean): 
         },
         {
             label: chinese ? "检查更新" : "Check for Updates",
+            visible: !process.windowsStore,
             click: () => {
                 fireAndForget(() => updater?.checkForUpdates(true));
             },

@@ -215,10 +215,13 @@ export class Updater {
 }
 
 export function getResolvedUpdateChannel(): string {
+    if (process.windowsStore) return "Microsoft Store";
     return isDev() ? "dev" : (autoUpdater.channel ?? "latest");
 }
 
-ipcMain.on("install-app-update", () => fireAndForget(updater?.promptToInstallUpdate.bind(updater)));
+ipcMain.on("install-app-update", () => {
+    if (updater) fireAndForget(() => updater.promptToInstallUpdate());
+});
 ipcMain.on("get-app-update-status", (event) => {
     event.returnValue = updater?.status;
 });
@@ -232,6 +235,10 @@ let autoUpdateLock = false;
  * Configures the auto-updater based on the user's preference
  */
 export async function configureAutoUpdater() {
+    if (process.windowsStore) {
+        console.log("Updates managed by Microsoft Store");
+        return;
+    }
     if (isDev()) {
         console.log("skipping auto-updater in dev mode");
         return;

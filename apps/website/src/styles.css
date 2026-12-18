@@ -680,6 +680,18 @@ pre {
   font-size: .8125rem;
   line-height: 1.55;
 }
+.windows-fallback, .windows-verify { font-size: .8125rem; }
+.windows-verify { margin-top: var(--space-inline); }
+.windows-verify summary { cursor: pointer; width: fit-content; color: var(--accent); }
+.windows-verify p, .windows-verify code { margin-top: var(--space-inline); }
+.windows-verify code, .windows-verify samp {
+  display: block;
+  user-select: all;
+  font-family: var(--font-mono);
+  font-size: .75rem;
+  overflow-wrap: anywhere;
+}
+.windows-verify samp { margin-top: var(--space-unit); color: var(--text); }
 .downloads-trust {
   display: flex;
   align-items: center;

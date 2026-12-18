@@ -44,6 +44,8 @@ const TermoveDataHomeVarName = "TERMOVE_DATA_HOME";
 const TermoveHomeVarName = "TERMOVE_HOME";
 
 const home = app.getPath("home");
+// Keep the Windows socket path short and outside MSIX's AppData redirection.
+const storeRoot = process.windowsStore ? path.join(home, ".termove-store") : null;
 const appData = app.getPath("appData");
 const configRoot = process.env.XDG_CONFIG_HOME || path.join(home, ".config");
 
@@ -104,13 +106,19 @@ function migrateInstallation() {
 
 // An explicit profile and data/config home are also used for isolated desktop runs.
 try {
-    migrateInstallation();
+    if (storeRoot) {
+        const profile = ensurePathExists(path.join(storeRoot, "electron"));
+        app.setPath("userData", profile);
+        app.setPath("sessionData", profile);
+    } else {
+        migrateInstallation();
+    }
 } catch (error) {
     dialog.showErrorBox("Termove · Profile migration", String(error));
     app.exit(1);
     throw error;
 }
-if (!app.commandLine.hasSwitch("user-data-dir")) {
+if (!storeRoot && !app.commandLine.hasSwitch("user-data-dir")) {
     const nested = path.join(appData, "termove", "electron");
     if (existsSync(nested) && !existsSync(path.join(appData, profileName, "Preferences"))) {
         app.setPath("userData", nested);
@@ -180,6 +188,7 @@ function ensurePathExists(path: string): string {
  * @returns The path where configurations should be stored.
  */
 function getTermoveConfigDir(): string {
+    if (storeRoot) return ensurePathExists(path.join(storeRoot, "config"));
     // If the Termove home directory exists, use it for backwards compatibility
     const waveHomeDir = getTermoveHomeDir();
     if (waveHomeDir) {
@@ -206,6 +215,7 @@ function getTermoveConfigDir(): string {
  * @returns The path where data should be stored.
  */
 function getTermoveDataDir(): string {
+    if (storeRoot) return ensurePathExists(path.join(storeRoot, "data"));
     // If the Termove home directory exists, use it for backwards compatibility
     const waveHomeDir = getTermoveHomeDir();
     if (waveHomeDir) {

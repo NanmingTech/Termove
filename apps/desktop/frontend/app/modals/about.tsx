@@ -3,7 +3,7 @@
 
 import Logo from "@/app/asset/logo.svg";
 import { OnboardingGradientBg } from "@/app/onboarding/onboarding-common";
-import { atoms } from "@/app/store/global";
+import { atoms, getApi } from "@/app/store/global";
 import { useUiText } from "@/app/store/ui-language";
 import { modalsModel } from "@/app/store/modalmodel";
 import { RpcApi } from "@/app/store/wshclientapi";
@@ -37,6 +37,14 @@ const AboutModalV = ({ versionString, updaterChannel, onClose }: AboutModalVProp
                     {t("Client version", "客户端版本")} {versionString}
                     <br />
                     {t("Update channel", "更新渠道")} · {updaterChannel}
+                    {updaterChannel === "Microsoft Store" && (
+                        <p className="mt-2 text-sm">
+                            {t(
+                                "Your Store workspaces and settings are in %USERPROFILE%\\.termove-store. Open the website edition for your original workspaces, or reconnect to a running session in Cross-device sessions.",
+                                "商店版的工作区和设置保存在 %USERPROFILE%\\.termove-store。原工作区请用官网版打开。仍在运行的持久会话可从「跨设备会话」接续。"
+                            )}
+                        </p>
+                    )}
                 </div>
                 <div className="grid grid-cols-2 gap-[10px] self-stretch w-full">
                     <a
@@ -88,7 +96,9 @@ AboutModalV.displayName = "AboutModalV";
 const AboutModal = () => {
     const fullConfig = useAtomValue(atoms.fullConfigAtom);
     const versionString = `${fullConfig?.version ?? ""} (${isDev() ? "dev-" : ""}${fullConfig?.buildtime ?? ""})`;
-    const updaterChannel = fullConfig?.settings?.["autoupdate:channel"] ?? "latest";
+    const updaterChannel = getApi().getUpdaterChannel() === "Microsoft Store"
+        ? "Microsoft Store"
+        : fullConfig?.settings?.["autoupdate:channel"] ?? "latest";
 
     useEffect(() => {
         fireAndForget(async () => {

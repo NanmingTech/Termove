@@ -3,6 +3,11 @@ export const siteOrigin = 'https://termove.nanmingtech.com';
 export const repository = 'NanmingTech/Termove-Releases';
 export const sourceRepository = 'https://github.com/NanmingTech/Termove';
 export const tag = 'v0.4.1';
+// Keep the full filenames so a release bump cannot reuse another build's digest.
+export const windowsChecksums = {
+  'Termove-win32-x64-0.4.1.exe': 'c8abe61bc6cd6843d81d76692c85e912203608b151c5f19c63ffe76b36cab2a9',
+  'Termove-win32-x64-0.4.1.msi': '7398d39195361687e3b54db1992c663a5426686136f48083d77168be7ced1c76',
+};
 // Keep versions that shipped the counters eligible when the recommended release changes.
 export const statisticsVersions = new Set(['0.1.1', '0.2.0', '0.3.0', '0.4.0', tag.slice(1)]);
 export const releases = `https://github.com/${repository}/releases`;
@@ -14,10 +19,13 @@ export function downloadGroups(domestic, release = tag) {
   const version = release.slice(1);
   const android = [['domesticApk', 'Termove-domestic-debug.apk']];
   if (!domestic) android.unshift(['internationalApk', 'Termove-international-debug.apk']);
+  const windows = [['x64 · EXE', `Termove-win32-x64-${version}.exe`]];
+  const msi = `Termove-win32-x64-${version}.msi`;
+  if (release === tag || windowsChecksums[msi]) windows.push(['x64 · MSI', msi]);
   return [
     ['android', android],
     ['macOS', [['Apple Silicon · DMG', `Termove-darwin-arm64-${version}.dmg`], ['Intel · DMG', `Termove-darwin-x64-${version}.dmg`]]],
-    ['Windows', [['x64 · EXE', `Termove-win32-x64-${version}.exe`]]],
+    ['Windows', windows],
     ['Linux', [['x86_64 · AppImage', `termove-linux-x86_64-${version}.AppImage`], ['amd64 · DEB', `termove-linux-amd64-${version}.deb`]]],
   ];
 }

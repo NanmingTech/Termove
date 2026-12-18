@@ -56,6 +56,7 @@ var AppPath_VarCache string             // caches TERMOVE_APP_PATH
 var AppResourcesPath_VarCache string    // caches TERMOVE_RESOURCES_PATH
 var AppElectronExecPath_VarCache string // caches TERMOVE_ELECTRONEXECPATH
 var Dev_VarCache string                 // caches TERMOVE_DEV
+var windowsStore bool
 
 const TermoveLockFile = "termove.lock"
 const DomainSocketBaseName = "termove.sock"
@@ -99,6 +100,8 @@ func CacheAndRemoveEnvVars() error {
 		return fmt.Errorf("%s not set", TermoveDataHomeEnvVar)
 	}
 	os.Unsetenv(TermoveDataHomeEnvVar)
+	windowsStore = runtime.GOOS == "windows" && os.Getenv("TERMOVE_MSIX") == "1"
+	os.Unsetenv("TERMOVE_MSIX")
 	AppPath_VarCache = os.Getenv(TermoveAppPathVarName)
 	os.Unsetenv(TermoveAppPathVarName)
 	AppResourcesPath_VarCache = os.Getenv(TermoveAppResourcesPathVarName)
@@ -235,6 +238,9 @@ func resolveTermoveCachesDir() string {
 			cacheDir = filepath.Join(homeDir, ".cache", appBundle)
 		}
 	case "windows":
+		if windowsStore {
+			return filepath.Join(GetTermoveDataDir(), "Cache")
+		}
 		localAppData := os.Getenv("LOCALAPPDATA")
 		if localAppData != "" {
 			cacheDir = filepath.Join(localAppData, appBundle, "Cache")

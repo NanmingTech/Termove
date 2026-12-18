@@ -41,6 +41,25 @@ Alienware 在原生 Windows PowerShell 运行 `python scripts/local-release.py b
 
 脚本会打印产物路径。将 Windows 的整个 `windows` 和 Ubuntu 的整个 `linux` 目录用局域网、SCP 或移动硬盘复制到 Mac mini 的 `artifacts/local-release/<版本>/<源码提交>/`，保留目录内的 `bundle.json`。安卓对应源码归档内含同提交构建输入和两种成品摘要。稳定版共 31 个公开附件，包括三个平台各自的 latest、beta、alpha 清单。构建器调试日志和内部传输清单留在本机。
 
+## Microsoft Store 单独打包
+
+在 Alienware 原生 Windows x64 上，使用包含 `apps/desktop` 和整个 `protocols` 的独立构建目录。沿用上面的 Windows 工具，另需 Windows SDK 的 x64 MakeAppx。将它放进 PATH，或把当前 PowerShell 的 `$env:MAKEAPPX` 设为其完整路径。在仓库根目录运行下列命令。底层 `task package` 会清空桌面端的 `make` 和 `dist`，先保存此前需要的产物。
+
+```powershell
+Push-Location apps/desktop
+try {
+    node scripts/package-store.cjs
+    if ($LASTEXITCODE) { throw 'MSIX build failed' }
+    Get-FileHash make/store/*.msix -Algorithm SHA256
+} finally { Pop-Location }
+```
+
+只把 `make/store/Termove-<版本>-x64.msix` 未签名原件留给商店。它不进入官网发布清单、GitHub 附件和自动更新源。版本取自桌面 `package.json`，只接受稳定版。按[微软版本规则](https://learn.microsoft.com/windows/apps/publish/publish-your-app/package-version-numbering?pivots=store-installer-msix)，包身份为 `(主版本+1).次版本.补丁.0`，例如桌面 0.4.1 对应 1.4.1.0，桌面 1.0.0 对应 2.0.0.0。产品显示版本、文件名和后端版本都保持桌面原值。
+
+试装前确认没有同身份包，备份用户数据，复制原件到临时目录。仅对副本使用与清单 Publisher 同名的本机短期代码签名证书，私钥不导出。按[微软测试签名说明](https://learn.microsoft.com/windows/msix/package/signing-package-overview)用 SignTool 签 SHA256，仅在试装机的 LocalMachine TrustedPeople 临时信任这张公钥证书。以交互桌面普通用户执行 `Add-AppxPackage .\trial.msix`。从开始菜单打开 Termove，在「关于」核对更新渠道。分别试开两版，检查 Shell、持久会话、文件和 Git，退出重开。操作步骤见[商店材料](../../docs/microsoft-store/README.md)。
+
+退出 Termove，在没有其他认证测试运行时，以管理员身份在 Windows App Certification Kit 目录运行 `appcert.exe reset`，再运行 `appcert.exe test -appxpackagepath <已签副本绝对路径> -reportoutputpath <报告绝对路径.xml>`。以实际报告为准。结束后仅移除本次试装的包、测试证书及其私钥，结束测试会话，清理本次临时目录，核对原数据。不要将本地签名副本、证书、调试输出或包含本机信息的完整报告放进仓库。
+
 ## 验证流程
 
 1. 在 Mac mini 运行 `python3 scripts/local-checks.py`。打开 ARM64 DMG，将应用复制到本地目录，启动后新开终端并运行 `echo Termove-Mac-OK`。在 Alienware 运行 EXE，打开终端并运行 `echo Termove-Windows-OK`，退出再打开。安卓在已有同 ID 旧版的专用模拟器上为每种发行版分别运行 `adb -s <序列号> install -r <APK路径>`，核对旧文件仍在。Linux 实机试用安排在最后。

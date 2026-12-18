@@ -6,6 +6,10 @@ import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import worker from '../cloudflare/_worker.js';
 import { build, distributionFromArgs, root } from '../scripts/build.mjs';
+import { render, storeInstallerUrl } from '../src/render.mjs';
+
+const direct = 'https://get.microsoft.com/installer/download/9NNKQWKQX5Z7';
+const listing = 'https://apps.microsoft.com/detail/9NNKQWKQX5Z7';
 
 const temp = await mkdtemp(join(tmpdir(), 'termove-website-test-'));
 const international = await build('international', temp);
@@ -30,6 +34,7 @@ test('each language has real local navigation, complete images, and platform-spe
         } else if (link.startsWith('https://termove.nanmingtech.com/')) {
           assert.match(new URL(link).pathname, /^\/(?:domestic\/)?(?:zh|download\/.+)?$/);
         } else if (link.startsWith('https:')) {
+          if (storeInstallerUrl && [storeInstallerUrl, listing].includes(link)) continue;
           assert.ok(link.startsWith('https://github.com/NanmingTech/Termove-Releases/releases') || link === 'https://github.com/NanmingTech/Termove' || link === 'https://nanmingtech.com/');
         } else if (link !== './' && link !== './zh') {
           assert.ok((await stat(join(dir, /^\.\/iphone-privacy(-zh)?$/.test(link) ? link + '.html' : link))).isFile(), `Missing resource ${link}`);
@@ -47,6 +52,7 @@ test('each language has real local navigation, complete images, and platform-spe
       const prefix = `${dir === domestic ? '/domestic' : ''}/download/${file === 'index.html' ? 'en' : 'zh'}/v0.4.1/`;
       const files = [];
       for (const [, href] of downloads.matchAll(/href="([^"]+)"/g)) {
+        if (storeInstallerUrl && [storeInstallerUrl, listing].includes(href)) continue;
         if (href === 'https://github.com/NanmingTech/Termove-Releases/releases/tag/v0.4.1') continue;
         const { origin, pathname: path } = new URL(href);
         assert.equal(origin, 'https://termove.nanmingtech.com');
@@ -70,13 +76,39 @@ test('each language has real local navigation, complete images, and platform-spe
       assert.deepEqual(files, [
         ...(dir === international ? ['Termove-international-debug.apk'] : []), 'Termove-domestic-debug.apk',
         'Termove-darwin-arm64-0.4.1.dmg', 'Termove-darwin-x64-0.4.1.dmg',
-        'Termove-win32-x64-0.4.1.exe', 'termove-linux-x86_64-0.4.1.AppImage', 'termove-linux-amd64-0.4.1.deb',
+        'Termove-win32-x64-0.4.1.exe', 'Termove-win32-x64-0.4.1.msi',
+        'termove-linux-x86_64-0.4.1.AppImage', 'termove-linux-amd64-0.4.1.deb',
       ]);
       assert.equal([...downloads.matchAll(/class="download-row"/g)].length, 4);
       assert.doesNotMatch(html, /<script\b(?! type="application\/ld\+json">)|<iframe\b/);
       for (const [, resource] of html.matchAll(/(?:src|<link[^>]+?href)="([^"]+)"/g)) {
         assert.ok(resource.startsWith('./') || resource.startsWith('https://termove.nanmingtech.com/'), `Nonlocal page resource: ${resource}`);
       }
+    }
+  }
+});
+
+test('Windows keeps verifiable EXE and MSI downloads before and after Store approval', async () => {
+  const screenshots = JSON.parse(await readFile(join(root, 'assets/screenshots.json'), 'utf8'));
+  for (const distribution of ['international', 'domestic']) {
+    for (const language of ['en', 'zh']) {
+      const options = { distribution, language, screenshots };
+      for (const installerUrl of [null, direct]) {
+        const html = render({ ...options, installerUrl });
+        const card = html.split('<strong>Windows</strong>')[1].split('<div class="download-row">')[0];
+        const links = [...card.matchAll(/<a class="download-btn( download-btn-primary)?" href="([^"]+)"/g)];
+        assert.equal(links.filter(link => link[1]).length, 1);
+        assert.ok(links[0][1]);
+        const prefix = `https://termove.nanmingtech.com${distribution === 'domestic' ? '/domestic' : ''}/download/${language}/v0.4.1/Termove-win32-x64-0.4.1`;
+        assert.deepEqual(links.map(link => link[2]), [
+          ...(installerUrl ? [direct, listing] : []), prefix + '.exe', prefix + '.msi',
+        ]);
+        if (!installerUrl) assert.doesNotMatch(html, /microsoft\.com|9NNKQWKQX5Z7/i);
+        assert.match(card, language === 'en' ? /unsigned.*SmartScreen.*More info.*Run anyway/ : /无代码签名.*SmartScreen.*更多信息.*仍要运行/);
+        assert.match(card, /Get-FileHash -Algorithm SHA256 .*0\.4\.1\.exe<\/code><samp>c8abe61bc6cd6843d81d76692c85e912203608b151c5f19c63ffe76b36cab2a9<\/samp>/);
+        assert.match(card, /Get-FileHash -Algorithm SHA256 .*0\.4\.1\.msi<\/code><samp>7398d39195361687e3b54db1992c663a5426686136f48083d77168be7ced1c76<\/samp>/);
+      }
+      assert.throws(() => render({ ...options, installerUrl: listing }), /Web Installer/);
     }
   }
 });

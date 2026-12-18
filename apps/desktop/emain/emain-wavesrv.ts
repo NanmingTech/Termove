@@ -70,6 +70,8 @@ export function runTermoveSrv(handleWSEvent: (evtMsg: WSEventType) => void): Pro
     envCopy[TermoveAuthKeyEnv] = AuthKey;
     envCopy[TermoveDataHomeVarName] = getTermoveDataDir();
     envCopy[TermoveConfigHomeVarName] = getTermoveConfigDir();
+    if (process.windowsStore) envCopy.TERMOVE_MSIX = "1";
+    else delete envCopy.TERMOVE_MSIX;
     const waveSrvCmd = getTermoveSrvPath();
     console.log("trying to run local server", waveSrvCmd);
     const proc = child_process.spawn(getTermoveSrvPath(), {
