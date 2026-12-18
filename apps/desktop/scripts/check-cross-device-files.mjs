@@ -67,8 +67,10 @@ async function saveShot(win, fileName) {
     return outPath;
 }
 
-async function checkNarrowFilesSidebar(win) {
-    await win.loadURL(baseUrl + "/?preview=crossdevicefiles&mode=files&lang=zh&width=280&height=620");
+async function checkNarrowFilesSidebar(win, workspace = false) {
+    const layout = workspace ? "mode=workspace&width=940" : "mode=files&width=280";
+    const label = workspace ? "workspace-320px-zh" : "narrow-files-280px-zh";
+    await win.loadURL(baseUrl + "/?preview=crossdevicefiles&lang=zh&height=620&" + layout);
     const res = await win.webContents.executeJavaScript(\`
         (async () => {
             const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -81,7 +83,7 @@ async function checkNarrowFilesSidebar(win) {
                 if (pane && hasDriveC && hasReadme) break;
                 await sleep(60);
             }
-            const fail = (msg) => ({ ok: false, error: "[narrow-280px] " + msg });
+            const fail = (msg) => ({ ok: false, error: "[" + \${JSON.stringify(label)} + "] " + msg });
             const bc = document.querySelector("[data-testid='crossdevicefiles-files-pane'] .block-content");
             if (!bc) return fail("Missing Files .block-content");
             const bcRect = bc.getBoundingClientRect();
@@ -126,9 +128,13 @@ async function checkNarrowFilesSidebar(win) {
                 return fail("Full path or clickable ancestors missing");
             }
             const popupRect = popup.getBoundingClientRect();
+            const trigger = compact.getBoundingClientRect();
+            const center = (trigger.left + trigger.right) / 2;
             if (getComputedStyle(popup).backgroundColor === "rgba(0, 0, 0, 0)" ||
-                popupRect.left < bar.left || popupRect.right > bar.right || popupRect.top < bar.bottom) {
-                return fail("Expanded path is transparent or outside the Files panel");
+                popupRect.left < bar.left || popupRect.right > bar.right ||
+                center < popupRect.left || center > popupRect.right ||
+                popupRect.top < bar.bottom || popupRect.top > bar.bottom + 8 || popup.scrollWidth > popup.clientWidth) {
+                return fail("Expected readable path below trigger: " + JSON.stringify({ bar, trigger, popupRect }));
             }
             popup.hidePopover();
             let pickerRequested = false;
@@ -155,7 +161,7 @@ async function checkNarrowFilesSidebar(win) {
             }
             return {
                 ok: true,
-                label: "narrow-files-280px-zh",
+                label: \${JSON.stringify(label)},
                 width: Math.round(drRect.width),
                 height: Math.round(drRect.height),
             };
@@ -362,6 +368,7 @@ app.whenReady()
         try {
             const summaries = [];
             summaries.push(await checkNarrowFilesSidebar(win));
+            summaries.push(await checkNarrowFilesSidebar(win, true));
             summaries.push(await checkWorkspaceAndOpenFiles(win, "zh"));
             summaries.push(await checkWorkspaceAndOpenFiles(win, "en"));
             summaries.push(await checkMarkdownAndUnsupportedPreview(win));
