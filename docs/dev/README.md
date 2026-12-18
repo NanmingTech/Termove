@@ -41,7 +41,7 @@ Claude 侧用 `/dev` skill（[.claude/skills/dev/SKILL.md](../../.claude/skills/
 
 | 文档 | 标题 | 状态 | 上一份 |
 |---|---|---|---|
-| [2026-12-17-01-release-0-4-1](2026-12-17-01-release-0-4-1.md) | Termove 0.4.1 发行：macOS 包签名并通过 Apple 公证 | 待实现 | [Termove 0.4.0 统一发行](2026-12-16-01-release-0-4-0.md) |
+| [2026-12-17-01-release-0-4-1](2026-12-17-01-release-0-4-1.md) | Termove 0.4.1 发行：macOS 包签名并通过 Apple 公证 | 验收不通过 | [Termove 0.4.0 统一发行](2026-12-16-01-release-0-4-0.md) |
 | [2026-12-16-01-release-0-4-0](2026-12-16-01-release-0-4-0.md) | Termove 0.4.0 统一发行 | 已实现 | [Termove 0.3.0 统一发行](2026-12-13-04-release-0-3-0.md) |
 | [2026-12-15-02-windows-scrolling-pauses](2026-12-15-02-windows-scrolling-pauses.md) | Windows 四标签恢复后翻阅长输出时减少明显停顿 | 待实现 | [保留 Android 旋转前的中继文件草稿，复验 Windows 恢复性能和目录链接](2026-12-15-01-android-drafts-and-windows-recovery.md) |
 | [2026-12-15-01-android-drafts-and-windows-recovery](2026-12-15-01-android-drafts-and-windows-recovery.md) | 保留 Android 旋转前的中继文件草稿，复验 Windows 恢复性能和目录链接 | 验收不通过 | [修复异常恢复丢稿与上传中关窗，补验终端性能和移动端跨机操作](2026-12-14-04-recovery-and-mobile-gaps.md) |
