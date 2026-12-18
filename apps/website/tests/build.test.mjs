@@ -32,7 +32,7 @@ test('each language has real local navigation, complete images, and platform-spe
         } else if (link.startsWith('https:')) {
           assert.ok(link.startsWith('https://github.com/NanmingTech/Termove-Releases/releases') || link === 'https://github.com/NanmingTech/Termove' || link === 'https://nanmingtech.com/');
         } else if (link !== './' && link !== './zh') {
-          assert.ok((await stat(join(dir, link))).isFile(), `Missing resource ${link}`);
+          assert.ok((await stat(join(dir, /^\.\/iphone-privacy(-zh)?$/.test(link) ? link + '.html' : link))).isFile(), `Missing resource ${link}`);
         }
       }
       for (const [, asset, width, height, alt] of html.matchAll(/<img src="\.\/assets\/([^"]+)" width="(\d+)" height="(\d+)" alt="([^"]+)"/g)) {
@@ -220,6 +220,24 @@ test('Pages project and deployment subdomains are noindex, production is indexab
     for (const path of ['/', '/domestic/zh', '/llms.txt']) {
       const response = await worker.fetch(new Request('https://' + host + path), env, {});
       assert.equal(response.headers.get('X-Robots-Tag'), host.endsWith('.pages.dev') ? 'noindex' : null);
+    }
+  }
+});
+
+test('both editions link to bilingual phone policies with the same content as the app', async () => {
+  const policies = JSON.parse(await readFile(join(root, '../../docs/iphone-privacy.json'), 'utf8'));
+  for (const dir of [international, domestic]) {
+    for (const lang of ['en', 'zh']) {
+      const zh = lang === 'zh';
+      const index = await readFile(join(dir, zh ? 'zh.html' : 'index.html'), 'utf8');
+      const route = zh ? 'iphone-privacy-zh' : 'iphone-privacy';
+      assert.ok(index.includes(`href="./${route}"`));
+      const policy = await readFile(join(dir, route + '.html'), 'utf8');
+      assert.ok(policy.includes(zh ? 'href="./iphone-privacy"' : 'href="./iphone-privacy-zh"'));
+      assert.match(policy, zh ? /钥匙串/ : /Keychain/);
+      assert.match(policy, zh ? /南溟科技看不到/ : /cannot see this data/);
+      assert.doesNotMatch(policy, /<script|<iframe/);
+      for (const part of policies[lang].sections) assert.ok(policy.includes(part.body));
     }
   }
 });

@@ -35,6 +35,7 @@ struct Relay {
   private static let transport: URLSession = {
     let config = URLSessionConfiguration.ephemeral
     config.timeoutIntervalForRequest = 12
+    config.urlCache = nil
     config.httpShouldSetCookies = false
     config.urlCredentialStorage = nil
     return URLSession(configuration: config, delegate: NoRedirects(), delegateQueue: nil)
@@ -76,14 +77,27 @@ struct Relay {
     result.setValue("Bearer " + token, forHTTPHeaderField: "Authorization")
     return result
   }
-  private func fetch<T: Decodable>(_ path: String, _ type: T.Type) async throws -> T {
+  private func fetch<T: Decodable>(_ path: String, _ type: T.Type, body: Data? = nil) async throws -> T {
     let (data, response): (Data, URLResponse)
-    do { (data, response) = try await Self.transport.data(for: request(path)) }
+    var req = request(path)
+    if let body {
+      req.httpMethod = "POST"
+      req.httpBody = body
+      req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+      req.timeoutInterval = 40
+    }
+    do { (data, response) = try await Self.transport.data(for: req) }
     catch let err as URLError where [.serverCertificateUntrusted, .serverCertificateHasBadDate, .serverCertificateHasUnknownRoot, .secureConnectionFailed].contains(err.code) {
       throw RelayError("TLS verification failed. Use the certificate’s host name and a certificate chain trusted by this device.")
     }
+    catch {
+      throw RelayError("Cannot reach the relay. Check the address, network and local network access in Settings.")
+    }
     switch (response as? HTTPURLResponse)?.statusCode {
-    case 200: return try JSONDecoder().decode(type, from: data)
+    case 200:
+      guard data.count <= 20 * 1024 * 1024 else { throw RelayError("Too large to preview.") }
+      do { return try JSONDecoder().decode(type, from: data) }
+      catch { throw RelayError("This address did not return a Termove relay response.") }
     case 401:
       throw RelayError("Device credential invalid or revoked. Get a new credential from the host.")
     case 404, 409:
@@ -108,45 +122,54 @@ struct Relay {
     struct Preview: Decodable { let data: String }
     return try await fetch("v1/sessions/\(cleanID)/preview", Preview.self).data
   }
-  func git(_ id: String, request payload: [String: Any]) async throws -> [String: Any] {
-    guard UUID(uuidString: id) != nil else { throw RelayError("invalid") }
-    var req = request("v1/sessions/\(id)/git")
-    req.httpMethod = "POST"
-    req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    req.httpBody = try JSONSerialization.data(withJSONObject: payload)
-    req.timeoutInterval = 120
-    let (data, response) = try await Self.transport.data(for: req)
-    guard let code = (response as? HTTPURLResponse)?.statusCode else { throw RelayError("network") }
-    guard code == 200 else { return ["error": code == 401 ? "auth" : "unavailable"] }
-    guard data.count <= 4 * 1024 * 1024,
-      let result = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-    else { throw RelayError("invalid") }
-    return result
+
+  // No generic command, writable fields or web bridge in the viewer.
+  private struct ViewerRequest: Encodable {
+    enum Operation: String, Encodable { case list, read, status, diff }
+    let op: Operation
+    var path: String?
+    var preview: Bool?
+    var showHidden: Bool?
+    var paths: [String]?
+    var flag: Bool?
   }
-  func files(_ id: String? = nil, request payload: [String: Any]) async throws -> [String: Any] {
-    let endpointPath: String
-    if let id, !id.isEmpty {
-      guard UUID(uuidString: id) != nil else { throw RelayError("invalid") }
-      endpointPath = "v1/sessions/\(id.lowercased())/files"
-    } else {
-      endpointPath = "v1/files"
+
+  private struct ViewerResponse<T: Decodable>: Decodable {
+    let data: T?
+    let error: String?
+  }
+
+  private func view<T: Decodable>(_ id: String?, _ query: ViewerRequest) async throws -> T {
+    let base = try id.map { "v1/sessions/" + (try Self.validatedSessionPathID($0)) } ?? "v1"
+    let path = base + (query.op == .list || query.op == .read ? "/files" : "/git")
+    let result = try await fetch(path, ViewerResponse<T>.self, body: JSONEncoder().encode(query))
+    switch result.error {
+    case "size": throw RelayError("Too large to preview.")
+    case "binary": throw RelayError("This file cannot be previewed.")
+    case "denied", "auth": throw RelayError("The host denied access.")
+    case "notfound": throw RelayError("This file is no longer available.")
+    default:
+      guard result.error == nil, let data = result.data else {
+        throw RelayError("Could not load this preview. Check the file or repository on the host.")
+      }
+      return data
     }
-    var req = request(endpointPath)
-    req.httpMethod = "POST"
-    req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-    req.httpBody = try JSONSerialization.data(withJSONObject: payload)
-    req.timeoutInterval = 120
-    let (data, response) = try await Self.transport.data(for: req)
-    guard let code = (response as? HTTPURLResponse)?.statusCode else { throw RelayError("network") }
-    guard code == 200 else {
-      if code == 401 { return ["error": "auth"] }
-      if code == 409 { return ["error": "confirm"] }
-      return ["error": "unavailable"]
-    }
-    guard data.count <= 20 * 1024 * 1024,
-      let result = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-    else { throw RelayError("invalid") }
-    return result
+  }
+
+  func directory(_ id: String?, path: String, hidden: Bool) async throws -> RemoteDirectory {
+    try await view(id, ViewerRequest(op: .list, path: path, showHidden: hidden))
+  }
+
+  func file(_ id: String?, path: String) async throws -> RemoteFile {
+    try await view(id, ViewerRequest(op: .read, path: path, preview: true))
+  }
+
+  func repository(_ id: String) async throws -> Repository {
+    try await view(id, ViewerRequest(op: .status))
+  }
+
+  func diff(_ id: String, path: String, staged: Bool) async throws -> String {
+    try await view(id, ViewerRequest(op: .diff, paths: [path], flag: staged))
   }
 
   func socket(_ id: String, cols: Int, rows: Int) throws -> URLSessionWebSocketTask {
@@ -165,36 +188,6 @@ struct Relay {
     let result = Self.transport.webSocketTask(with: req)
     result.maximumMessageSize = 4 * 1024 * 1024
     return result
-  }
-}
-
-/// The device owns its GitHub credential. Only operations that contact GitHub receive it.
-struct GitAccount {
-  let key: String
-  let send: ([String: Any]) async throws -> [String: Any]
-
-  func request(_ input: [String: Any]) async throws -> [String: Any] {
-    var q = input
-    guard let op = q["op"] as? String else { throw RelayError("invalid") }
-    let candidate = q.removeValue(forKey: "token") as? String
-    switch op {
-    case "forget":
-      try DeviceKey.forget(key)
-      return [:]
-    case "connect":
-      guard let token = candidate, !token.isEmpty else { throw RelayError("invalid") }
-      q["op"] = "account"
-      q["token"] = token
-      let response = try await send(q)
-      if response["error"] == nil { try DeviceKey.save(key, token) }
-      return response
-    case "account", "repos", "owners", "clone", "publish", "publishbranch", "fetch", "push", "pull", "sync":
-      let saved = DeviceKey.read(key)
-      if !saved.isEmpty { q["token"] = saved }
-      return try await send(q)
-    default:
-      return try await send(q)
-    }
   }
 }
 

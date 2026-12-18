@@ -73,7 +73,10 @@ def main():
         files = sorted(p for p in directory.rglob('*') if p.is_file())
         for file in files:
             relative = file.relative_to(directory).as_posix()
-            path = base + {'index.html': '', 'zh.html': 'zh'}.get(relative, relative)
+            path = base + {
+                'index.html': '', 'zh.html': 'zh',
+                'iphone-privacy.html': 'iphone-privacy', 'iphone-privacy-zh.html': 'iphone-privacy-zh',
+            }.get(relative, relative)
             if relative == '404.html':
                 try:
                     with probe.open(origin + base + 'not-a-termove-page', timeout=30):

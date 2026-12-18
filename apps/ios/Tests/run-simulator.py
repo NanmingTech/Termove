@@ -44,6 +44,10 @@ def main():
         (project / "Sources").mkdir()
         (project / "Sources/Compass.swift").write_text("struct Compass { var heading: Double }\n")
         (project / "README.md").write_text("# Atlas\n")
+        # Prepare staged and unstaged changes only inside the disposable host.
+        subprocess.run(["git", "init", "--quiet"], cwd=project, env=environment, check=True)
+        subprocess.run(["git", "add", "hello.txt"], cwd=project, env=environment, check=True)
+        (project / "hello.txt").write_text("Updated on host\n")
         process(["/bin/sh", "-c", 'exec "$@" 3>/dev/null', "sh", helper, "session", "serve",
                  "--id", session_id, "--name", name, "--cwd", str(project)])
         for _ in range(50):

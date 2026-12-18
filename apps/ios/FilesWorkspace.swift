@@ -1,671 +1,187 @@
-import PhotosUI
 import SwiftUI
-import UIKit
-import UniformTypeIdentifiers
-import WebKit
 
-struct FilesScreen: View {
-  let relay: Relay
-  var session: RemoteSession? = nil
-  var onInsertPath: ((String) -> Void)? = nil
-  @Environment(\.dismiss) private var dismiss
-  @State private var titleText = ""
+struct RemoteDirectory: Decodable {
+  struct Entry: Decodable, Identifiable {
+    let name, path: String
+    let isDir: Bool
+    let size: Int64
+    var id: String { path }
+  }
+  let path, parent, home: String
+  let drives: [String]?
+  let entries: [Entry]
+  let truncated: Bool?
+}
+
+struct RemoteFile: Decodable {
+  let text, data64: String?
+  let tooLarge, previewUnsupported: Bool?
+}
+
+/// A change of selection cancels the previous request, including a retry.
+struct RemoteContent<Value, Content: View>: View {
+  let load: () async throws -> Value
+  @ViewBuilder let content: (Value) -> Content
+  @State private var value: Value?
+  @State private var failure: String?
+  @State private var retry = 0
 
   var body: some View {
-    NavigationStack {
-      FilesWorkspace(
-        relay: relay,
-        session: session?.id,
-        onTitleChange: { titleText = $0 },
-        onInsertPath: onInsertPath == nil
-          ? nil
-          : { path in
-            onInsertPath?(path)
-            dismiss()
-          }
-      )
-      .navigationTitle(titleText.isEmpty ? String(localized: "Files") : titleText)
-      .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) {
-          Button("Close") { dismiss() }.accessibilityIdentifier("close-files")
-        }
+    Group {
+      if let value {
+        content(value)
+      } else if let failure {
+        VStack {
+          Text(failure).foregroundStyle(.secondary)
+          Button("Retry") { retry += 1 }
+        }.padding()
+      } else { ProgressView() }
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .task(id: retry) {
+      failure = nil
+      do {
+        let result = try await load()
+        if !Task.isCancelled { value = result }
+      } catch {
+        if !Task.isCancelled { failure = error.localizedDescription }
       }
     }
   }
 }
 
-private struct FilesWorkspace: UIViewRepresentable {
+struct ReadOnlyBrowser<Row: Identifiable, Rows: View, Detail: View>: View {
+  let title: LocalizedStringKey
+  let closeID: String
+  @Binding var selection: Row?
+  @ViewBuilder let rows: () -> Rows
+  @ViewBuilder let detail: (Row) -> Detail
+  @Environment(\.dismiss) private var dismiss
+  @Environment(\.horizontalSizeClass) private var sizeClass
+
+  var body: some View {
+    NavigationStack {
+      GeometryReader { geometry in
+        let split = sizeClass == .regular && geometry.size.width >= 800
+        HStack(spacing: 0) {
+          if selection == nil || split {
+            rows().frame(maxWidth: split ? 340 : .infinity, maxHeight: .infinity)
+          }
+          if split { Divider() }
+          if let selection {
+            detail(selection).id(selection.id)
+          } else if split {
+            Text("Choose a file to preview.").foregroundStyle(.secondary)
+              .frame(maxWidth: .infinity)
+          }
+        }
+        .toolbar {
+          ToolbarItem(placement: .cancellationAction) {
+            if !split && selection != nil {
+              Button("Back") { selection = nil }.accessibilityIdentifier("back-to-list")
+            } else {
+              Button("Close") { dismiss() }.accessibilityIdentifier(closeID)
+            }
+          }
+        }
+      }
+      .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+    }
+  }
+}
+
+/// Anchor small previews at the top left while allowing long lines to scroll both ways.
+struct SourcePreview<Content: View>: View {
+  @ViewBuilder let content: () -> Content
+
+  var body: some View {
+    GeometryReader { viewport in
+      ScrollView([.horizontal, .vertical]) {
+        content()
+          .font(.system(.footnote, design: .monospaced))
+          .padding()
+          .frame(minWidth: viewport.size.width, minHeight: viewport.size.height, alignment: .topLeading)
+      }
+    }
+  }
+}
+
+struct FilesScreen: View {
   let relay: Relay
-  let session: String?
-  let onTitleChange: (String) -> Void
-  let onInsertPath: ((String) -> Void)?
-  @Environment(\.locale) var locale
+  var session: RemoteSession? = nil
+  @State private var path = ""
+  @State private var hidden = false
+  @State private var selected: RemoteDirectory.Entry?
+  @State private var revision = 0
 
-  func makeCoordinator() -> Bridge {
-    Bridge(
-      relay: relay,
-      session: session,
-      zh: Bundle.main.preferredLocalizations.first?.hasPrefix("zh") ?? locale.identifier.hasPrefix("zh"),
-      onTitleChange: onTitleChange,
-      onInsertPath: onInsertPath
-    )
+  private func browse(_ location: String) {
+    selected = nil
+    path = location
+    revision += 1
   }
 
-  func makeUIView(context: Context) -> WKWebView {
-    let config = WKWebViewConfiguration()
-    config.websiteDataStore = .nonPersistent()
-    config.userContentController.addScriptMessageHandler(
-      context.coordinator, contentWorld: .page, name: "files"
-    )
-    let view = WKWebView(frame: .zero, configuration: config)
-    let bg = UIColor(red: 16.0 / 255.0, green: 18.0 / 255.0, blue: 22.0 / 255.0, alpha: 1.0)
-    view.isOpaque = false
-    view.backgroundColor = bg
-    view.scrollView.backgroundColor = bg
-    view.navigationDelegate = context.coordinator
-    context.coordinator.webView = view
-    if let url = Bundle.main.url(
-      forResource: "files-index", withExtension: "html", subdirectory: "files-ui")
-    {
-      view.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
-    }
-    return view
-  }
-
-  func updateUIView(_ view: WKWebView, context: Context) {
-    context.coordinator.webView = view
-    context.coordinator.onTitleChange = onTitleChange
-    context.coordinator.onInsertPath = onInsertPath
-  }
-
-  static func dismantleUIView(_ view: WKWebView, coordinator: Bridge) {
-    view.configuration.userContentController.removeScriptMessageHandler(
-      forName: "files", contentWorld: .page
-    )
-  }
-
-  @MainActor final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegate,
-    PHPickerViewControllerDelegate, UIDocumentPickerDelegate
-  {
-    struct DuplicateDecision {
-      let policy: String
-      let newName: String
-    }
-
-    let relay: Relay
-    let session: String?
-    let zh: Bool
-    var onTitleChange: (String) -> Void
-    var onInsertPath: ((String) -> Void)?
-    weak var webView: WKWebView?
-    static var drafts = [String: [String: Any]]()
-    private var pendingUploadDir = "~"
-    private var cancelTransferRequested = false
-    private var duplicateWaiters = [String: CheckedContinuation<DuplicateDecision, Never>]()
-    private var exportCleanupURL: URL?
-    private var downloadContinuation: CheckedContinuation<[String: Any], Never>?
-
-    var scope: String { relay.origin.absoluteString + "/" + (session ?? "host") }
-    var hostLabel: String {
-      relay.origin.host ?? relay.origin.absoluteString
-    }
-
-    init(
-      relay: Relay,
-      session: String?,
-      zh: Bool,
-      onTitleChange: @escaping (String) -> Void,
-      onInsertPath: ((String) -> Void)?
-    ) {
-      self.relay = relay
-      self.session = session
-      self.zh = zh
-      self.onTitleChange = onTitleChange
-      self.onInsertPath = onInsertPath
-    }
-
-    func webView(
-      _ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
-      decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
-    ) {
-      let url = Bundle.main.url(
-        forResource: "files-index", withExtension: "html", subdirectory: "files-ui")
-      decisionHandler(
-        action.request.url == url && action.targetFrame?.isMainFrame == true ? .allow : .cancel
-      )
-    }
-
-    private func emitNativeEvent(_ payload: [String: Any]) {
-      guard let webView,
-        let data = try? JSONSerialization.data(withJSONObject: payload),
-        let json = String(data: data, encoding: .utf8)
-      else { return }
-      webView.evaluateJavaScript(
-        "globalThis.onFilesNativeEvent && globalThis.onFilesNativeEvent(\(json))"
-      )
-    }
-
-    private func topPresenter() -> UIViewController? {
-      let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-      let window =
-        scenes.flatMap(\.windows).first(where: \.isKeyWindow)
-        ?? scenes.flatMap(\.windows).first
-      var top = window?.rootViewController
-      while let presented = top?.presentedViewController {
-        top = presented
-      }
-      return top
-    }
-
-    private nonisolated func sanitizeFileName(_ raw: String) -> String {
-      let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        .replacingOccurrences(of: "/", with: "_")
-        .replacingOccurrences(of: "\\", with: "_")
-        .replacingOccurrences(of: ":", with: "_")
-      return trimmed.isEmpty ? "upload-\(Int(Date().timeIntervalSince1970))" : trimmed
-    }
-
-    func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
-      picker.dismiss(animated: true)
-      guard !results.isEmpty else { return }
-      let targetDir = pendingUploadDir
-      Task {
-        var staged = [URL]()
-        defer {
-          for url in staged { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
-        }
-        for item in results {
-          if let url = await copyItemProviderToTemp(item.itemProvider, suggested: item.itemProvider.suggestedName) {
-            staged.append(url)
-          }
-        }
-        await uploadLocalFiles(staged, toDir: targetDir)
-      }
-    }
-
-    private func copyItemProviderToTemp(_ provider: NSItemProvider, suggested: String?) async -> URL? {
-      let typeId =
-        provider.registeredTypeIdentifiers.first(where: {
-          UTType($0)?.conforms(to: .image) == true || UTType($0)?.conforms(to: .movie) == true
-        }) ?? provider.registeredTypeIdentifiers.first ?? UTType.item.identifier
-      return await withCheckedContinuation { continuation in
-        provider.loadFileRepresentation(forTypeIdentifier: typeId) { url, _ in
-          guard let url else {
-            continuation.resume(returning: nil)
-            return
-          }
-          let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(
-            "termove-pick-\(UUID().uuidString)", isDirectory: true)
-          try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-          let ext = url.pathExtension
-          let base = self.sanitizeFileName(suggested ?? url.deletingPathExtension().lastPathComponent)
-          let fileName = ext.isEmpty || base.lowercased().hasSuffix(".\(ext.lowercased())") ? base : "\(base).\(ext)"
-          let dest = tempDir.appendingPathComponent(fileName)
-          do {
-            try FileManager.default.copyItem(at: url, to: dest)
-            continuation.resume(returning: dest)
-          } catch {
-            try? FileManager.default.removeItem(at: tempDir)
-            continuation.resume(returning: nil)
-          }
-        }
-      }
-    }
-
-    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-      if let cont = downloadContinuation {
-        downloadContinuation = nil
-        if let cleanup = exportCleanupURL {
-          exportCleanupURL = nil
-          try? FileManager.default.removeItem(at: cleanup)
-        }
-        cont.resume(returning: ["savedPath": urls.first?.lastPathComponent ?? "Files"])
-        return
-      }
-      guard !urls.isEmpty else { return }
-      let targetDir = pendingUploadDir
-      Task {
-        var staged = [URL]()
-        defer {
-          for url in staged { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
-        }
-        for url in urls {
-          let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(
-            "termove-doc-\(UUID().uuidString)", isDirectory: true)
-          try? FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-          let dest = tempDir.appendingPathComponent(sanitizeFileName(url.lastPathComponent))
-          let scoped = url.startAccessingSecurityScopedResource()
-          defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-          if (try? FileManager.default.copyItem(at: url, to: dest)) != nil {
-            staged.append(dest)
-          } else {
-            try? FileManager.default.removeItem(at: tempDir)
-          }
-        }
-        await uploadLocalFiles(staged, toDir: targetDir)
-      }
-    }
-
-    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
-      if let cont = downloadContinuation {
-        downloadContinuation = nil
-        if let cleanup = exportCleanupURL {
-          exportCleanupURL = nil
-          try? FileManager.default.removeItem(at: cleanup)
-        }
-        cont.resume(returning: ["cancelled": true])
-      }
-    }
-
-    private func uploadLocalFiles(_ files: [URL], toDir targetDir: String) async {
-      for fileURL in files {
-        cancelTransferRequested = false
-        let originalName = sanitizeFileName(fileURL.lastPathComponent)
-        let totalSize =
-          (try? FileManager.default.attributesOfItem(atPath: fileURL.path)[.size] as? NSNumber)?
-          .int64Value ?? 0
-        let transferId = "up-\(UUID().uuidString)"
-        var activeUploadId = ""
-        do {
-          emitNativeEvent([
-            "type": "transferProgress",
-            "id": transferId,
-            "kind": "upload",
-            "name": originalName,
-            "done": 0,
-            "total": totalSize,
-          ])
-          var beginRes = try await relay.files(
-            session,
-            request: [
-              "op": "upload_begin",
-              "dir": targetDir,
-              "name": originalName,
-              "size": totalSize,
-              "confirmed": true,
-            ]
-          )
-          if let err = beginRes["error"] as? String {
-            emitNativeEvent([
-              "type": "transferError",
-              "id": transferId,
-              "kind": "upload",
-              "name": originalName,
-              "error": err,
-            ])
-            continue
-          }
-          var beginData = (beginRes["data"] as? [String: Any]) ?? [:]
-          if (beginData["exists"] as? Bool) == true {
-            let reqId = UUID().uuidString
-            emitNativeEvent([
-              "type": "uploadDuplicate",
-              "requestId": reqId,
-              "name": originalName,
-              "existingSize": (beginData["existingSize"] as? NSNumber)?.int64Value ?? 0,
-              "suggestedName": (beginData["suggestedName"] as? String) ?? originalName,
-            ])
-            let decision = await withCheckedContinuation { (cont: CheckedContinuation<DuplicateDecision, Never>) in
-              duplicateWaiters[reqId] = cont
-            }
-            duplicateWaiters.removeValue(forKey: reqId)
-            if decision.policy == "skip" {
-              emitNativeEvent(["type": "transferCancelled"])
-              continue
-            }
-            beginRes = try await relay.files(
-              session,
-              request: [
-                "op": "upload_begin",
-                "dir": targetDir,
-                "name": originalName,
-                "size": totalSize,
-                "conflictPolicy": decision.policy,
-                "newName": decision.newName,
-                "confirmed": true,
-              ]
-            )
-            if let err = beginRes["error"] as? String {
-              emitNativeEvent([
-                "type": "transferError",
-                "id": transferId,
-                "kind": "upload",
-                "name": originalName,
-                "error": err,
-              ])
-              continue
-            }
-            beginData = (beginRes["data"] as? [String: Any]) ?? [:]
-          }
-          if (beginData["skipped"] as? Bool) == true {
-            emitNativeEvent(["type": "transferCancelled"])
-            continue
-          }
-
-          let finalName = (beginData["name"] as? String) ?? originalName
-          activeUploadId = (beginData["uploadId"] as? String) ?? ""
-          let handle = try FileHandle(forReadingFrom: fileURL)
-          defer { try? handle.close() }
-          var offset: Int64 = 0
-          var cancelled = false
-          while true {
-            if cancelTransferRequested {
-              cancelled = true
-              break
-            }
-            let chunk = try handle.read(upToCount: 256 * 1024) ?? Data()
-            if chunk.isEmpty { break }
-            let chunkRes = try await relay.files(
-              session,
-              request: [
-                "op": "upload_chunk",
-                "dir": targetDir,
-                "uploadId": activeUploadId,
-                "offset": offset,
-                "data64": chunk.base64EncodedString(),
-                "confirmed": true,
-              ]
-            )
-            if let err = chunkRes["error"] as? String {
-              throw RelayError(err)
-            }
-            offset += Int64(chunk.count)
-            emitNativeEvent([
-              "type": "transferProgress",
-              "id": transferId,
-              "kind": "upload",
-              "name": finalName,
-              "done": offset,
-              "total": max(totalSize, offset),
-            ])
-          }
-
-          if cancelled || cancelTransferRequested {
-            if !activeUploadId.isEmpty {
-              _ = try? await relay.files(
-                session,
-                request: [
-                  "op": "upload_cancel",
-                  "dir": targetDir,
-                  "uploadId": activeUploadId,
-                  "confirmed": true,
-                ]
-              )
-            }
-            emitNativeEvent(["type": "transferCancelled"])
-            continue
-          }
-
-          let commitRes = try await relay.files(
-            session,
-            request: [
-              "op": "upload_commit",
-              "dir": targetDir,
-              "uploadId": activeUploadId,
-              "name": finalName,
-              "size": offset,
-              "conflictPolicy": "overwrite",
-              "confirmed": true,
-            ]
-          )
-          if let err = commitRes["error"] as? String {
-            _ = try? await relay.files(
-              session,
-              request: [
-                "op": "upload_cancel",
-                "dir": targetDir,
-                "uploadId": activeUploadId,
-                "confirmed": true,
-              ]
-            )
-            emitNativeEvent([
-              "type": "transferError",
-              "id": transferId,
-              "kind": "upload",
-              "name": finalName,
-              "error": err,
-            ])
-            continue
-          }
-          let entry = (commitRes["data"] as? [String: Any])?["entry"] as? [String: Any]
-          emitNativeEvent([
-            "type": "uploadComplete",
-            "name": finalName,
-            "path": (entry?["path"] as? String) ?? "\(targetDir)/\(finalName)",
-          ])
-        } catch {
-          if !activeUploadId.isEmpty {
-            _ = try? await relay.files(
-              session,
-              request: [
-                "op": "upload_cancel",
-                "dir": targetDir,
-                "uploadId": activeUploadId,
-                "confirmed": true,
-              ]
-            )
-          }
-          emitNativeEvent([
-            "type": "transferError",
-            "id": transferId,
-            "kind": "upload",
-            "name": originalName,
-            "error": "unavailable",
-          ])
-        }
-      }
-    }
-
-    private func performDownload(_ q: [String: Any]) async -> [String: Any] {
-      cancelTransferRequested = false
-      guard let remotePath = q["path"] as? String, !remotePath.isEmpty else {
-        return ["error": "invalid"]
-      }
-      let fileName = sanitizeFileName((q["name"] as? String) ?? "download")
-      let totalSize = (q["size"] as? NSNumber)?.int64Value ?? 0
-      let mode = (q["mode"] as? String) ?? "save"
-      let transferId = "dl-\(UUID().uuidString)"
-      let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(
-        "termove-dl-\(UUID().uuidString)", isDirectory: true)
-      do {
-        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
-        let tempFile = tempDir.appendingPathComponent(fileName)
-        FileManager.default.createFile(atPath: tempFile.path, contents: nil)
-        let handle = try FileHandle(forWritingTo: tempFile)
-        var offset: Int64 = 0
-        while true {
-          if cancelTransferRequested {
-            try? handle.close()
-            try? FileManager.default.removeItem(at: tempDir)
-            return ["cancelled": true]
-          }
-          let readRes = try await relay.files(
-            session,
-            request: [
-              "op": "read",
-              "path": remotePath,
-              "offset": offset,
-              "length": 256 * 1024,
-              "preview": false,
-            ]
-          )
-          if let err = readRes["error"] as? String {
-            try? handle.close()
-            try? FileManager.default.removeItem(at: tempDir)
-            return ["error": err]
-          }
-          let data = (readRes["data"] as? [String: Any]) ?? [:]
-          let b64 = (data["data64"] as? String) ?? ""
-          let chunk = Data(base64Encoded: b64) ?? Data()
-          if !chunk.isEmpty {
-            try handle.write(contentsOf: chunk)
-            offset += Int64(chunk.count)
-            emitNativeEvent([
-              "type": "transferProgress",
-              "id": transferId,
-              "kind": "download",
-              "name": fileName,
-              "done": offset,
-              "total": max(totalSize, offset),
-            ])
-          }
-          let eof = (data["eof"] as? Bool) ?? true
-          if eof || chunk.isEmpty { break }
-        }
-        try handle.close()
-
-        guard let presenter = topPresenter() else {
-          try? FileManager.default.removeItem(at: tempDir)
-          return ["error": "unavailable"]
-        }
-        if mode == "share" {
-          return await withCheckedContinuation { continuation in
-            let activity = UIActivityViewController(activityItems: [tempFile], applicationActivities: nil)
-            if let pop = activity.popoverPresentationController {
-              pop.sourceView = self.webView ?? presenter.view
-              pop.sourceRect = CGRect(
-                x: (self.webView ?? presenter.view).bounds.midX,
-                y: 44,
-                width: 1,
-                height: 1
-              )
-            }
-            activity.completionWithItemsHandler = { _, completed, _, _ in
-              try? FileManager.default.removeItem(at: tempDir)
-              continuation.resume(
-                returning: completed ? ["savedPath": fileName] : ["cancelled": true]
-              )
-            }
-            presenter.present(activity, animated: true)
-          }
-        } else {
-          exportCleanupURL = tempDir
-          return await withCheckedContinuation { continuation in
-            self.downloadContinuation = continuation
-            let exporter = UIDocumentPickerViewController(forExporting: [tempFile], asCopy: true)
-            exporter.delegate = self
-            presenter.present(exporter, animated: true)
-          }
-        }
-      } catch {
-        try? FileManager.default.removeItem(at: tempDir)
-        return ["error": "unavailable"]
-      }
-    }
-
-    func userContentController(
-      _ controller: WKUserContentController, didReceive message: WKScriptMessage,
-      replyHandler: @escaping (Any?, String?) -> Void
-    ) {
-      guard message.frameInfo.isMainFrame, let body = message.body as? String,
-        body.utf8.count <= 2 * 1024 * 1024,
-        let obj = try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any],
-        let op = obj["op"] as? String
-      else {
-        replyHandler(nil, "invalid")
-        return
-      }
-      Task {
-        do {
-          let response: [String: Any]
-          switch op {
-          case "settings":
-            var out: [String: Any] = [
-              "host": hostLabel,
-              "zh": zh,
-              "confirmWrites": true,
-              "hasTerminal": onInsertPath != nil,
-            ]
-            if let savedDraft = Self.drafts[scope] {
-              out["draft"] = savedDraft
-            }
-            response = out
-          case "draft":
-            if let val = obj["value"] as? [String: Any] {
-              Self.drafts[scope] = val
-            } else {
-              Self.drafts.removeValue(forKey: scope)
-            }
-            response = [:]
-          case "cwdChanged":
-            let short = (obj["shortPath"] as? String) ?? "~"
-            onTitleChange("\(hostLabel) · \(short)")
-            response = [:]
-          case "copyPath":
-            if let p = obj["path"] as? String, !p.isEmpty {
-              UIPasteboard.general.string = p
-            }
-            response = [:]
-          case "copyText":
-            if let t = obj["text"] as? String {
-              UIPasteboard.general.string = t
-            }
-            response = [:]
-          case "insertPath":
-            let raw = ((obj["quotedPath"] as? String) ?? (obj["path"] as? String) ?? "")
-            let payload = raw.hasSuffix(" ") ? raw : "\(raw) "
-            if let onInsertPath, !raw.isEmpty {
-              onInsertPath(payload)
-              response = [:]
-            } else {
-              response = ["error": "unavailable"]
-            }
-          case "pickUpload":
-            pendingUploadDir = (obj["dir"] as? String) ?? "~"
-            let source = (obj["source"] as? String) ?? "files"
-            if let presenter = topPresenter() {
-              if source == "photos" {
-                var cfg = PHPickerConfiguration()
-                cfg.selectionLimit = 0
-                cfg.filter = .any(of: [.images, .videos])
-                let picker = PHPickerViewController(configuration: cfg)
-                picker.delegate = self
-                presenter.present(picker, animated: true)
-              } else {
-                let picker = UIDocumentPickerViewController(
-                  forOpeningContentTypes: [.item], asCopy: true)
-                picker.allowsMultipleSelection = true
-                picker.delegate = self
-                presenter.present(picker, animated: true)
+  var body: some View {
+    ReadOnlyBrowser(title: "Files · Read only", closeID: "close-files", selection: $selected) {
+      RemoteContent(load: { try await relay.directory(session?.id, path: path, hidden: hidden) }) { folder in
+        List {
+          Section {
+            Text(folder.path).font(.caption.monospaced()).textSelection(.enabled)
+            HStack {
+              if !folder.parent.isEmpty && folder.path != folder.parent {
+                Button { browse(folder.parent) } label: { Label("Up", systemImage: "arrow.up") }
               }
-              response = [:]
-            } else {
-              response = ["error": "unavailable"]
-            }
-          case "resolveUploadDuplicate":
-            if let reqId = obj["requestId"] as? String, let waiter = duplicateWaiters[reqId] {
-              waiter.resume(
-                returning: DuplicateDecision(
-                  policy: (obj["policy"] as? String) ?? "skip",
-                  newName: (obj["newName"] as? String) ?? ""
-                )
-              )
-            }
-            response = [:]
-          case "cancelTransfer":
-            cancelTransferRequested = true
-            response = [:]
-          case "download":
-            response = await performDownload(obj)
-          default:
-            response = try await relay.files(session, request: obj)
+              Spacer()
+              Menu {
+                Button("Home folder") { browse(folder.home) }
+                Button("Starting folder") { browse("") }
+                ForEach(folder.drives ?? [], id: \.self) { drive in
+                  Button(drive) { browse(drive) }
+                }
+                Toggle("Show hidden files", isOn: $hidden)
+              } label: { Label("Locations", systemImage: "folder") }
+            }.buttonStyle(.borderless)
           }
-          let data = try JSONSerialization.data(withJSONObject: response)
-          replyHandler(String(decoding: data, as: UTF8.self), nil)
-        } catch let failure as URLError {
-          let tls =
-            [
-              .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
-              .serverCertificateHasUnknownRoot,
-            ] as [URLError.Code]
-          replyHandler(
-            tls.contains(failure.code) ? #"{"error":"tls"}"# : #"{"error":"network"}"#, nil
-          )
-        } catch {
-          replyHandler(#"{"error":"unavailable"}"#, nil)
-        }
+          Section {
+            if folder.entries.isEmpty { Text("Empty folder").foregroundStyle(.secondary) }
+            ForEach(folder.entries) { entry in
+              Button {
+                if entry.isDir { browse(entry.path) } else { selected = entry }
+              } label: {
+                HStack {
+                  Image(systemName: entry.isDir ? "folder" : "doc")
+                  Text(entry.name).foregroundStyle(.primary).lineLimit(2)
+                  Spacer()
+                  if !entry.isDir {
+                    Text(ByteCountFormatter.string(fromByteCount: entry.size, countStyle: .file))
+                      .font(.caption).foregroundStyle(.secondary)
+                  }
+                }
+              }.accessibilityIdentifier("file-" + entry.name)
+                .listRowBackground(selected?.id == entry.id ? Color.accentColor.opacity(0.14) : nil)
+            }
+            if folder.truncated == true { Text("Only the first 5,000 entries are shown.") }
+          }
+        }.refreshable { browse(folder.path) }
+      }.id(revision)
+    } detail: { entry in
+      RemoteContent(load: { try await relay.file(session?.id, path: entry.path) }) { file in
+        VStack(alignment: .leading) {
+          Text(entry.name).font(.headline).lineLimit(2).padding(.horizontal)
+          Divider()
+          if file.tooLarge == true {
+            Text("Too large to preview.").padding()
+          } else if let encoded = file.data64, let data = Data(base64Encoded: encoded),
+                    let image = UIImage(data: data) {
+            Image(uiImage: image).resizable().scaledToFit().padding()
+          } else if file.previewUnsupported == true || file.data64 != nil {
+            Text("This file cannot be previewed.").padding()
+          } else {
+            SourcePreview {
+              Text(verbatim: file.text ?? "").textSelection(.enabled).accessibilityIdentifier("file-preview")
+            }
+          }
+        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
       }
-    }
+    }.onChange(of: hidden) { _ in browse(path) }
   }
 }

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { editions, copy } from '../src/content.mjs';
 import { discoveryFiles } from '../src/discovery.mjs';
 import { notFound } from '../src/not-found.mjs';
-import { render } from '../src/render.mjs';
+import { render, renderPhonePrivacy } from '../src/render.mjs';
 
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 export function distributionFromArgs(args) {
@@ -34,7 +34,10 @@ export async function build(distribution = 'international', outputRoot = join(ro
   if (distribution === 'international') {
     for (const [name, body] of Object.entries(discoveryFiles())) await writeFile(join(output, name), body);
   }
+  const policies = JSON.parse(await readFile(join(root, '../../docs/iphone-privacy.json'), 'utf8'));
   for (const language of ['en', 'zh']) {
+    const name = language === 'en' ? 'iphone-privacy' : 'iphone-privacy-zh';
+    await writeFile(join(output, name + '.html'), renderPhonePrivacy(language, policies[language]));
     await writeFile(join(output, language === 'en' ? 'index.html' : 'zh.html'), render({ language, distribution, screenshots }));
   }
   return output;

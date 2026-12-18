@@ -1,97 +1,91 @@
 import SwiftUI
-import UIKit
-import WebKit
+
+struct Repository: Decodable {
+  struct Change: Decodable, Identifiable {
+    let path, indexstatus, worktreestatus: String
+    var id: String { path }
+    var staged: Bool { indexstatus != "." && indexstatus != "?" }
+    var unstaged: Bool { worktreestatus != "." }
+  }
+
+  let root, branch: String?
+  let files: [Change]
+}
 
 struct GitScreen: View {
   let relay: Relay
   let session: RemoteSession
-  @Environment(\.dismiss) private var dismiss
+  @State private var selected: Repository.Change?
+  @Environment(\.colorScheme) private var scheme
+  @State private var staged = false
+  @State private var revision = 0
+
   var body: some View {
-    NavigationStack {
-      GitWorkspace(relay: relay, session: session.id)
-        .navigationTitle("Git").navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .cancellationAction) {
-          Button("Close") { dismiss() }.accessibilityIdentifier("close-git")
-        } }
-    }
-  }
-}
-
-private struct GitWorkspace: UIViewRepresentable {
-  let relay: Relay
-  let session: String
-  @Environment(\.locale) var locale
-  func makeCoordinator() -> Bridge {
-    Bridge(relay: relay, session: session, zh: Bundle.main.preferredLocalizations.first?.hasPrefix("zh") ?? locale.identifier.hasPrefix("zh"))
-  }
-  func makeUIView(context: Context) -> WKWebView {
-    let config = WKWebViewConfiguration()
-    config.websiteDataStore = .nonPersistent()
-    config.userContentController.addScriptMessageHandler(context.coordinator, contentWorld: .page, name: "git")
-    let view = WKWebView(frame: .zero, configuration: config)
-    let bg = UIColor(red: 16.0 / 255.0, green: 18.0 / 255.0, blue: 22.0 / 255.0, alpha: 1.0)
-    view.isOpaque = false
-    view.backgroundColor = bg
-    view.scrollView.backgroundColor = bg
-    view.navigationDelegate = context.coordinator
-    if let url = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "git-ui") {
-      view.loadFileURL(url, allowingReadAccessTo: url.deletingLastPathComponent())
-    }
-    return view
-  }
-  func updateUIView(_ view: WKWebView, context: Context) {}
-  static func dismantleUIView(_ view: WKWebView, coordinator: Bridge) {
-    view.configuration.userContentController.removeScriptMessageHandler(forName: "git", contentWorld: .page)
-  }
-
-  @MainActor final class Bridge: NSObject, WKScriptMessageHandlerWithReply, WKNavigationDelegate {
-    let relay: Relay
-    let session: String
-    let zh: Bool
-    static var drafts = [String: String]()
-    var scope: String { relay.origin.absoluteString + "/" + session }
-    init(relay: Relay, session: String, zh: Bool) {
-      self.relay = relay
-      self.session = session
-      self.zh = zh
-    }
-    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
-                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-      let url = Bundle.main.url(forResource: "index", withExtension: "html", subdirectory: "git-ui")
-      decisionHandler(action.request.url == url && action.targetFrame?.isMainFrame == true ? .allow : .cancel)
-    }
-    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
-                               replyHandler: @escaping (Any?, String?) -> Void) {
-      guard message.frameInfo.isMainFrame, let body = message.body as? String, body.utf8.count <= 1024 * 1024,
-        let obj = try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any],
-        let op = obj["op"] as? String else { replyHandler(nil, "invalid"); return }
-      Task {
-        let q = obj
-        let key = "github:" + relay.origin.absoluteString
-        do {
-          let response: [String: Any]
-          switch op {
-          case "settings":
-            response = ["host": relay.origin.absoluteString, "zh": zh, "confirmWrites": true, "draft": Self.drafts[scope] ?? ""]
-          case "draft":
-            Self.drafts[scope] = q["value"] as? String
-            response = [:]
-          default:
-            let account = GitAccount(key: key) { input in
-              try await self.relay.git(self.session, request: input)
+    ReadOnlyBrowser(title: "Git · Read only", closeID: "close-git", selection: $selected) {
+      RemoteContent(load: { try await relay.repository(session.id) }) { repo in
+        List {
+          if let root = repo.root {
+            Section {
+              if let branch = repo.branch { Label(branch, systemImage: "arrow.triangle.branch") }
+              Text(root).font(.caption.monospaced()).textSelection(.enabled)
             }
-            response = try await account.request(q)
+            if repo.files.isEmpty { Text("No changes.") }
+            changes(repo.files.filter(\.unstaged), staged: false)
+            changes(repo.files.filter(\.staged), staged: true)
+          } else {
+            Text("The session folder is not a Git repository.")
           }
-          let data = try JSONSerialization.data(withJSONObject: response)
-          replyHandler(String(decoding: data, as: UTF8.self), nil)
-        } catch let failure as RelayError where failure.status != nil {
-          replyHandler(#"{"error":"credential"}"#, nil)
-        } catch let failure as URLError {
-          let tls = [.secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate, .serverCertificateHasUnknownRoot] as [URLError.Code]
-          replyHandler(tls.contains(failure.code) ? #"{"error":"tls"}"# : #"{"error":"network"}"#, nil)
-        } catch {
-          replyHandler(#"{"error":"unavailable"}"#, nil)
+        }.refreshable { selected = nil; revision += 1 }
+      }.id(revision)
+    } detail: { file in
+      RemoteContent(load: { try await relay.diff(session.id, path: file.path, staged: staged) }) { patch in
+        VStack(alignment: .leading) {
+          Text(file.path).font(.headline).lineLimit(2).padding(.horizontal)
+          Text(staged ? "Staged changes" : "Working tree").font(.caption).padding(.horizontal)
+          Divider()
+          if patch.isEmpty {
+            Text("No changes.").padding()
+          } else {
+            SourcePreview {
+              let lines = patch.components(separatedBy: "\n")
+              LazyVStack(alignment: .leading, spacing: 2) {
+                ForEach(lines.indices, id: \.self) { i in
+                  let line = lines[i]
+                  Text(verbatim: line)
+                    .foregroundStyle(lineColor(line))
+                    .textSelection(.enabled)
+                }
+              }
+            }
+          }
+        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+      }.id(staged)
+    }
+  }
+
+  private func lineColor(_ line: String) -> Color {
+    if line.hasPrefix("+") { return scheme == .dark ? .green : Color(red: 0, green: 0.42, blue: 0.20) }
+    if line.hasPrefix("-") { return scheme == .dark ? .red : Color(red: 0.74, green: 0.12, blue: 0.16) }
+    return .primary
+  }
+
+  @ViewBuilder private func changes(_ files: [Repository.Change], staged: Bool) -> some View {
+    if !files.isEmpty {
+      Section {
+        ForEach(files) { change in
+          Button {
+            self.staged = staged
+            selected = change
+          } label: {
+            HStack {
+              Text(staged ? change.indexstatus : change.worktreestatus).font(.body.monospaced())
+              Text(change.path).foregroundStyle(.primary)
+            }
+          }.accessibilityIdentifier((staged ? "staged-" : "working-") + change.path)
+            .listRowBackground(selected?.id == change.id && self.staged == staged ? Color.accentColor.opacity(0.14) : nil)
         }
+      } header: {
+        Text(staged ? "Staged changes" : "Working tree")
       }
     }
   }

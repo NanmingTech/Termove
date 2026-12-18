@@ -44,7 +44,7 @@ Claude 侧用 `/dev` skill（[.claude/skills/dev/SKILL.md](../../.claude/skills/
 | [2026-12-18-04-files-path-popover](2026-12-18-04-files-path-popover.md) | Files 窄栏里展开的完整路径留在 Files 面板旁边，不盖住隔壁面板 | 待实现 | [桌面端 Files 面板顶部改成一行](2026-12-18-02-files-toolbar-one-row.md) |
 | [2026-12-18-03-windows-microsoft-store](2026-12-18-03-windows-microsoft-store.md) | Windows 版上架 Microsoft Store，装的时候不再弹 SmartScreen 拦截 | 待实现 | [Termove 0.4.1 发行](2026-12-17-01-release-0-4-1.md) |
 | [2026-12-18-02-files-toolbar-one-row](2026-12-18-02-files-toolbar-one-row.md) | 桌面端 Files 面板顶部改成一行 | 验收不通过 | 无 |
-| [2026-12-18-01-ios-first-release](2026-12-18-01-ios-first-release.md) | Termove iOS 首版：可装到 iPhone、iPad 上的远程客户端，走到内部 TestFlight | 待实现 | 无 |
+| [2026-12-18-01-ios-first-release](2026-12-18-01-ios-first-release.md) | Termove iOS 首版：可装到 iPhone、iPad 上的远程客户端，走到内部 TestFlight | 验收通过（阶段一） | 无 |
 | [2026-12-17-01-release-0-4-1](2026-12-17-01-release-0-4-1.md) | Termove 0.4.1 发行：macOS 包签名并通过 Apple 公证 | 验收通过 | [Termove 0.4.0 统一发行](2026-12-16-01-release-0-4-0.md) |
 | [2026-12-16-01-release-0-4-0](2026-12-16-01-release-0-4-0.md) | Termove 0.4.0 统一发行 | 已实现 | [Termove 0.3.0 统一发行](2026-12-13-04-release-0-3-0.md) |
 | [2026-12-15-02-windows-scrolling-pauses](2026-12-15-02-windows-scrolling-pauses.md) | Windows 四标签恢复后翻阅长输出时减少明显停顿 | 待实现 | [保留 Android 旋转前的中继文件草稿，复验 Windows 恢复性能和目录链接](2026-12-15-01-android-drafts-and-windows-recovery.md) |

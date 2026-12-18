@@ -33,10 +33,12 @@ struct HostScreen: View {
     case open(URL)
     case leave
     case removeKey(String)
+    case forgetHost(String)
     var title: LocalizedStringKey {
       switch self {
       case .open: return "Open this pairing link?"
       case .leave: return "Leave this host?"
+      case .forgetHost: return "Forget this host and its credential?"
       case .removeKey: return "Delete this saved credential?"
       }
     }
@@ -47,7 +49,7 @@ struct HostScreen: View {
   @State private var hostName = ""
   @State private var credentialOrigin = ""
   @State private var hasSavedKey = false
-  @State private var hasSavedGitKey = false
+  @State private var showingPolicy = false
   @State private var drafts = [String: String]()
   @State private var linkText = ""
   @State private var prompt: Prompt?
@@ -58,6 +60,7 @@ struct HostScreen: View {
   @Environment(\.horizontalSizeClass) private var sizeClass
   @State private var columns = NavigationSplitViewVisibility.all
   @State private var address = ""
+  @FocusState private var credentialFocused: Bool
   @State private var credential = ""
   @State private var relay: Relay?
   @State private var sessions = [RemoteSession]()
@@ -80,7 +83,6 @@ struct HostScreen: View {
     credentialOrigin = origin
     let stored = DeviceKey.read(origin)
     hasSavedKey = !stored.isEmpty
-    hasSavedGitKey = !origin.isEmpty && !DeviceKey.read("github:" + origin).isEmpty
     credential = drafts[origin] ?? stored
     error = ""
   }
@@ -196,7 +198,7 @@ struct HostScreen: View {
         selected = nil
         pendingID = nil
         pairingHost = sshHost
-        error = "This is an SSH host link for \(sshHost). On iPhone and iPad, open Manage relay devices on that host to pair via HTTPS relay."
+        error = String(localized: "This is an SSH host link for \(sshHost). On iPhone and iPad, open Manage relay devices on that host to pair via HTTPS relay.")
       } else {
         error = "This pairing link is invalid. Open a personal relay link from the host."
       }
@@ -215,7 +217,7 @@ struct HostScreen: View {
       if targetHost == nil || targetHost?.isEmpty == true || activeHost == targetHost {
         Task { await refresh() }
       } else if let sshHost {
-        error = "Linked session is on \(sshHost). Tap Change host to connect to the relay for \(sshHost)."
+        error = String(localized: "Linked session is on \(sshHost). Tap Change host to connect to the relay for \(sshHost).")
       }
     }
   }
@@ -288,7 +290,7 @@ struct HostScreen: View {
         Text("Review the host and authenticate independently before taking control.")
       case .leave:
         Text("Running tasks stay on \(relay?.origin.absoluteString ?? address).")
-      case .removeKey(let endpoint):
+      case .forgetHost(let endpoint), .removeKey(let endpoint):
         Text("\(endpoint) · This works offline. The host owner can also revoke this device.")
       }
     }
@@ -298,13 +300,16 @@ struct HostScreen: View {
       List {
         if let relay {
           Section("Connected host") {
-            Label((hosts[relay.origin.absoluteString] ?? relay.origin.absoluteString), systemImage: "desktopcomputer")
-            Text(relay.origin.absoluteString).font(.caption)
+            let endpoint = relay.origin.absoluteString
+            let displayName = hosts[endpoint] ?? endpoint
+            Label(displayName, systemImage: "desktopcomputer")
+            if displayName != endpoint { Text(endpoint).font(.caption) }
             Button {
               hostFilesOpen = true
             } label: {
               Label("Browse host files", systemImage: "folder")
             }.accessibilityIdentifier("host-files")
+            Button("Privacy policy") { showingPolicy = true }.accessibilityIdentifier("privacy-policy")
             Button("Change host") {
               prompt = .leave
             }.accessibilityIdentifier("change-host")
@@ -332,6 +337,20 @@ struct HostScreen: View {
             }
           }
         } else {
+          Section {
+            Label("Pair your computer", systemImage: "desktopcomputer").font(.headline)
+              .accessibilityIdentifier("pairing-guide")
+            Text("Create a session in Hosts and sessions on your computer. Start its HTTPS relay, then enroll this device under Manage relay devices.")
+              .font(.subheadline)
+            DisclosureGroup("Setup and troubleshooting") {
+              Text("1. Create a persistent session on the computer in Hosts and sessions.")
+              Text("2. Start the host’s relay on your private network with a trusted TLS certificate. Use the name on that certificate.")
+              Text("3. Open Manage relay devices on the computer. Enroll this device and transfer its one-time credential privately.")
+              Text("4. Verify the HTTPS address before entering the credential. It grants access to all sessions and files of this host account.")
+              Text("Cannot connect?").font(.headline)
+              Text("Check that the computer is awake and the relay port is reachable. For a LAN, allow Termove in Settings → Privacy & Security → Local Network. For a revoked credential, enroll again on the computer.")
+            }
+          }
           if !hosts.isEmpty {
             DisclosureGroup("Saved hosts") {
               ForEach(hosts.keys.sorted(), id: \.self) { key in
@@ -341,6 +360,9 @@ struct HostScreen: View {
                     Text(key).font(.caption).foregroundStyle(.secondary)
                   }
                 }.disabled(busy)
+                  .swipeActions {
+                    Button("Forget host", role: .destructive) { prompt = .forgetHost(key) }
+                  }
               }
             }
           }
@@ -350,9 +372,13 @@ struct HostScreen: View {
               .accessibilityIdentifier("relay-address")
               .textContentType(.URL).keyboardType(.URL).textInputAutocapitalization(.never)
               .autocorrectionDisabled()
+              .submitLabel(.next)
+              .onSubmit {
+                if origin.isEmpty { error = "Invalid relay address." }
+                else { credentialFocused = true }
+              }
               .onChange(of: origin) { newOrigin in
                 hasSavedKey = false
-                hasSavedGitKey = false
                 if let savedName = hosts[newOrigin] { hostName = savedName }
                 else if hosts.values.contains(hostName) { hostName = "" }
               }
@@ -361,17 +387,17 @@ struct HostScreen: View {
                 guard !endpoint.isEmpty else { return }
                 do { try await Task.sleep(nanoseconds: 250_000_000) } catch { return }
                 let stored = await Task.detached {
-                  (!DeviceKey.read(endpoint).isEmpty, !DeviceKey.read("github:" + endpoint).isEmpty)
+                  !DeviceKey.read(endpoint).isEmpty
                 }.value
                 guard !Task.isCancelled, origin == endpoint else { return }
-                if hasSavedKey != stored.0 { hasSavedKey = stored.0 }
-                if hasSavedGitKey != stored.1 { hasSavedGitKey = stored.1 }
+                if hasSavedKey != stored { hasSavedKey = stored }
               }
             SecureField("Device credential", text: Binding(get: { credentialForAddress }, set: {
               if !credentialOrigin.isEmpty { drafts[credentialOrigin] = credential }
               credential = $0
               credentialOrigin = origin
             })).textInputAutocapitalization(.never)
+              .focused($credentialFocused)
               .accessibilityIdentifier("relay-credential")
               .autocorrectionDisabled()
               .disabled(origin.isEmpty)
@@ -389,15 +415,6 @@ struct HostScreen: View {
               Button("Delete saved credential…", role: .destructive) { prompt = .removeKey(origin) }
                 .accessibilityIdentifier("remove-credential")
             }
-            if hasSavedGitKey {
-              Button("Clear GitHub credential", role: .destructive) {
-                do {
-                  try DeviceKey.forget("github:" + origin)
-                  hasSavedGitKey = false
-                  error = "Saved credential removed from this device."
-                } catch { self.error = error.localizedDescription }
-              }
-            }
             Toggle("Save credential in Keychain", isOn: $remember)
           } header: {
             Text("Your relay")
@@ -405,12 +422,6 @@ struct HostScreen: View {
             Text(
               "On your host, run wsh session relay enroll with a device name to get a credential.")
           }.disabled(busy)
-          DisclosureGroup("Set up a private relay") {
-            Text("1. Create a persistent session on the computer in Hosts and sessions.")
-            Text("2. Start the host’s relay on your private network with a trusted TLS certificate. Use the name on that certificate.")
-            Text("3. Open Manage relay devices on the computer. Enroll this device and transfer its one-time credential privately.")
-            Text("4. Open its personal relay link using the system camera, or paste it here. Enter the credential and connect.")
-          }
           DisclosureGroup("Open a pairing link") {
             TextField("termove://…", text: $linkText).textInputAutocapitalization(.never).autocorrectionDisabled()
             Button("Review link") {
@@ -436,7 +447,7 @@ struct HostScreen: View {
           } label: {
             HStack {
               if busy { ProgressView() }
-              Text(busy ? "Connecting…" : "Connect")
+              Text(busy ? LocalizedStringKey("Connecting…") : "Connect")
             }.frame(maxWidth: .infinity)
           }
           .buttonStyle(.borderedProminent)
@@ -449,9 +460,12 @@ struct HostScreen: View {
         }
       }
       .navigationTitle("Sessions")
+      .sheet(isPresented: $showingPolicy) { PrivacyPolicyView() }
       .refreshable { await refresh() }
       .toolbar {
-        if relay != nil {
+        if relay == nil {
+          Button("Privacy policy") { showingPolicy = true }.accessibilityIdentifier("privacy-policy")
+        } else {
           Button {
             Task { await refresh() }
           } label: {
@@ -500,15 +514,29 @@ struct HostScreen: View {
       Button("Change host") {
         self.prompt = nil
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        let gitSaved = !origin.isEmpty && !DeviceKey.read("github:" + origin).isEmpty
-        if hasSavedGitKey != gitSaved { hasSavedGitKey = gitSaved }
         let keySaved = !origin.isEmpty && !DeviceKey.read(origin).isEmpty
         if hasSavedKey != keySaved { hasSavedKey = keySaved }
+        drafts.removeAll()
+        credential = keySaved ? DeviceKey.read(origin) : ""
+        credentialOrigin = origin
         relay = nil
         sessions = []
         selected = nil
         error = ""
       }.accessibilityIdentifier("confirm-change-host")
+    case .forgetHost(let endpoint):
+      Button("Forget host", role: .destructive) {
+        do {
+          try DeviceKey.forget(endpoint)
+          hosts.removeValue(forKey: endpoint)
+          hostData = try JSONEncoder().encode(hosts)
+          drafts.removeValue(forKey: endpoint)
+          if saved == endpoint { saved = "" }
+          if credentialOrigin == endpoint { credential = ""; credentialOrigin = "" }
+          if origin == endpoint { address = ""; hostName = ""; hasSavedKey = false }
+          error = ""
+        } catch { self.error = error.localizedDescription }
+      }
     case .removeKey(let endpoint):
       Button("Delete credential", role: .destructive) {
         self.prompt = nil
@@ -530,7 +558,6 @@ struct PreviewScreen: View {
     var id: String { rawValue }
   }
   @State private var activeCover: ActiveCover?
-  @State private var pendingInsertedPath = ""
   let relay: Relay
   let session: RemoteSession
   var close: (() -> Void)? = nil
@@ -591,7 +618,7 @@ struct PreviewScreen: View {
       Text("Screen preview").font(.headline).accessibilityIdentifier("preview-heading")
       if let history {
         ScrollViewReader { proxy in ScrollView([.horizontal, .vertical]) {
-          Text(history.isEmpty ? "No output yet." : history).font(
+          Text(history.isEmpty ? String(localized: "No output yet.") : history).font(
             .system(.caption, design: .monospaced)
           ).textSelection(.enabled).accessibilityIdentifier("preview-output").id("output")
         }.onAppear { proxy.scrollTo("output", anchor: .bottomLeading) }
@@ -634,22 +661,12 @@ struct PreviewScreen: View {
         case .git:
           GitScreen(relay: relay, session: session)
         case .files:
-          FilesScreen(
-            relay: relay,
-            session: session,
-            onInsertPath: session.running
-              ? { path in
-                pendingInsertedPath = path
-                Task { await reviewTakeover() }
-              }
-              : nil
-          )
+          FilesScreen(relay: relay, session: session)
         case .terminal:
           NavigationStack {
             TerminalScreen(
               relay: relay,
               session: session,
-              initialDraft: pendingInsertedPath,
               incomingLink: $incomingLink,
               onConfirmLink: { url in
                 activeCover = nil
@@ -658,7 +675,7 @@ struct PreviewScreen: View {
                 onConfirmLink?(url)
               }
             )
-          }.onAppear { pendingInsertedPath = "" }
+          }
         }
       }
       .alert(

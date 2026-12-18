@@ -57,11 +57,21 @@ final class TakeoverUITests: XCTestCase {
     continueAfterFailure = false
     defer { XCUIDevice.shared.orientation = .portrait }
     let app = launchApp()
+    let chinese = environment["TERMOVE_TEST_LANGUAGE"] == "zh-Hans"
+    let guide = app.staticTexts["pairing-guide"]
+    XCTAssertTrue(guide.waitForExistence(timeout: 10))
+    XCTAssertEqual(guide.label, chinese ? "配对电脑" : "Pair your computer")
+    app.buttons["privacy-policy"].tap()
+    let title = app.staticTexts["policy-title"]
+    XCTAssertTrue(title.waitForExistence(timeout: 10))
+    XCTAssertTrue(title.label.contains(chinese ? "隐私政策" : "privacy policy"))
+    app.buttons[chinese ? "English" : "简体中文"].tap()
+    XCTAssertTrue(title.label.contains(chinese ? "privacy policy" : "隐私政策"))
+    app.buttons["close-policy"].tap()
     let server = app.textFields["relay-address"]
     server.tap()
-    server.typeText(address)
+    server.typeText(address + "\n")
     let credential = app.secureTextFields["relay-credential"]
-    credential.tap()
     credential.typeText(token)
     app.buttons["connect-host"].tap()
     let item = app.buttons["session-" + sessionID]
@@ -73,7 +83,6 @@ final class TakeoverUITests: XCTestCase {
     }
     XCTAssertTrue(
       app.staticTexts["preview-heading"].waitForExistence(timeout: 10), "Preview did not open.")
-    let chinese = environment["TERMOVE_TEST_LANGUAGE"] == "zh-Hans"
     let sessionFiles = app.buttons["session-files"]
     let sessionGit = app.buttons["session-git"]
     XCTAssertTrue(sessionFiles.waitForExistence(timeout: 10), "Preview did not expose Files action.")
@@ -83,101 +92,61 @@ final class TakeoverUITests: XCTestCase {
       sessionFiles.tap()
     }
     XCTAssertTrue(app.buttons["close-files"].waitForExistence(timeout: 10), "Files workspace cover did not present.")
-    func captureFiles(_ state: String) {
+    func capture(_ name: String) {
       let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-      shot.name = "files-" + state
+      shot.name = name
       shot.lifetime = .keepAlways
       add(shot)
     }
-    let readmePred = NSPredicate(format: "label CONTAINS %@", "README.md")
-    let readmeRow = app.webViews.buttons.matching(readmePred).firstMatch
-    XCTAssertTrue(readmeRow.waitForExistence(timeout: 25), "Files workspace did not list README.md in session cwd")
-    captureFiles("list")
-    if UIDevice.current.userInterfaceIdiom == .pad {
-      XCUIDevice.shared.orientation = .landscapeLeft
-      let landReady = NSPredicate { _, _ in
-        let frame = app.frame
-        return frame.width > frame.height && readmeRow.isHittable && readmeRow.frame.maxX < frame.width * 0.65
-      }
-      XCTAssertEqual(
-        XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: landReady, object: nil)], timeout: 15),
-        .completed,
-        "iPad landscape Files workspace did not settle"
-      )
+    let tablet = UIDevice.current.userInterfaceIdiom == .pad
+    func returnToList(_ closeID: String, file: StaticString = #filePath, line: UInt = #line) {
+      guard !tablet else { return }
+      let back = app.buttons["back-to-list"]
+      let close = app.buttons[closeID]
+      back.tap()
+      // The navigation bar changes after SwiftUI removes the detail view.
+      if !close.waitForExistence(timeout: 5), back.isHittable { back.tap() }
+      XCTAssertTrue(close.waitForExistence(timeout: 15), file: file, line: line)
     }
-    readmeRow.tap()
-    let rawToggle = app.webViews.buttons[chinese ? "原始文本" : "Raw"]
-    if !rawToggle.waitForExistence(timeout: 4), readmeRow.isHittable {
-      readmeRow.tap()
+    if tablet { XCUIDevice.shared.orientation = .landscapeLeft }
+    let readme = app.buttons["file-README.md"]
+    XCTAssertTrue(readme.waitForExistence(timeout: 15))
+    XCTAssertFalse(app.webViews.firstMatch.exists)
+    capture("files-list")
+    readme.tap()
+    let file = app.staticTexts["file-preview"]
+    XCTAssertTrue(file.waitForExistence(timeout: 10))
+    XCTAssertEqual(file.label.trimmingCharacters(in: .whitespacesAndNewlines), "# Atlas")
+    capture("files-preview")
+    if tablet {
+      XCTAssertLessThan(readme.frame.maxX, file.frame.minX)
     }
-    XCTAssertTrue(rawToggle.waitForExistence(timeout: 15), "Files workspace did not open Markdown preview")
-    if UIDevice.current.userInterfaceIdiom == .pad {
-      XCTAssertLessThan(readmeRow.frame.maxX, rawToggle.frame.minX, "iPad landscape should show left list and right preview side-by-side")
-    } else {
-      XCTAssertFalse(readmeRow.isHittable, "iPhone should display full-width detail preview")
-    }
-    captureFiles("preview")
-    XCUIDevice.shared.orientation = .portrait
+    returnToList("close-files")
     app.buttons["close-files"].tap()
-    XCTAssertTrue(app.staticTexts["preview-heading"].waitForExistence(timeout: 10), "Closing Files should return to session preview without taking over.")
+    XCTAssertTrue(app.staticTexts["preview-heading"].waitForExistence(timeout: 10))
     sessionGit.tap()
     if !app.buttons["close-git"].waitForExistence(timeout: 4), sessionGit.isHittable {
       sessionGit.tap()
     }
-    let initialize = app.webViews.buttons[chinese ? "初始化仓库" : "Initialize repository"]
-    XCTAssertTrue(initialize.waitForExistence(timeout: 25), "Git did not display the localized empty-state action")
-    initialize.tap()
-    app.webViews.buttons[chinese ? "确认" : "Confirm"].tap()
-    let changedFile = app.webViews.buttons["hello.txt"]
-    XCTAssertTrue(changedFile.waitForExistence(timeout: 25), "Git did not list the fixture after initialization")
-    func captureGit(_ state: String) {
-      // App-frame capture can keep portrait bounds after rotating the iPad.
-      let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-      shot.name = "git-" + state
-      shot.lifetime = .keepAlways
-      add(shot)
+    let working = app.buttons["working-hello.txt"]
+    let staged = app.buttons["staged-hello.txt"]
+    XCTAssertTrue(working.waitForExistence(timeout: 15))
+    XCTAssertTrue(staged.exists)
+    XCTAssertFalse(app.webViews.firstMatch.exists)
+    capture("git-list")
+    working.tap()
+    let added = app.staticTexts["+Updated on host"]
+    XCTAssertTrue(added.waitForExistence(timeout: 15))
+    capture("git-diff")
+    if tablet {
+      XCTAssertLessThan(working.frame.maxX, added.frame.minX)
     }
-    let split = app.webViews.descendants(matching: .any)[chinese ? "提交操作" : "Commit action"].firstMatch
-    XCTAssertTrue(split.waitForExistence(timeout: 15), "Missing commit options")
-    captureGit("list")
-    split.tap()
-    let amend = app.webViews.buttons[chinese ? "修改上次提交" : "Amend last commit"]
-    XCTAssertTrue(amend.waitForExistence(timeout: 15), "Amend was missing from the split menu")
-    amend.tap()
-    XCTAssertTrue(amend.waitForExistence(timeout: 15), "Primary action did not update")
-    if UIDevice.current.userInterfaceIdiom == .pad {
-      XCUIDevice.shared.orientation = .landscapeLeft
-      // WKWebView can expose portrait hit targets while UIKit is already in landscape.
-      let ready = NSPredicate { _, _ in
-        let frame = app.frame
-        return frame.width > frame.height && changedFile.isHittable &&
-          changedFile.frame.width > frame.width * 0.75
-      }
-      let layout = XCTNSPredicateExpectation(predicate: ready, object: nil)
-      XCTAssertEqual(XCTWaiter.wait(for: [layout], timeout: 15), .completed, "The file list did not fill the landscape view")
-    }
-    changedFile.tap()
-    XCTAssertTrue(app.webViews.buttons[chinese ? "固定对比" : "Pin comparison"].waitForExistence(timeout: 15), "Git did not open the file comparison")
-    let pin = app.webViews.buttons[chinese ? "固定对比" : "Pin comparison"]
-    if UIDevice.current.userInterfaceIdiom == .pad {
-      XCTAssertLessThan(changedFile.frame.maxX, pin.frame.minX)
-    } else {
-      XCTAssertFalse(changedFile.isHittable)
-    }
-    captureGit("diff")
-    app.webViews.buttons[chinese ? "关闭" : "Close"].tap()
-    XCUIDevice.shared.orientation = .portrait
-    let stage = app.webViews.buttons[chinese ? "全部暂存" : "Stage all"]
-    XCTAssertTrue(stage.waitForExistence(timeout: 15), "Missing batch staging action")
-    stage.tap()
-    let confirmWrite = app.webViews.buttons[chinese ? "确认" : "Confirm"]
-    confirmWrite.tap()
-    let unstage = app.webViews.buttons[chinese ? "全部取消暂存" : "Unstage all"]
-    XCTAssertTrue(unstage.waitForExistence(timeout: 15), "Remote index did not update after staging")
-    unstage.tap()
-    confirmWrite.tap()
-    XCTAssertTrue(stage.waitForExistence(timeout: 15), "Remote index did not update after unstaging")
+    returnToList("close-git")
+    staged.tap()
+    XCTAssertTrue(app.staticTexts["+Git workspace fixture"].waitForExistence(timeout: 15))
+    returnToList("close-git")
     app.buttons["close-git"].tap()
+    XCUIDevice.shared.orientation = .portrait
     confirm(in: app, trigger: "request-takeover", action: "confirm-takeover", labels: ["Take control", "接管"])
     XCTAssertTrue(app.staticTexts["terminal-connected"].waitForExistence(timeout: 30), "The live terminal did not confirm a connection.")
     XCTAssertTrue(app.buttons["terminal-files"].exists, "Fullscreen terminal toolbar did not expose Files action.")
@@ -212,6 +181,10 @@ final class TakeoverUITests: XCTestCase {
     XCTAssertTrue(
       app.staticTexts["preview-heading"].waitForExistence(timeout: 10),
       "Back did not return to preview.")
+    confirm(in: app, trigger: "request-takeover", action: "confirm-takeover", labels: ["Take control", "接管"])
+    XCTAssertTrue(app.staticTexts["terminal-connected"].waitForExistence(timeout: 20))
+    app.buttons["disconnect-terminal"].tap()
+    XCTAssertTrue(preview.waitForExistence(timeout: 15))
     app.buttons["close-preview"].tap()
     confirm(in: app, trigger: "change-host", action: "confirm-change-host", labels: ["Change host", "切换主机"])
     let remove = app.buttons["remove-credential"]

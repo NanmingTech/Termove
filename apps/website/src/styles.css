@@ -892,3 +892,10 @@ pre {
 }
 /* No animation, blinking cursor, transition or smooth scrolling, including
  * when prefers-reduced-motion is enabled. */
+
+.phone-policy { max-width: 46rem; padding-block: var(--space-block) var(--space-section); }
+.phone-policy nav { display: flex; align-items: center; justify-content: space-between; }
+.phone-policy h1 { margin-block: var(--space-block) var(--space-inline); font-size: clamp(1.6rem, 5vw, 2.5rem); }
+.phone-policy > p { color: var(--muted); }
+.phone-policy section { margin-block: var(--space-block); }
+.phone-policy h2 { font-size: var(--type-title); margin-bottom: var(--space-inline); color: var(--accent); }

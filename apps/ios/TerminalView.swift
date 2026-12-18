@@ -138,10 +138,10 @@ func formatDraftPayload(_ text: String, bracketedPaste: Bool) -> String {
           do { try await Task.sleep(nanoseconds: 15_000_000_000) } catch { return }
           guard let self, self.socket === ws, self.connected else { continue }
           ws.sendPing { [weak self] error in
-            guard let error else { return }
+            guard error != nil else { return }
             Task { @MainActor [weak self] in
               guard let self, self.socket === ws else { return }
-              self.close(error.localizedDescription)
+              self.close("Connection lost. Review the controller before reconnecting.")
             }
           }
         }
@@ -163,7 +163,7 @@ func formatDraftPayload(_ text: String, bracketedPaste: Bool) -> String {
             }
             let event = try JSONDecoder().decode(Event.self, from: bytes)
             guard let self, self.socket === ws else { return }
-            if let error = event.error { throw RelayError(error) }
+            if event.error != nil { throw RelayError("Connection lost. Review the controller before reconnecting.") }
             if event.type == "ended" {
               if let text = event.data {
                 self.latestFrame = text
@@ -185,9 +185,8 @@ func formatDraftPayload(_ text: String, bracketedPaste: Bool) -> String {
           }
         } catch {
           if let self, self.socket === ws {
-            let reason = ws.closeReason.flatMap { String(data: $0, encoding: .utf8) }
-            if let reason, !reason.isEmpty {
-              self.close(reason)
+            if let message = Self.disconnectMessage(code: ws.closeCode.rawValue, reason: ws.closeReason) {
+              self.close(message)
             } else if let failure = error as? RelayError {
               self.close(failure.localizedDescription)
             } else {
@@ -252,6 +251,18 @@ func formatDraftPayload(_ text: String, bracketedPaste: Bool) -> String {
     }
   }
 
+  static func disconnectMessage(code: Int, reason: Data?) -> String? {
+    let text = reason.flatMap { String(data: $0, encoding: .utf8) }
+    if code == 4001 || text == "Device credential revoked by host" {
+      return "The host revoked this device. Enroll again in Manage relay devices."
+    }
+    if code == 4002 || text == "Another controller took over this session" {
+      return "Another device took control. Your task is still running on the host."
+    }
+    if code == 1008 { return "This session is unavailable. Refresh the session list and choose an active task." }
+    return nil
+  }
+
   func close(_ message: String) {
     reader?.cancel()
     writer?.cancel()
@@ -260,10 +271,10 @@ func formatDraftPayload(_ text: String, bracketedPaste: Bool) -> String {
     writer = nil
     pinger = nil
     queue.removeAll()
+    status = Self.disconnectMessage(code: socket?.closeCode.rawValue ?? 0, reason: socket?.closeReason) ?? message
     socket?.cancel(with: .goingAway, reason: nil)
     socket = nil
     connected = false
-    status = message
   }
 }
 
@@ -323,6 +334,10 @@ struct TerminalWeb: UIViewRepresentable {
     let container = UIView()
     let config = WKWebViewConfiguration()
     config.websiteDataStore = .nonPersistent()
+    let language = Bundle.main.preferredLocalizations.first == "zh-Hans" ? "zh-Hans" : "en"
+    config.userContentController.addUserScript(WKUserScript(
+      source: "document.documentElement.lang = '\(language)'",
+      injectionTime: .atDocumentStart, forMainFrameOnly: true))
     config.userContentController.add(context.coordinator, name: "terminal")
     let web = WKWebView(frame: container.bounds, configuration: config)
     web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -418,7 +433,6 @@ struct TerminalScreen: View {
   @State private var activeCover: ActiveCover?
   let relay: Relay
   let session: RemoteSession
-  var initialDraft: String = ""
   @Binding var incomingLink: URL?
   var onConfirmLink: ((URL) -> Void)? = nil
   @StateObject private var connection = TerminalConnection()
@@ -433,13 +447,11 @@ struct TerminalScreen: View {
   init(
     relay: Relay,
     session: RemoteSession,
-    initialDraft: String = "",
     incomingLink: Binding<URL?> = .constant(nil),
     onConfirmLink: ((URL) -> Void)? = nil
   ) {
     self.relay = relay
     self.session = session
-    self.initialDraft = initialDraft
     self._incomingLink = incomingLink
     self.onConfirmLink = onConfirmLink
   }
@@ -562,19 +574,7 @@ struct TerminalScreen: View {
       case .git:
         GitScreen(relay: relay, session: session)
       case .files:
-        FilesScreen(
-          relay: relay,
-          session: session,
-          onInsertPath: { path in
-            let clean = sanitizeTerminalDraft(path)
-            if compose || !connection.connected {
-              draft += clean
-              openComposer()
-            } else {
-              connection.send(["op": "input", "data": clean])
-            }
-          }
-        )
+        FilesScreen(relay: relay, session: session)
       }
     }
     .confirmationDialog("Take control again?", isPresented: Binding(get: { reconnectPrompt != nil }, set: { if !$0 { reconnectPrompt = nil } })) {
@@ -598,10 +598,6 @@ struct TerminalScreen: View {
     }
     .onAppear {
       connection.fontSize = min(26, max(10, fontSize))
-      if !initialDraft.isEmpty && draft.isEmpty {
-        draft = sanitizeTerminalDraft(initialDraft)
-        openComposer()
-      }
     }
     .onChange(of: connection.connected) { if $0 { setFont() } }
     .onChange(of: connection.pendingPaste) {

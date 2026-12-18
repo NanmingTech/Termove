@@ -1,0 +1,54 @@
+{
+  "en": {
+    "title": "Termove privacy policy for iPhone and iPad",
+    "date": "Effective December 18, 2026",
+    "sections": [
+      {
+        "heading": "Your computer runs the session",
+        "body": "Termove connects to the computer you choose through your own relay. The app exchanges device credentials, session information, terminal input and output, screen size, file previews and Git differences only with that endpoint. The developer, Nanming Tech, cannot see this data. The app has no advertising, tracking, usage analytics or developer-operated session service."
+      },
+      {
+        "heading": "Access and credentials",
+        "body": "Verify the HTTPS relay address before connecting. Local Network access lets you reach a relay on your private network. Each credential grants access to the host account, including its sessions and files. If you choose to save it, the app stores it in this device’s Keychain, available only while unlocked. Otherwise it stays in memory for the visit. Connecting with saving turned off removes any saved credential for that address."
+      },
+      {
+        "heading": "What stays on your device",
+        "body": "The app remembers host names and addresses, the last relay and terminal text size in its local settings. It displays terminal output, file contents and Git differences in memory without saving a history or sending them to the developer. File and Git views are read-only. After you confirm control, commands you send can change files on the computer."
+      },
+      {
+        "heading": "Removing access",
+        "body": "Choose Change host, then Delete saved credential to clear the local key. Swipe a row in Saved hosts and choose Forget host to remove both the record and key. On the computer, use Manage relay devices to revoke access. Disconnecting leaves tasks running. Your host and any proxy you use control their own logs and retention."
+      },
+      {
+        "heading": "AI tools and questions",
+        "body": "Commands and AI tools run on your computer. Those tools may share data with their providers under your settings and their policies. For privacy questions, use Feedback on the Termove website. Never include credentials or private session content."
+      }
+    ]
+  },
+  "zh": {
+    "title": "Termove 隐私政策（iPhone 和 iPad）",
+    "date": "2026 年 12 月 18 日生效",
+    "sections": [
+      {
+        "heading": "会话在你的电脑上运行",
+        "body": "Termove 通过你自管的中继连接你指定的电脑。App 只与这个地址交换设备凭据、会话信息、终端输入输出、窗口尺寸、文件预览和 Git 差异。开发者南溟科技看不到这些数据。App 没有广告、跟踪、使用统计或开发者运营的会话服务。"
+      },
+      {
+        "heading": "访问权限和凭据",
+        "body": "连接前请核对 HTTPS 中继地址。局域网权限用于访问私有网络里的中继。设备凭据可访问主机上该账号的会话和文件。选择保存时，凭据存入仅限本机、解锁后可访问的系统钥匙串。关闭保存时，凭据只在本次访问期间留在内存中，连接成功后还会移除该地址此前保存的凭据。"
+      },
+      {
+        "heading": "本机保留的内容",
+        "body": "App 在本机设置里记住主机名称、地址、上次使用的中继和终端字号。终端画面、文件内容和 Git 差异在内存中显示，App 不保存浏览历史，也不把这些内容发给开发者。文件和 Git 界面只能查看。确认接管后，你发送的命令可以修改电脑上的文件。"
+      },
+      {
+        "heading": "移除访问权限",
+        "body": "点「切换主机」，再点「删除已保存的凭据」可清除本机凭据。在「已保存的主机」中向左滑动并选「忘记主机」，可同时移除记录和凭据。要撤销授权，请在电脑的「管理中继设备」中操作。断开后任务继续运行。主机和你使用的代理各自管理日志及保留时间。"
+      },
+      {
+        "heading": "AI 工具和隐私咨询",
+        "body": "命令和 AI 工具在你的电脑上运行。这些工具可能按你的设置和供应商政策向供应商发送数据。如有隐私问题，请使用 Termove 官网的「意见反馈」，不要附上凭据或私密会话内容。"
+      }
+    ]
+  }
+}

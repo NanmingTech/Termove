@@ -16,7 +16,7 @@ async function fetchAsset(request) {
     let path = decodeURIComponent(new URL(request.url).pathname);
     if (distribution === 'domestic') path = path.replace(/^\/domestic\//, '/');
     if (path.endsWith('/')) path += 'index.html';
-    if (path === '/zh') path = '/zh.html';
+    if (['/zh', '/iphone-privacy', '/iphone-privacy-zh'].includes(path)) path += '.html';
     const target = resolve(root, '.' + path);
     if (!target.startsWith(root + sep)) throw new Error('Outside preview');
     return new Response(await readFile(target), { headers: {

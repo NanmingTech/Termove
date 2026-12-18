@@ -1,9 +1,45 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Pair your computer": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"配对电脑"}}}},
+    "Create a session in Hosts and sessions on your computer. Start its HTTPS relay, then enroll this device under Manage relay devices.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"在电脑的「主机与会话」中创建会话，启动 HTTPS 中继，再到「管理中继设备」登记本机并获取凭据。"}}}},
+    "Setup and troubleshooting": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"配对步骤与连接排查"}}}},
+    "4. Verify the HTTPS address before entering the credential. It grants access to all sessions and files of this host account.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"4. 输入凭据前请核对 HTTPS 地址。此凭据可访问主机上该账号的所有会话和文件。"}}}},
+    "Cannot connect?": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"无法连接？"}}}},
+    "Check that the computer is awake and the relay port is reachable. For a LAN, allow Termove in Settings → Privacy & Security → Local Network. For a revoked credential, enroll again on the computer.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"检查电脑是否唤醒、中继端口是否可达。使用局域网时，请在「设置 → 隐私与安全性 → 本地网络」中允许 Termove 访问。如果凭据已撤销，请在电脑上重新登记。"}}}},
+    "Forget host": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"忘记主机"}}}},
+    "Forget this host and its credential?": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"忘记此主机并删除凭据？"}}}},
+    "This is an SSH host link for %@. On iPhone and iPad, open Manage relay devices on that host to pair via HTTPS relay.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"这是 %@ 的 SSH 主机链接。要配对 iPhone 或 iPad，请在主机上打开「管理中继设备」，通过 HTTPS 中继连接。"}}}},
+    "Linked session is on %@. Tap Change host to connect to the relay for %@.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"链接中的会话在 %@ 上。请点「切换主机」，连接 %@ 的中继。"}}}},
+    "Privacy policy": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"隐私政策"}}}},
+    "Language": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"语言"}}}},
+    "Could not load the privacy policy.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"无法载入隐私政策。"}}}},
+    "Invalid session identifier.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"会话标识无效。"}}}},
+    "Cannot reach the relay. Check the address, network and local network access in Settings.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"无法连接中继。请检查地址、网络和「设置」中的本地网络权限。"}}}},
+    "The host revoked this device. Enroll again in Manage relay devices.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"主机已撤销本机授权。请在电脑的「管理中继设备」中重新登记。"}}}},
+    "Another device took control. Your task is still running on the host.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"另一台设备已接管此会话。任务仍在主机上运行。"}}}},
+    "Too large to preview.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"内容太大，无法预览。"}}}},
+    "This file cannot be previewed.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"无法预览此文件。"}}}},
+    "The host denied access.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"主机拒绝访问。"}}}},
+    "This file is no longer available.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"此文件已不可用。"}}}},
+    "Could not load this preview. Check the file or repository on the host.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"无法载入预览，请检查主机上的文件或仓库。"}}}},
+    "Choose a file to preview.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"选择要预览的文件。"}}}},
+    "Back": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"返回"}}}},
+    "Files · Read only": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"文件 · 只读"}}}},
+    "Up": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"上一级"}}}},
+    "Home folder": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"主目录"}}}},
+    "Starting folder": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"起始目录"}}}},
+    "Show hidden files": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"显示隐藏文件"}}}},
+    "Locations": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"位置"}}}},
+    "Empty folder": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"空文件夹"}}}},
+    "Only the first 5,000 entries are shown.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"仅显示前 5,000 项。"}}}},
+    "Git · Read only": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"Git · 只读"}}}},
+    "No changes.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"没有更改。"}}}},
+    "The session folder is not a Git repository.": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"会话所在目录不是 Git 仓库。"}}}},
+    "Staged changes": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"已暂存的更改"}}}},
+    "Working tree": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"工作区"}}}},
     "Files": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"文件"}}}},
     "Browse host files": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"浏览主机文件"}}}},
-    "Clear GitHub credential": {"localizations":{"zh-Hans":{"stringUnit":{"state":"translated","value":"清除 GitHub 凭据"}}}},
     "Choose a session to preview its latest output.": {
       "localizations": {
         "zh-Hans": {
@@ -180,16 +216,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "3. 在电脑上打开「管理中继设备」，登记此设备，并私下传递仅显示一次的凭据。"
-          }
-        }
-      }
-    },
-    "4. Open its personal relay link using the system camera, or paste it here. Enter the credential and connect.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "4. 用系统相机打开个人中继链接，或在这里粘贴链接，然后输入凭据并连接。"
           }
         }
       }

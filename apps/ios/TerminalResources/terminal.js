@@ -1,3 +1,8 @@
+if (document.documentElement.lang === "zh-Hans") {
+    document.title = "终端";
+    Terminal.strings.promptLabel = "终端输入";
+    Terminal.strings.tooMuchOutput = "输出过多，请滚动查看。";
+}
 const terminal = new Terminal({fontSize: 13, scrollback: 1000, theme: {background: "#141414"}});
 const fit = new FitAddon.FitAddon();
 terminal.loadAddon(fit);

@@ -1,0 +1,12 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "NSLocalNetworkUsageDescription": {
+      "localizations": {
+        "en": {"stringUnit":{"state":"translated","value":"Connect to the Termove relay you choose on your private network."}},
+        "zh-Hans": {"stringUnit":{"state":"translated","value":"连接你在局域网内指定的 Termove 中继，以查看和接管电脑上的会话。"}}
+      }
+    }
+  },
+  "version": "1.0"
+}

@@ -412,9 +412,38 @@ export function render({ language, distribution, screenshots }) {
         <a href="${sourceArchive}">${t('androidLicense')}</a>
         <a href="${desktopNotices}">${t('desktopLicense')}</a>
         <a href="#privacy">${t('privacy')}</a>
+        <a href="${language === 'en' ? './iphone-privacy' : './iphone-privacy-zh'}">${language === 'en' ? 'iPhone &amp; iPad privacy policy' : 'iPhone 和 iPad 隐私政策'}</a>
       </div>
     </div>
   </footer>
+</body>
+</html>\n`;
+}
+
+export function renderPhonePrivacy(language, { title, date, sections }) {
+  const zh = language === 'zh';
+  const home = zh ? './zh' : './';
+  return `<!doctype html>
+<html lang="${zh ? 'zh-CN' : 'en'}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${escapeHTML(title)}</title>
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="icon" href="./favicon.svg">
+</head>
+<body>
+  <main class="container phone-policy">
+    <nav>
+      <a class="brand" href="${home}"><img src="./favicon.svg" alt="" width="32" height="32">Termove</a>
+      ${zh ? '<a href="./iphone-privacy" lang="en">English</a>' : '<a href="./iphone-privacy-zh" lang="zh-CN">简体中文</a>'}
+    </nav>
+    <h1>${escapeHTML(title)}</h1>
+    <p>${escapeHTML(date)}</p>
+    ${sections.map(({ heading, body }) =>
+      `<section><h2>${escapeHTML(heading)}</h2><p>${escapeHTML(body)}</p></section>`).join('\n    ')}
+    <a href="${home}#feedback">${zh ? '意见反馈' : 'Feedback'}</a>
+  </main>
 </body>
 </html>\n`;
 }
