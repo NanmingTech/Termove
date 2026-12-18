@@ -42,38 +42,25 @@ const EvalReportMarkdown = [
     "| Latency | 112 ms |",
 ].join("\n");
 
-const WinDrives = ["C:", "D:"];
+const WinDrives = ["C:", "D:", "G:"];
 const WinHome = "C:/Users/Alienware";
 
 type MockEntryMap = Record<string, FileInfo[]>;
 
 const WinDirectories: MockEntryMap = {
-    "/": [
-        {
-            name: "C:",
-            path: "C:/",
-            dir: "/",
-            isdir: true,
-            size: 0,
-            modtime: 1765600000000,
-            mimetype: "directory",
-            drives: WinDrives,
-            remoteplatform: "windows",
-            homedir: WinHome,
-        },
-        {
-            name: "D:",
-            path: "D:/",
-            dir: "/",
-            isdir: true,
-            size: 0,
-            modtime: 1765600000000,
-            mimetype: "directory",
-            drives: WinDrives,
-            remoteplatform: "windows",
-            homedir: WinHome,
-        },
-    ],
+    "G:/": [],
+    "/": WinDrives.map((drive) => ({
+        name: drive,
+        path: `${drive}/`,
+        dir: "/",
+        isdir: true,
+        size: 0,
+        modtime: 1765600000000,
+        mimetype: "directory",
+        drives: WinDrives,
+        remoteplatform: "windows",
+        homedir: WinHome,
+    })),
     "C:/": [
         {
             name: "Users",

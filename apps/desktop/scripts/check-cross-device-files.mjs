@@ -94,18 +94,57 @@ async function checkNarrowFilesSidebar(win) {
             if (drRect.width < bcRect.width - 16 || drRect.height < bcRect.height - 16) {
                 return fail(".dir-table-container did not fill block-content: " + Math.round(drRect.width) + "x" + Math.round(drRect.height));
             }
-            const buttons = Array.from(dirRoot.querySelectorAll("button"));
-            const driveC = buttons.find((b) => b.textContent.trim() === "C:");
-            const driveD = buttons.find((b) => b.textContent.trim() === "D:");
-            const uploadBtn = buttons.find((b) => /上传|Upload/.test(b.textContent));
-            if (!driveC || !driveD) return fail("Missing Windows C: / D: drive switcher pills");
-            if (!uploadBtn) return fail("Missing Upload button");
-            const filterInput = dirRoot.querySelector("input[type='search']");
+            await document.fonts.ready;
+            const toolbar = dirRoot.querySelector(".dir-toolbar");
+            const drives = Array.from(toolbar.querySelectorAll(".dir-drives button"));
+            const upload = toolbar.querySelector(".fa-upload")?.closest("button");
+            const eye = toolbar.querySelector(".fa-eye, .fa-eye-slash")?.closest("button");
+            const path = toolbar.querySelector(".dir-path");
+            const filterInput = toolbar.querySelector("input[type='search']");
+            if (drives.map(b => b.textContent).join() !== "C:,D:,G:") return fail("Missing Windows drives");
             if (!filterInput || filterInput.getBoundingClientRect().width < 60) {
                 return fail("Missing or collapsed directory filter input");
             }
+            const controls = [toolbar.querySelector(".fa-arrow-up")?.parentElement,
+                toolbar.querySelector(".fa-house")?.parentElement, ...drives, path, filterInput, upload, eye];
+            const bar = toolbar.getBoundingClientRect();
+            let right = bar.left;
+            for (const control of controls) {
+                if (!control) return fail("Missing toolbar control");
+                const rect = control.getBoundingClientRect();
+                if (rect.width < 20 || rect.left < right || rect.right > bar.right ||
+                    Math.abs(rect.top + rect.height / 2 - (bar.top + bar.height / 2)) > 1) {
+                    return fail("Toolbar control out of line or overlapping: " + control.outerHTML.slice(0, 120));
+                }
+                right = rect.right;
+            }
+            const compact = path.querySelector("[popovertarget]");
+            if (!compact || !path.title.endsWith("Termove")) return fail("Missing compact path");
+            compact.click();
+            const popup = path.querySelector(":popover-open");
+            if (!popup || !popup.textContent.includes(path.title) || popup.querySelectorAll("button").length !== 3) {
+                return fail("Full path or clickable ancestors missing");
+            }
+            const popupRect = popup.getBoundingClientRect();
+            if (getComputedStyle(popup).backgroundColor === "rgba(0, 0, 0, 0)" ||
+                popupRect.left < bar.left || popupRect.right > bar.right || popupRect.top < bar.bottom) {
+                return fail("Expanded path is transparent or outside the Files panel");
+            }
+            popup.hidePopover();
+            let pickerRequested = false;
+            dirRoot.querySelector("input[type=file]").addEventListener("click", (event) => {
+                event.preventDefault();
+                pickerRequested = true;
+            }, { once: true });
+            upload.click();
+            if (!pickerRequested) return fail("Upload did not request a file picker");
+            const initialTitle = eye.title;
+            eye.click();
+            await sleep(50);
+            if (eye.title === initialTitle) return fail("Dotfiles toggle did not change");
+            eye.click();
 
-            driveD.click();
+            drives[1].click();
             const dDeadline = Date.now() + 8000;
             while (Date.now() < dDeadline) {
                 if (bc.textContent.includes("ai-datasets")) break;

@@ -7,7 +7,81 @@
     position: relative;
     height: 100%;
     container-type: inline-size;
+    anchor-scope: --dir-toolbar;
     --min-row-width: 35rem;
+
+    .dir-toolbar {
+        anchor-name: --dir-toolbar;
+    }
+
+    .dir-action {
+        flex: none;
+        min-width: 24px;
+        height: 24px;
+        padding: 0 4px;
+        border-radius: 4px;
+        color: var(--secondary-text-color);
+        font-size: 12px;
+        cursor: pointer;
+
+        &:enabled:hover {
+            color: var(--main-text-color);
+            background: rgb(255 255 255 / 0.1);
+        }
+    }
+
+    .dir-path-popup {
+        position-anchor: --dir-toolbar;
+        position-area: bottom;
+        position-try-fallbacks: flip-block;
+        justify-self: center;
+        margin: 3px 0;
+        width: max-content;
+        max-width: min(420px, 95cqw);
+        max-height: 50vh;
+        overflow-wrap: anywhere;
+        padding: 6px;
+        border: 1px solid var(--border-color);
+        border-radius: 6px;
+        background: var(--modal-bg-color);
+        box-shadow: 0 4px 16px #0006;
+        color: var(--secondary-text-color);
+    }
+
+    @mixin drive-picker {
+        button {
+            display: none;
+        }
+        select {
+            display: block;
+            color-scheme: dark;
+        }
+    }
+
+    .dir-drives:has(button:nth-child(6)) {
+        @include drive-picker;
+    }
+
+    @container (width < 400px) {
+        .dir-drives:has(button:nth-child(4)) {
+            @include drive-picker;
+        }
+    }
+
+    @container (width < 300px) {
+        .dir-action {
+            min-width: 22px;
+        }
+        .dir-drives button {
+            width: 22px;
+        }
+    }
+
+    @container (width < 274px) {
+        .dir-drives {
+            @include drive-picker;
+        }
+    }
 
     &.dir-native-drop-active {
         outline: 1px solid var(--accent-color);

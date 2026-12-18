@@ -1173,6 +1173,73 @@ function buildDirectoryBreadcrumbs(
     return crumbs;
 }
 
+function DirectoryPath({ model, info }: { model: PreviewModel; info: FileInfo }) {
+    const path = info?.path ?? "";
+    const crumbs = useMemo(() => buildDirectoryBreadcrumbs(path, info?.remoteplatform), [path, info?.remoteplatform]);
+    const fullPath = toNativeRemotePath(path, info?.remoteplatform, info?.homedir);
+    const container = useRef<HTMLDivElement>(null);
+    const trail = useRef<HTMLDivElement>(null);
+    const popupId = React.useId();
+    const [compact, setCompact] = useState(false);
+
+    React.useLayoutEffect(() => {
+        const measure = () => setCompact(trail.current.offsetWidth > container.current.clientWidth);
+        const observer = new ResizeObserver(measure);
+        observer.observe(container.current);
+        observer.observe(trail.current);
+        measure();
+        return () => observer.disconnect();
+    }, []);
+
+    const buttons = crumbs.map((crumb, idx) => (
+        <Fragment key={crumb.targetPath}>
+            {idx > 0 && crumbs[idx - 1].label !== "/" && <span className="opacity-50">/</span>}
+            <button
+                type="button"
+                className={clsx(
+                    "cursor-pointer rounded px-1 py-0.5 hover:bg-white/10 hover:text-primary",
+                    idx === crumbs.length - 1 && "font-semibold text-primary"
+                )}
+                onClick={(e) => {
+                    e.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
+                    fireAndForget(() => model.goHistory(crumb.targetPath));
+                }}
+            >
+                {crumb.label}
+            </button>
+        </Fragment>
+    ));
+
+    return (
+        <div
+            ref={container}
+            className="dir-path relative min-w-0 flex-1 overflow-hidden font-mono text-[11px] text-secondary"
+            title={fullPath}
+        >
+            <div ref={trail} className={clsx("flex w-max items-center whitespace-nowrap", compact && "invisible absolute")}>
+                {buttons}
+            </div>
+            {compact && (
+                <>
+                    <button
+                        type="button"
+                        popoverTarget={popupId}
+                        aria-label={fullPath}
+                        className="flex h-6 w-full cursor-pointer items-center gap-1 rounded px-1 font-semibold text-primary hover:bg-white/10"
+                    >
+                        <span className="truncate">{crumbs.at(-1)?.label}</span>
+                        <i className="fa-solid fa-chevron-down text-[9px] text-secondary" />
+                    </button>
+                    <div id={popupId} popover="auto" className="dir-path-popup" key={path}>
+                        <div className="select-text border-b border-white/10 px-1 pb-1 text-primary">{fullPath}</div>
+                        <div className="mt-1 flex flex-wrap items-center">{buttons}</div>
+                    </div>
+                </>
+            )}
+        </div>
+    );
+}
+
 interface DirectoryPreviewProps {
     model: PreviewModel;
 }
@@ -1583,10 +1650,8 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
         const m = /^([A-Za-z]:)/.exec(stripped);
         return m ? m[1].toUpperCase() : "";
     }, [dirPath, isWinRemote]);
-    const breadcrumbs = useMemo(
-        () => buildDirectoryBreadcrumbs(dirPath, finfo?.remoteplatform),
-        [dirPath, finfo?.remoteplatform]
-    );
+    const driveLabel = t("Windows Drives", "Windows 磁盘驱动器");
+    const switchDrive = (drive: string) => fireAndForget(() => model.goHistory(`${drive}/`));
     const canGoUp = Boolean(dirPath && dirPath !== "/" && finfo?.dir && finfo.dir !== finfo.path);
 
     return (
@@ -1623,123 +1688,108 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
                     }}
                 />
                 <div
-                    className="flex shrink-0 flex-col gap-1 border-b border-white/10 bg-white/[0.02] px-2 py-1.5"
+                    className="dir-toolbar flex shrink-0 items-center gap-0.5 border-b border-white/10 bg-white/[0.02] px-1 py-1 @min-[360px]:gap-1 @min-[360px]:px-2"
                     onClick={(e) => e.stopPropagation()}
                 >
-                    <div className="flex flex-wrap items-center gap-1">
-                        <button
-                            type="button"
-                            className="cursor-pointer rounded px-1.5 py-0.5 text-xs text-secondary hover:bg-white/10 hover:text-primary disabled:opacity-40"
-                            disabled={!canGoUp}
-                            title={t("Parent Directory", "返回上级目录")}
-                            onClick={() => fireAndForget(() => model.goParentDirectory({}))}
-                        >
-                            <i className="fa-solid fa-arrow-up" />
-                        </button>
-                        <button
-                            type="button"
-                            className="cursor-pointer rounded px-1.5 py-0.5 text-xs text-secondary hover:bg-white/10 hover:text-primary"
-                            title={t("Home Directory (~)", "回到主目录 (~)")}
-                            onClick={() => fireAndForget(() => model.goHistory("~"))}
-                        >
-                            <i className="fa-solid fa-house" />
-                        </button>
-                        {isWinRemote && drives.length > 0 && (
-                            <div
-                                className="flex items-center gap-1 pl-0.5"
-                                role="group"
-                                aria-label={t("Windows Drives", "Windows 磁盘驱动器")}
-                            >
-                                {drives.map((drv) => {
-                                    const upper = drv.toUpperCase();
-                                    const isActive = upper === activeDrive;
-                                    return (
-                                        <button
-                                            key={upper}
-                                            type="button"
-                                            className={clsx(
-                                                "cursor-pointer rounded px-1.5 py-0.5 font-mono text-[11px] leading-tight transition-colors",
-                                                isActive
-                                                    ? "bg-accent/85 font-semibold text-primary"
-                                                    : "border border-white/15 text-secondary hover:bg-white/10 hover:text-primary"
-                                            )}
-                                            title={t(`Switch to drive ${upper}`, `切换到磁盘 ${upper}`)}
-                                            onClick={() => fireAndForget(() => model.goHistory(`${upper}/`))}
-                                        >
-                                            {upper}
-                                        </button>
-                                    );
-                                })}
-                            </div>
-                        )}
-                        <div className="ml-auto flex items-center gap-1">
-                            <button
-                                type="button"
-                                className="cursor-pointer rounded px-1.5 py-0.5 text-xs text-secondary hover:bg-white/10 hover:text-primary"
-                                title={t("Upload Files", "上传文件到当前目录")}
-                                onClick={() => uploadInputRef.current?.click()}
-                            >
-                                <i className="fa-solid fa-upload mr-1" />
-                                <span>{t("Upload", "上传")}</span>
-                            </button>
-                            <button
-                                type="button"
-                                className="cursor-pointer rounded px-1.5 py-0.5 text-xs text-secondary hover:bg-white/10 hover:text-primary"
-                                title={
-                                    showHiddenFiles
-                                        ? t("Hide dotfiles", "隐藏隐藏文件")
-                                        : t("Show dotfiles", "显示隐藏文件")
-                                }
-                                onClick={() => {
-                                    const next = !showHiddenFiles;
-                                    setShowHiddenFiles(next);
-                                    fireAndForget(() =>
-                                        env.rpc.SetConfigCommand(TabRpcClient, { "preview:showhiddenfiles": next })
-                                    );
-                                }}
-                            >
-                                <i className={clsx("fa-solid", showHiddenFiles ? "fa-eye" : "fa-eye-slash")} />
-                            </button>
-                        </div>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                        {breadcrumbs.length > 0 && (
-                            <div className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto whitespace-nowrap text-[11px] text-secondary scrollbar-hide-until-hover">
-                                {breadcrumbs.map((crumb, idx) => (
-                                    <Fragment key={`${crumb.targetPath}-${idx}`}>
-                                        {idx > 0 && <span className="px-0.5 opacity-50">/</span>}
-                                        <button
-                                            type="button"
-                                            className={clsx(
-                                                "cursor-pointer rounded px-1 py-0.5 font-mono hover:bg-white/10 hover:text-primary",
-                                                idx === breadcrumbs.length - 1 && "font-semibold text-primary"
-                                            )}
-                                            onClick={() => fireAndForget(() => model.goHistory(crumb.targetPath))}
-                                        >
-                                            {crumb.label}
-                                        </button>
-                                    </Fragment>
-                                ))}
-                            </div>
-                        )}
-                        <div className="relative flex w-28 shrink-0 items-center">
-                            <input
-                                type="search"
-                                value={searchText}
+                    <button
+                        type="button"
+                        className="dir-action disabled:opacity-40"
+                        disabled={!canGoUp}
+                        title={t("Parent Directory", "返回上级目录")}
+                        onClick={() => fireAndForget(() => model.goParentDirectory({}))}
+                    >
+                        <i className="fa-solid fa-arrow-up" />
+                    </button>
+                    <button
+                        type="button"
+                        className="dir-action"
+                        title={t("Home Directory (~)", "回到主目录 (~)")}
+                        onClick={() => fireAndForget(() => model.goHistory("~"))}
+                    >
+                        <i className="fa-solid fa-house" />
+                    </button>
+                    {isWinRemote && drives.length > 0 && (
+                        <div className="dir-drives flex shrink-0 items-center gap-0.5" role="group" aria-label={driveLabel}>
+                            {drives.map((drv) => {
+                                const upper = drv.toUpperCase();
+                                return (
+                                    <button
+                                        key={upper}
+                                        type="button"
+                                        className={clsx(
+                                            "h-[22px] w-6 cursor-pointer rounded font-mono text-[11px] transition-colors",
+                                            upper === activeDrive
+                                                ? "bg-accent/85 font-semibold text-primary"
+                                                : "border border-white/15 text-secondary hover:bg-white/10 hover:text-primary"
+                                        )}
+                                        title={t(`Switch to drive ${upper}`, `切换到磁盘 ${upper}`)}
+                                        onClick={() => switchDrive(upper)}
+                                    >
+                                        {upper}
+                                    </button>
+                                );
+                            })}
+                            <select
+                                aria-label={driveLabel}
+                                title={driveLabel}
+                                value=""
                                 data-ignore-dir-search="true"
-                                placeholder={t("Filter…", "筛选…")}
-                                aria-label={t("Filter current directory", "筛选当前目录文件名")}
-                                className="w-full rounded border border-white/15 bg-black/20 px-2 py-0.5 text-[11px] text-primary placeholder:text-secondary/70 focus:border-accent focus:outline-none"
-                                onKeyDown={(e) => {
-                                    if (e.key === "Escape") {
-                                        setSearchText("");
-                                    }
-                                    e.stopPropagation();
-                                }}
-                                onChange={(e) => setSearchText(e.target.value)}
-                            />
+                                className="hidden h-6 w-11 cursor-pointer rounded border border-white/15 bg-black/20 font-mono text-[11px] text-primary"
+                                onKeyDown={(e) => e.stopPropagation()}
+                                onChange={(e) => switchDrive(e.target.value)}
+                            >
+                                <option value="" disabled>
+                                    {activeDrive || "…"}
+                                </option>
+                                {drives.map((drive) => (
+                                    <option key={drive}>{drive.toUpperCase()}</option>
+                                ))}
+                            </select>
                         </div>
-                    </div>
+                    )}
+                    <DirectoryPath model={model} info={finfo} />
+                    <input
+                        type="search"
+                        value={searchText}
+                        data-ignore-dir-search="true"
+                        placeholder={t("Filter…", "筛选…")}
+                        aria-label={t("Filter current directory", "筛选当前目录文件名")}
+                        className="h-6 w-[clamp(62px,20cqw,112px)] min-w-0 shrink-0 rounded border border-white/15 bg-black/20 px-1.5 text-[11px] text-primary placeholder:text-secondary/70 focus:border-accent focus:outline-none"
+                        onKeyDown={(e) => {
+                            if (e.key === "Escape") {
+                                setSearchText("");
+                            }
+                            e.stopPropagation();
+                        }}
+                        onChange={(e) => setSearchText(e.target.value)}
+                    />
+                    <button
+                        type="button"
+                        className="dir-action"
+                        title={t("Upload Files", "上传文件到当前目录")}
+                        onClick={() => uploadInputRef.current?.click()}
+                    >
+                        <i className="fa-solid fa-upload" />
+                        <span className="ml-1 hidden @min-[460px]:inline">{t("Upload", "上传")}</span>
+                    </button>
+                    <button
+                        type="button"
+                        className="dir-action"
+                        title={
+                            showHiddenFiles
+                                ? t("Hide dotfiles", "隐藏隐藏文件")
+                                : t("Show dotfiles", "显示隐藏文件")
+                        }
+                        onClick={() => {
+                            const next = !showHiddenFiles;
+                            setShowHiddenFiles(next);
+                            fireAndForget(() =>
+                                env.rpc.SetConfigCommand(TabRpcClient, { "preview:showhiddenfiles": next })
+                            );
+                        }}
+                    >
+                        <i className={clsx("fa-solid", showHiddenFiles ? "fa-eye" : "fa-eye-slash")} />
+                    </button>
                 </div>
                 {activeDuplicate && (
                     <div
