@@ -41,6 +41,7 @@ Claude 侧用 `/dev` skill（[.claude/skills/dev/SKILL.md](../../.claude/skills/
 
 | 文档 | 标题 | 状态 | 上一份 |
 |---|---|---|---|
+| [2026-12-18-03-windows-microsoft-store](2026-12-18-03-windows-microsoft-store.md) | Windows 版上架 Microsoft Store，装的时候不再弹 SmartScreen 拦截 | 待实现 | [Termove 0.4.1 发行](2026-12-17-01-release-0-4-1.md) |
 | [2026-12-18-02-files-toolbar-one-row](2026-12-18-02-files-toolbar-one-row.md) | 桌面端 Files 面板顶部改成一行 | 待实现 | 无 |
 | [2026-12-18-01-ios-first-release](2026-12-18-01-ios-first-release.md) | Termove iOS 首版：可装到 iPhone、iPad 上的远程客户端，走到内部 TestFlight | 待实现 | 无 |
 | [2026-12-17-01-release-0-4-1](2026-12-17-01-release-0-4-1.md) | Termove 0.4.1 发行：macOS 包签名并通过 Apple 公证 | 验收通过 | [Termove 0.4.0 统一发行](2026-12-16-01-release-0-4-0.md) |
