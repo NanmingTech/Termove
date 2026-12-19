@@ -27,17 +27,18 @@ docs/           产品调研、MVP 计划与验证记录
 
 ## Mac mini 本地检查
 
-在仓库根目录运行：
+平时只测改到的那一端，在仓库根目录运行：
 
 ```sh
-python3 scripts/local-checks.py
+python3 scripts/local-checks.py desktop          # 可写 android、desktop、website，能写多个
+python3 scripts/local-checks.py                  # 整套，发布前跑一次
 ```
 
 Mac mini 需要 Python 3、Go 1.25.6+、Homebrew 的 JDK 17 与 Node 22，以及 Android SDK（platform 36、build-tools 36.0.0、NDK 28.2.13676358、platform-tools、emulator 和 API 35 的 default ARM64 系统镜像）。脚本默认使用 Homebrew 安装位置，也可通过 `ANDROID_HOME` 和 `JAVA_HOME` 指定 SDK、JDK。首次检出或桌面锁文件更新后，用 Node 22 在 `apps/desktop` 运行 `npm ci`。首次准备 Go、Gradle 和 npm 依赖需要联网。
 
-脚本校验安卓运行时输入，分别为国际版、国内版准备 ARM64 运行时，构建调试 APK 与测试 APK，运行单元测试和 lint。它在端口 5580 启动临时 API 35 模拟器，每版各跑一次允许通知和拒绝通知的完整设备测试，结束时关闭并清理。桌面检查包括共享会话 Go 测试、Vitest、TypeScript 和 Electron/Vite 开发构建。本机依赖已就绪时，完整实测耗时 17 分 3 秒，可预留约 20～25 分钟。末尾逐项列出结果及总耗时，有失败或因前置失败而未运行的项目时返回非零。
+安卓检查校验运行时输入，分别为国际版、国内版准备 ARM64 运行时，构建调试 APK 与测试 APK，运行单元测试和 lint。它在端口 5580 启动临时 API 35 模拟器，每版各跑一次允许通知和拒绝通知的完整设备测试，结束时关闭并清理。桌面检查包括共享会话 Go 测试、Vitest、TypeScript 和 Electron/Vite 开发构建，官网检查运行它的测试。安卓和桌面端都会带上共享会话测试。本机依赖已就绪时，整套约需 20～25 分钟，大部分是安卓设备测试。末尾逐项列出结果及总耗时，有失败或因前置失败而未运行的项目时返回非零。
 
-实现者在标记「已实现」前运行整套检查，把结果和耗时写进实现说明。验收者独立重跑，写进验收记录。本地检查没过算没做到。
+改到的端没通过检查，不算做完。验收不重跑已通过的检查，规则见[开发流程](docs/dev/README.md)。
 
 Mac mini 打 macOS 双架构、两种安卓 APK 和对应源码。Alienware 原生 Windows 打 Windows x64。Linux x86_64 在这两台机器之一的本地 Linux 环境打包。发布前在 Mac mini 和 Alienware 各安装试用一次，Linux 实机试用最后做。Mac mini 汇总附件，上传公开发行仓库的草稿，核对文件及 SHA-256 后再公开。开发和发布均在本地执行，恢复云端任务或调整可能产生费用的设置须先征得用户同意。[本地发布与演练](apps/desktop/RELEASES.md)
 

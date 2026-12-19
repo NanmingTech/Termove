@@ -1,4 +1,5 @@
-"""Run the Termove development and acceptance checks on the Mac mini."""
+"""Run the Termove checks on the Mac mini. Name the changed parts to check only those."""
+import argparse
 import fcntl
 import os
 import subprocess
@@ -11,6 +12,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ANDROID = ROOT / "apps/android"
 DESKTOP = ROOT / "apps/desktop"
+WEBSITE = ROOT / "apps/website"
+PARTS = {"android": "安卓", "desktop": "桌面端", "website": "官网"}
 BREW = Path(subprocess.check_output(["brew", "--prefix"], text=True).strip())
 SDK = Path(os.environ.get("ANDROID_HOME", BREW / "share/android-commandlinetools"))
 ADB = SDK / "platform-tools/adb"
@@ -68,7 +71,7 @@ def emulator():
                         process.kill()
 
 
-def main():
+def main(parts):
     start = time.monotonic()
     results = {}
 
@@ -87,9 +90,31 @@ def main():
         results[label] = f"{status}（{time.monotonic() - before:.0f} 秒）"
         return passed
 
+    if "android" in parts or "desktop" in parts:
+        check("共享会话 Go 测试", ROOT / "protocols/sessionhost", ["go", "test", "-count=1", "./..."])
+    if "android" in parts:
+        check_android(check, results)
+    if "desktop" in parts:
+        check("桌面 Vitest", DESKTOP, ["npm", "test", "--", "--run"])
+        check("桌面 TypeScript", DESKTOP, ["./node_modules/.bin/tsc", "--noEmit", "--pretty", "false"])
+        check("桌面开发构建", DESKTOP, ["npm", "run", "build:dev"])
+        check("桌面远程运维面板渲染", DESKTOP, ["node", "scripts/check-remote-ops-panel.mjs"])
+        check("桌面跨设备文件面板渲染", DESKTOP, ["node", "scripts/check-cross-device-files.mjs"])
+    if "website" in parts:
+        check("官网测试", WEBSITE, ["npm", "test"])
+
+    scope = "整套" if parts == set(PARTS) else "只测" + "、".join(PARTS[part] for part in PARTS if part in parts)
+    print(f"\nMac mini 本地检查（{scope}）")
+    for label, result in results.items():
+        print(f"{label}  {result}")
+    elapsed = round(time.monotonic() - start)
+    print(f"总耗时 {elapsed // 60} 分 {elapsed % 60} 秒")
+    return int(any(not result.startswith("通过") for result in results.values()))
+
+
+def check_android(check, results):
     check("Android 运行时输入", ANDROID,
           [sys.executable, "-m", "unittest", "discover", "-s", "tools", "-p", "test_*.py"])
-    check("桌面共享会话 Go 测试", ROOT / "protocols/sessionhost", ["go", "test", "-count=1", "./..."])
     # Start even when no user emulator is running. If boot fails, still check both builds and desktop.
     with ExitStack() as stack:
         try:
@@ -116,24 +141,17 @@ def main():
                     ":app:connectedDebugAndroidTest", "--rerun",
                 ], ready=built and device, env=dict(ENV, ANDROID_SERIAL=SERIAL))
 
-    check("桌面 Vitest", DESKTOP, ["npm", "test", "--", "--run"])
-    check("桌面 TypeScript", DESKTOP, ["./node_modules/.bin/tsc", "--noEmit", "--pretty", "false"])
-    check("桌面开发构建", DESKTOP, ["npm", "run", "build:dev"])
-    check("桌面远程运维面板渲染", DESKTOP, ["node", "scripts/check-remote-ops-panel.mjs"])
-    check("桌面跨设备文件面板渲染", DESKTOP, ["node", "scripts/check-cross-device-files.mjs"])
-    print("\nMac mini 本地检查")
-    for label, result in results.items():
-        print(f"{label}  {result}")
-    elapsed = round(time.monotonic() - start)
-    print(f"总耗时 {elapsed // 60} 分 {elapsed % 60} 秒")
-    return int(any(not result.startswith("通过") for result in results.values()))
-
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Mac mini 本地检查。不写参数时跑整套，用于发布前。")
+    parser.add_argument("parts", nargs="*", metavar="端", help="只测这些端：" + "、".join(PARTS))
+    chosen = set(parser.parse_args().parts) or set(PARTS)
+    if chosen - set(PARTS):
+        parser.error("可选的端：" + "、".join(PARTS))
     # Both distributions share Gradle output paths. Only one run may build them at a time.
     with open(__file__, "rb") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             sys.exit("已有一套本地检查正在运行，请等它结束后再运行。")
-        sys.exit(main())
+        sys.exit(main(chosen))

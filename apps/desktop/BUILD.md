@@ -2,7 +2,7 @@
 
 These instructions are for setting up dependencies and building Termove from source on macOS, Linux, and Windows.
 
-For development and acceptance, run `python3 scripts/local-checks.py` from the repository root on the Mac mini. See the [local checks](../../README.md#mac-mini-本地检查) for development prerequisites and the [local release guide](RELEASES.md) for packaging, signing and installation checks.
+While developing, run `python3 scripts/local-checks.py desktop` from the repository root on the Mac mini. See the [local checks](../../README.md#mac-mini-本地检查) for development prerequisites and the [local release guide](RELEASES.md) for packaging, signing and installation checks.
 
 ## Prerequisites
 
