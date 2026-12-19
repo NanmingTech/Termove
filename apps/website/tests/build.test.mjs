@@ -16,6 +16,27 @@ const international = await build('international', temp);
 const domestic = await build('domestic', temp);
 test.after(() => rm(temp, { recursive: true, force: true }));
 
+test('both languages distinguish Store and website publishers in the intro, FAQ and footer', async () => {
+  for (const dir of [international, domestic]) {
+    for (const file of ['index.html', 'zh.html']) {
+      const html = await readFile(join(dir, file), 'utf8');
+      const zh = file === 'zh.html';
+      const sections = [
+        html.match(/<div class="hero-definition">([\s\S]*?)<\/div>/),
+        html.match(/<dl class="faq-list">([\s\S]*?)<\/dl>/),
+        html.match(/<p class="footer-byline">([\s\S]*?)<\/p>/),
+      ];
+      for (const section of sections) {
+        const text = section[1].replace(/<[^>]+>/g, '');
+        assert.match(text, zh ? /Microsoft Store 版由个人开发者 Wanying Zhang 发布/ : /Wanying Zhang publishes the Microsoft Store edition/);
+        assert.match(text, zh ? /官网版由南溟科技/ : /Nanming Tech publishes the website downloads/);
+      }
+      assert.doesNotMatch(html, /Each release from Nanming Tech|Made by Nanming Tech|南溟科技（Nanming Tech）出品/);
+      assert.match(sections[2][1], /href="https:\/\/nanmingtech\.com\/"/);
+    }
+  }
+});
+
 test('both sites disclose desktop data flows and consent at the Store privacy anchors', async () => {
   for (const dir of [international, domestic]) {
     for (const file of ['index.html', 'zh.html']) {
@@ -245,6 +266,7 @@ test('sitemap, cards, language clusters and visible answers describe the same of
       }
       const [app, faq] = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)[1])['@graph'];
       assert.equal(app['@id'], origin + '/#software');
+      assert.equal(app.name, suffix ? 'Termove 官网版' : 'Termove website edition');
       assert.equal(app.publisher['@id'], 'https://nanmingtech.com/#organization');
       assert.equal(app.downloadUrl, 'https://github.com/NanmingTech/Termove-Releases/releases/tag/v0.4.1');
       for (const text of [html, llms]) {

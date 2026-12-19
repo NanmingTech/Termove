@@ -9,6 +9,7 @@ import (
 	"log"
 	"time"
 
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wavebase"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/waveobj"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wstore"
 	"github.com/google/uuid"
@@ -33,7 +34,16 @@ type PortableLayout []struct {
 }
 
 func GetStarterLayout() PortableLayout {
+	return starterLayout(wavebase.IsWindowsStore())
+}
+
+func starterLayout(store bool) PortableLayout {
 	layout := GetNewTabLayout()
+	web := waveobj.MetaMapType{waveobj.MetaKey_View: "web"}
+	// An explicit URL would bypass the Store renderer's localized start page.
+	if !store {
+		web[waveobj.MetaKey_Url] = "https://termove.nanmingtech.com"
+	}
 	terminalSize, auxiliarySize := uint(25), uint(15)
 	layout[1].Size = &terminalSize
 	return append(layout, PortableLayout{
@@ -42,12 +52,7 @@ func GetStarterLayout() PortableLayout {
 				waveobj.MetaKey_View: "sysinfo",
 			},
 		}},
-		{IndexArr: []int{2, 1}, BlockDef: &waveobj.BlockDef{
-			Meta: waveobj.MetaMapType{
-				waveobj.MetaKey_View: "web",
-				waveobj.MetaKey_Url:  "https://termove.nanmingtech.com",
-			},
-		}},
+		{IndexArr: []int{2, 1}, BlockDef: &waveobj.BlockDef{Meta: web}},
 	}...)
 }
 

@@ -115,6 +115,10 @@ func CacheAndRemoveEnvVars() error {
 	return nil
 }
 
+func IsWindowsStore() bool {
+	return windowsStore
+}
+
 func IsDevMode() bool {
 	return Dev_VarCache != ""
 }

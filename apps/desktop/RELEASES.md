@@ -43,7 +43,7 @@ Alienware 在原生 Windows PowerShell 运行 `python scripts/local-release.py b
 
 ## Microsoft Store 单独打包
 
-送审前，先在 Partner Center 的产品身份页核对显示名 **Wanying Zhang**、包名 `NanmingTech.Termove` 和发布者 `CN=C2791737-27AD-47EE-9FCB-D91C71B98D0E`。个人改名审核未完成或任何一项不一致时暂缓上传。仅显示名调整时，在 [AppxManifest.xml](build/store/AppxManifest.xml) 核准 `PublisherDisplayName` 后重跑下方命令。脚本从清单取署名，随这次打包传给欢迎页、关于、帮助、Windows 文件属性和组件清单。复用本机 npm、Go 依赖缓存即可，无需改官网包或切换更新源。
+送审前，先在 Partner Center 的产品身份页核对显示名 **Wanying Zhang**、包名 `NanmingTech.Termove` 和发布者 `CN=C2791737-27AD-47EE-9FCB-D91C71B98D0E`。个人改名审核未完成或任何一项不一致时暂缓上传。仅显示名调整时，在 [AppxManifest.xml](build/store/AppxManifest.xml) 核准 `PublisherDisplayName` 后重跑下方命令。脚本从清单取署名，随这次打包传给欢迎页、默认 Web 面板首页、关于、帮助、Windows 文件属性和组件清单。复用本机 npm、Go 依赖缓存即可，无需改官网包或切换更新源。
 
 在 Alienware 原生 Windows x64 上，使用包含 `apps/desktop` 和整个 `protocols` 的独立构建目录。沿用上面的 Windows 工具，另需 Windows SDK 的 x64 MakeAppx。将它放进 PATH，或把当前 PowerShell 的 `$env:MAKEAPPX` 设为其完整路径。在仓库根目录运行下列命令。底层 `task package` 会清空桌面端的 `make` 和 `dist`，先保存此前需要的产物。
 
@@ -61,6 +61,8 @@ try {
 只把 `make/store/Termove-<版本>-x64.msix` 未签名原件留给商店。它不进入官网发布清单、GitHub 附件和自动更新源。版本取自桌面 `package.json`，只接受稳定版。按[微软版本规则](https://learn.microsoft.com/windows/apps/publish/publish-your-app/package-version-numbering?pivots=store-installer-msix)，包身份为 `(主版本+1).次版本.补丁.0`，例如桌面 0.4.1 对应 1.4.1.0，桌面 1.0.0 对应 2.0.0.0。产品显示版本、文件名和后端版本都保持桌面原值。
 
 试装前确认没有同身份包，备份用户数据，复制原件到临时目录。仅对副本使用与清单 Publisher 同名的本机短期代码签名证书，私钥不导出。按[微软测试签名说明](https://learn.microsoft.com/windows/msix/package/signing-package-overview)用 SignTool 签 SHA256，仅在试装机的 LocalMachine TrustedPeople 临时信任这张公钥证书。以交互桌面普通用户执行 `Add-AppxPackage .\trial.msix`。从开始菜单打开 Termove，在「关于」核对更新渠道。分别试开两版，检查 Shell、持久会话、文件和 Git，退出重开。操作步骤见[商店材料](../../docs/microsoft-store/README.md)。
+
+首次启动用新配置保留默认布局进入终端。分别用英文和中文核对欢迎页、右下角 Web 面板与「关于」的商店发布者。面板默认显示随包提供的说明，官网下载和隐私政策链接仍访问线上网站。官网发布者文案单独维护，改名时一并核对两站的简介、常见问题、页脚和隐私说明。
 
 退出 Termove，在没有其他认证测试运行时，以管理员身份在 Windows App Certification Kit 目录运行 `appcert.exe reset`，再运行 `appcert.exe test -appxpackagepath <已签副本绝对路径> -reportoutputpath <报告绝对路径.xml>`。以实际报告为准。结束后仅移除本次试装的包、测试证书及其私钥，结束测试会话，清理本次临时目录，核对原数据。不要将本地签名副本、证书、调试输出或包含本机信息的完整报告放进仓库。
 

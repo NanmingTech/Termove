@@ -41,7 +41,7 @@ Claude 侧用 `/dev` skill（[.claude/skills/dev/SKILL.md](../../.claude/skills/
 
 | 文档 | 标题 | 状态 | 上一份 |
 |---|---|---|---|
-| [2026-12-19-01-store-publisher-in-workspace](2026-12-19-01-store-publisher-in-workspace.md) | Windows 商店版默认工作区的发布者署名与「关于」一致 | 待实现 | [Windows 商店版送审前补齐](2026-12-18-05-store-submission-gaps.md) |
+| [2026-12-19-01-store-publisher-in-workspace](2026-12-19-01-store-publisher-in-workspace.md) | Windows 商店版默认工作区的发布者署名与「关于」一致 | 验收通过 | [Windows 商店版送审前补齐](2026-12-18-05-store-submission-gaps.md) |
 | [2026-12-18-05-store-submission-gaps](2026-12-18-05-store-submission-gaps.md) | Windows 商店版送审前补齐：个人发布者署名、隐私说明，重新打包 | 验收不通过 | [Windows 版上架 Microsoft Store（阶段一）](2026-12-18-03-windows-microsoft-store.md) |
 | [2026-12-18-04-files-path-popover](2026-12-18-04-files-path-popover.md) | Files 窄栏里展开的完整路径留在 Files 面板旁边，不盖住隔壁面板 | 验收通过 | [桌面端 Files 面板顶部改成一行](2026-12-18-02-files-toolbar-one-row.md) |
 | [2026-12-18-03-windows-microsoft-store](2026-12-18-03-windows-microsoft-store.md) | Windows 版上架 Microsoft Store，装的时候不再弹 SmartScreen 拦截 | 验收不通过 | [Termove 0.4.1 发行](2026-12-17-01-release-0-4-1.md) |

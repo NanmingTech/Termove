@@ -234,7 +234,10 @@ export const copy = {
   },
   footerProduct: { en: 'Product', zh: '产品导航' },
   footerResources: { en: 'Open Source & Legal', zh: '开源与合规' },
-  byline: { en: 'Made by {company}', zh: '{company}（Nanming Tech）出品' },
+  byline: {
+    en: 'Individual developer Wanying Zhang publishes the Microsoft Store edition. {company} publishes the website downloads.',
+    zh: 'Microsoft Store 版由个人开发者 Wanying Zhang 发布，官网版由{company}发布。',
+  },
   company: { en: 'Nanming Tech', zh: '南溟科技' },
   releases: { en: 'Releases', zh: '版本发布' },
   releaseNotes: { en: 'Release notes', zh: '版本更新说明' },

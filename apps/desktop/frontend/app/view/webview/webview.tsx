@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { uiText, uiTextForGetter, useIsUiChinese } from "@/app/store/ui-language";
+import { StorePublisher } from "@/app/publisher";
+import { StoreHome, StoreStartPage, webHomepage } from "./storehome";
 import { BlockNodeModel } from "@/app/block/blocktypes";
 import { Search, useSearch } from "@/app/element/search";
 import { globalStore } from "@/app/store/jotaiStore";
@@ -90,7 +92,7 @@ export class WebViewModel implements ViewModel {
         this.homepageUrl = atom((get) => {
             const defaultUrl = get(defaultUrlAtom);
             const pinnedUrl = get(this.blockAtom)?.meta?.pinnedurl;
-            return pinnedUrl ?? defaultUrl;
+            return pinnedUrl ?? webHomepage(defaultUrl, StorePublisher);
         });
         this.urlWrapperClassName = atom("");
         this.urlInputFocused = atom(false);
@@ -198,6 +200,9 @@ export class WebViewModel implements ViewModel {
                 });
             }
 
+            if (StorePublisher && url === StoreHome) {
+                return buttons;
+            }
             buttons.push({
                 elemtype: "iconbutton",
                 icon: "arrow-up-right-from-square",
@@ -398,6 +403,9 @@ export class WebViewModel implements ViewModel {
             url = "";
         }
 
+        if (StorePublisher && url === StoreHome) {
+            return url;
+        }
         if (/^(http|https|file):/.test(url)) {
             // If the URL starts with http: or https:, return it as is
             return url;
@@ -867,6 +875,7 @@ function WebViewPreviewFallback({ url }: { url?: string | null }) {
 
 const WebView = memo(({ model, onFailLoad, blockRef, initialSrc }: WebViewProps) => {
     const env = useTermoveEnv<WebViewEnv>();
+    const chinese = useIsUiChinese();
     const blockData = useAtomValue(model.blockAtom);
     const defaultUrl = useAtomValue(model.homepageUrl);
     const defaultSearchAtom = env.getSettingsKeyAtom("web:defaultsearch");
@@ -944,6 +953,7 @@ const WebView = memo(({ model, onFailLoad, blockRef, initialSrc }: WebViewProps)
 
     // The initial value of the block metadata URL when the component first renders. Used to set the starting src value for the webview.
     const [metaUrlInitial] = useState(initialSrc || metaUrl);
+    const [showStoreHome, setShowStoreHome] = useState(metaUrlInitial === StoreHome);
     const prevUserAgentTypeRef = useRef(userAgentType);
 
     const [webContentsId, setWebContentsId] = useState(null);
@@ -1047,6 +1057,7 @@ const WebView = memo(({ model, onFailLoad, blockRef, initialSrc }: WebViewProps)
         const navigateListener = (e: any) => {
             setErrorText("");
             if (e.isMainFrame) {
+                setShowStoreHome(e.url === StoreHome);
                 model.handleNavigate(e.url);
             }
         };
@@ -1137,6 +1148,7 @@ const WebView = memo(({ model, onFailLoad, blockRef, initialSrc }: WebViewProps)
                 <webview
                     id="webview"
                     className="webview"
+                    style={showStoreHome ? { visibility: "hidden" } : undefined}
                     ref={model.webviewRef}
                     src={metaUrlInitial}
                     data-blockid={model.blockId}
@@ -1148,6 +1160,7 @@ const WebView = memo(({ model, onFailLoad, blockRef, initialSrc }: WebViewProps)
                     useragent={userAgent}
                 />
             </MockBoundary>
+            {StorePublisher && showStoreHome && <StoreStartPage publisher={StorePublisher} chinese={chinese} />}
             {errorText && (
                 <div className="webview-error">
                     <div>{errorText}</div>

@@ -81,8 +81,8 @@ declare module "*.gif" {
     export default src;
 }
 declare module "*.svg" {
-    const src: string;
-    export default src;
+    const Svg: import("react").ComponentType<import("react").SVGProps<SVGSVGElement>>;
+    export default Svg;
 }
 declare module "*.ico" {
     const src: string;

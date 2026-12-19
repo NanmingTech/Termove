@@ -1,10 +1,11 @@
 import { siteOrigin, releases, sourceRepository, sourceArchive, desktopNotices, tag } from './downloads.mjs';
 import { escapeHTML } from './feedback.mjs';
+import { copy } from './content.mjs';
 
 export const pages = { international: { en: '/', zh: '/zh' }, domestic: { en: '/domestic/', zh: '/domestic/zh' } };
 export const definition = {
-  en: 'Termove is a cross-device AI terminal by Nanming Tech for macOS, Windows, Linux and Android. Run a terminal locally on Android, or connect to the same macOS or Linux host to continue a session that is still running there.',
-  zh: 'Termove 是南溟科技（Nanming Tech）开发的跨设备 AI 终端，支持 macOS、Windows、Linux 和 Android。安卓上能直接在本机运行终端，也能连接同一台 macOS 或 Linux 主机，继续操作主机上仍在运行的会话。',
+  en: 'Termove is a cross-device AI terminal for macOS, Windows, Linux and Android. ' + copy.byline.en.replace('{company}', copy.company.en),
+  zh: 'Termove 是跨设备 AI 终端，支持 macOS、Windows、Linux 和 Android。' + copy.byline.zh.replace('{company}', copy.company.zh),
 };
 const faq = {
   en: [
@@ -12,14 +13,14 @@ const faq = {
     ['What can I do on a computer or phone?', 'On desktop, arrange terminals, edit remote files and ask the AI panel about terminal output. On Android, run local Bash, browse files and review AI-generated commands before running them.'],
     ['Which sessions can I take over?', 'Start a persistent session on your own macOS or Linux host. Each device connects to that host with the same SSH account. The shell, working directory and processes stay on the host. Ordinary local tabs, phone files and AI chats stay on their device.'],
     ['Which version can I download?', `Termove ${tag} includes the same version for desktop and Android ARM64 APKs. Choose your platform and Android edition in Downloads.`],
-    ['Where can I find sources and license notices?', 'Each release from Nanming Tech includes the corresponding Android source under GPL-3.0-only and third-party licenses and notices for desktop.'],
+    ['Where can I find sources and license notices?', 'Each website release page includes the corresponding Android source under GPL-3.0-only and third-party licenses and notices for desktop.'],
   ],
   zh: [
     ['Termove 是什么？', definition.zh],
     ['电脑和手机上分别能做什么？', '桌面端可以排布终端、编辑远程文件，并在 AI 面板里询问终端输出。安卓端可以运行本地 Bash、浏览文件，也可以先检查 AI 生成的命令，再确认运行。'],
     ['手机能接管电脑上的哪种会话？', '先在自己的 macOS 或 Linux 主机上创建持久会话。各设备用同一个 SSH 系统账户连接该主机，Shell、工作目录和进程都留在主机。普通本地标签页、手机文件和 AI 对话仍留在原设备。'],
     ['现在能下载哪一版？', `Termove ${tag} 的电脑和安卓版使用统一版本号，安卓提供 ARM64 APK。下载区可按平台和安卓发行渠道选择。`],
-    ['在哪里获取安卓源码和许可说明？', '南溟科技在每个版本的发布页提供 GPL-3.0-only 对应安卓源码，以及桌面端的第三方许可证和 NOTICE。'],
+    ['在哪里获取安卓源码和许可说明？', '官网版的各版本发布页提供 GPL-3.0-only 对应安卓源码，以及桌面端的第三方许可证和 NOTICE。'],
   ],
 };
 
@@ -56,7 +57,7 @@ export function metadata(language, distribution) {
   const image = siteOrigin + '/share.png';
   const app = siteOrigin + '/#software';
   const graph = [
-    { '@type': 'SoftwareApplication', '@id': app, name: 'Termove', description: definition[language],
+    { '@type': 'SoftwareApplication', '@id': app, name: zh ? 'Termove 官网版' : 'Termove website edition', description: definition[language],
       operatingSystem: ['macOS', 'Windows', 'Linux', 'Android'], applicationCategory: 'DeveloperApplication',
       url: siteOrigin + '/', inLanguage: ['en', 'zh-CN'], image,
       publisher: { '@type': 'Organization', '@id': 'https://nanmingtech.com/#organization', name: 'Nanming Tech', url: 'https://nanmingtech.com/' },

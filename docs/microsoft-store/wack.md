@@ -1,10 +1,10 @@
 # Termove 0.4.1 · Windows App Certification Kit
 
-2026-12-18 · Windows 11 x64 10.0.26300 · WACK 10.0.26100.9457 · 99.18 s · **OVERALL_RESULT = WARNING**
+2026-12-19 · Windows 11 x64 10.0.26300 · WACK 10.0.26100.9457 · 107.76 s · **OVERALL_RESULT = WARNING**
 
 个人发布者 **Wanying Zhang** · x64 · Identity 1.4.1.0 · `PARTIAL_RUN = FALSE`。本次复测 24 项的编号、结果、可选性和消息数与上轮一致。安装后从包清单读取发布者显示名，XML 报告头的发布者字段为签名主体 CN。/ Full rerun on the Wanying Zhang package. The report header uses the signing subject. The installed manifest confirms the individual display name.
 
-Mac mini 仅留未签名原件 `artifacts/msstore-1218-wanying/Termove-0.4.1-x64.msix`，233,863,719 字节。下表末尾列出摘要。/ Only the unsigned original is for submission. See the hashes below.
+本轮[默认工作区署名修正](../dev/2026-12-19-01-store-publisher-in-workspace.md)对应的未签名原件在 Mac mini 的 `artifacts/msstore-1219/Termove-0.4.1-x64.msix`，233,857,631 字节。文末列出摘要。/ Only the unsigned original is for submission. See the hashes below.
 
 从 XML 报告提取测试编号、名称、可选性、结果和消息数。原始报告含本机信息，不入库。测试对象为临时签名的 MSIX 副本。退出码 0 表示工具执行完毕，报告有 21 项通过、2 项可选失败、1 项警告。The tool completed successfully. The report contains 21 passes, two optional failures and one warning.
 
@@ -47,5 +47,5 @@ Mac mini 仅留未签名原件 `artifacts/msstore-1218-wanying/Termove-0.4.1-x64
 
 | SHA-256 | Digest |
 |---|---|
-| Unsigned MSIX | `8e997b7b83335ee94f9ba4d5b75c7c562dd13b33862f228f7bf9739afd0e7efa` |
-| Original XML | `225318300d09af096c529c928399d5fae11f3d385634ead62ae9b61cac9bdb04` |
+| Unsigned MSIX | `20425e14c8ef94981853cbe542a7d19ba7b3375157a5393d2a8f20005056db50` |
+| Original XML | `6573855c9ef6baf8de1257cc7eb36b766446212b8bf3ea162cd5f0c832f2c5cd` |

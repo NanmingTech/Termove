@@ -9,6 +9,17 @@ import (
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/waveobj"
 )
 
+func TestStarterWebPage(t *testing.T) {
+	for _, store := range []bool{true, false} {
+		layout := starterLayout(store)
+		web := layout[len(layout)-1].BlockDef.Meta
+		url, explicit := web[waveobj.MetaKey_Url]
+		if web[waveobj.MetaKey_View] != "web" || (store && explicit) || (!store && url != "https://termove.nanmingtech.com") {
+			t.Fatalf("unexpected starter web panel for store=%t: %v", store, web)
+		}
+	}
+}
+
 func TestDefaultLayoutsStartWithFiles(t *testing.T) {
 	for name, layout := range map[string]PortableLayout{"starter": GetStarterLayout(), "new-tab": GetNewTabLayout()} {
 		t.Run(name, func(t *testing.T) {

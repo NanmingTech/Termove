@@ -9,11 +9,29 @@ import { makeMockTermoveEnv } from "@/preview/mock/mockwaveenv";
 import { atom } from "jotai";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { StoreHome, StoreStartPage, webHomepage } from "./storehome";
 import { getWebPreviewDisplayUrl, WebViewModel, WebViewPreviewFallback } from "./webview";
 
 const TestDir = dirname(fileURLToPath(import.meta.url));
 
 describe("web homepage default", () => {
+    it("only replaces the built-in homepage in Store builds", () => {
+        const homepage = "https://termove.nanmingtech.com/";
+        expect(webHomepage(homepage, "Wanying Zhang")).toBe(StoreHome);
+        expect(webHomepage(homepage)).toBe(homepage);
+        expect(webHomepage("https://example.org/", "Wanying Zhang")).toBe("https://example.org/");
+    });
+
+    it.each([false, true])("distinguishes both publishers on the local Store page (zh=%s)", (chinese) => {
+        const markup = renderToStaticMarkup(<StoreStartPage publisher="Wanying Zhang" chinese={chinese} />);
+        expect(markup).toContain("Microsoft Store");
+        expect(markup).toContain(chinese ? "个人开发者 Wanying Zhang 发布" : "Wanying Zhang publishes this edition");
+        expect(markup).toContain(chinese ? "南溟科技发布的官网版" : "Nanming Tech publishes the separate website edition");
+        const website = "https://termove.nanmingtech.com/" + (chinese ? "zh" : "");
+        expect(markup).toContain(website + "#downloads");
+        expect(markup).toContain(website + "#privacy");
+    });
+
     it("defaults to the Termove homepage", () => {
         const settings = JSON.parse(
             readFileSync(join(TestDir, "../../../../pkg/wconfig/defaultconfig/settings.json"), "utf8")

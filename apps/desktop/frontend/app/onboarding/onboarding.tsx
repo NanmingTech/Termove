@@ -1,7 +1,7 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
-import { Publisher } from "@/app/publisher";
+import { Publisher, StorePublisher } from "@/app/publisher";
 import { useUiText } from "@/app/store/ui-language";
 import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
@@ -75,6 +75,11 @@ const InitPage = ({
                     <Logo />
                 </div>
                 <div className="text-center text-[25px] font-normal text-foreground">{t("Welcome to Termove", "欢迎使用 Termove")} </div>
+                {StorePublisher && (
+                    <p className="text-center text-sm text-secondary">
+                        {t(`Microsoft Store edition published by ${StorePublisher}`, `Microsoft Store 版由 ${StorePublisher} 发布`)}
+                    </p>
+                )}
             </header>
             <OverlayScrollbarsComponent
                 className="flex-1 overflow-y-auto min-h-0"
