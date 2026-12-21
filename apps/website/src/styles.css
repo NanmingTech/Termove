@@ -568,7 +568,6 @@ pre {
   margin-bottom: var(--space-block);
 }
 .downloads-heading-copy { display: grid; gap: var(--space-inline); }
-.downloads-lead { color: var(--muted); font-size: var(--type-lead); max-width: var(--prose-width); }
 .release-notes-btn {
   min-height: var(--target);
   display: inline-flex;

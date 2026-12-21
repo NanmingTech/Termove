@@ -169,10 +169,6 @@ export const copy = {
 
   downloadsEyebrow: { en: 'GET TERMOVE', zh: '获取安装包' },
   downloads: { en: 'Downloads', zh: '下载 Termove' },
-  downloadNotice: {
-    en: 'Choose your platform. Termove is free to use, with no Termove account required.',
-    zh: '选择你的设备，免费下载使用，无需注册 Termove 账号。',
-  },
   downloadMetaShort: {
     en: 'GitHub lists SHA-256 checksums for release assets. We count downloads through this site without storing IP addresses or using cookies.',
     zh: 'GitHub 发布页提供附件的 SHA-256 校验值。本站统计下载次数，不保存 IP 地址，不使用 cookie。',
@@ -193,13 +189,13 @@ export const copy = {
   },
   macosReq: { en: 'macOS 12+ · Apple Silicon & Intel', zh: 'macOS 12+ · Apple 芯片与 Intel' },
   macosHint: {
-    en: 'Signed disk images (.dmg) for M1–M4 Macs and Intel Macs. Check “About This Mac” if unsure which chip you have. To upgrade from 0.4.0, quit Termove, download the DMG for your Mac and replace Termove in Applications.',
-    zh: '提供 Apple 芯片（M1–M4）与 Intel 双架构签名镜像，可在系统左上角「关于本机」确认芯片类型。从 0.4.0 升级时，请退出 Termove，下载对应的 DMG，打开后将 Termove 拖入「应用程序」并选择「替换」。',
+    en: 'Check your chip in About This Mac. To upgrade, quit Termove and drag the app from the DMG into Applications to replace the old copy.',
+    zh: '在「关于本机」查看芯片类型。升级时先退出 Termove，再把 DMG 中的 Termove 拖入「应用程序」并选择「替换」。',
   },
   windowsReq: { en: 'Windows 10 (2004+) / 11 · x64', zh: 'Windows 10（2004 及以上）/ 11 · x64' },
   windowsHint: {
-    en: 'Run the Microsoft-signed installer while online. Microsoft Store handles updates. The Store edition keeps workspaces and settings separate from the standalone edition.',
-    zh: '双击微软签名的安装器，联网完成安装。后续更新由 Microsoft Store 提供。商店版与独立版的工作区和设置相互独立。',
+    en: 'Run the installer while online. Microsoft Store handles updates.',
+    zh: '双击安装器联网安装，后续由 Microsoft Store 更新。',
   },
   storeInstaller: { en: 'Download for Windows', zh: '下载 Windows 安装包' },
   linuxReq: { en: '64-bit Linux · AppImage & DEB', zh: '64 位 Linux · AppImage 与 DEB' },
@@ -212,10 +208,6 @@ export const copy = {
 
   faqEyebrow: { en: 'COMMON QUESTIONS', zh: '常见疑问' },
   faqTitle: { en: 'Frequently asked questions', zh: '常见问答' },
-  faqIntro: {
-    en: 'Clear answers on supported platforms, persistent SSH session requirements, current release versions and open-source licensing.',
-    zh: '关于支持平台、跨设备 SSH 持久会话条件、当前发行版本及开源许可证的详细说明。',
-  },
 
   feedbackEyebrow: { en: 'DIRECT FEEDBACK', zh: '直接反馈' },
   footerSummary: {

@@ -124,7 +124,7 @@ test('each language has real local navigation, complete images, and platform-spe
   }
 });
 
-test('Windows offers only the Microsoft installer and distinguishes the Store version from GitHub', async () => {
+test('Windows shows the Store version only on the Microsoft installer button', async () => {
   for (const dir of [international, domestic]) {
     for (const file of ['index.html', 'zh.html']) {
       const html = await readFile(join(dir, file), 'utf8');
@@ -135,7 +135,7 @@ test('Windows offers only the Microsoft installer and distinguishes the Store ve
       assert.ok(card.includes(file === 'zh.html' ? '下载 Windows 安装包' : 'Download for Windows'));
       assert.equal(html.split(direct).length, 2);
       assert.doesNotMatch(html, /Termove-win32-|SmartScreen|Get-FileHash|apps\.microsoft\.com/);
-      assert.match(html, /<dt>[^<]+<\/dt><dd>[^<]*v0\.4\.1[^<]*v0\.4\.2/);
+      assert.equal(html.split('v0.4.1').length, 2);
     }
   }
 });
@@ -281,7 +281,10 @@ test('sitemap, cards, language clusters and visible answers describe the same of
       }
       assert.ok(html.includes('<p>' + app.description + '</p>') && llms.includes(app.description));
       assert.ok(html.includes('href="https://github.com/NanmingTech/Termove"'));
-      assert.equal(faq.mainEntity.length, 5);
+      assert.equal(faq.mainEntity.length, 4);
+      for (const text of [html, llms]) {
+        assert.doesNotMatch(text, /现在能下载哪一版|Which version can I download|统一版本号|统一正式版本|unified stable release/i);
+      }
       for (const { name, acceptedAnswer } of faq.mainEntity)
         assert.ok(html.includes('<dt>' + name + '</dt><dd>' + acceptedAnswer.text + '</dd>'));
     }

@@ -1,4 +1,4 @@
-import { siteOrigin, releases, sourceRepository, sourceArchive, desktopNotices, tag, windowsStore } from './downloads.mjs';
+import { siteOrigin, releases, sourceRepository, sourceArchive, desktopNotices, tag } from './downloads.mjs';
 import { escapeHTML } from './feedback.mjs';
 import { copy } from './content.mjs';
 
@@ -12,14 +12,12 @@ const faq = {
     ['What is Termove?', definition.en],
     ['What can I do on a computer or phone?', 'On desktop, arrange terminals, edit remote files and ask the AI panel about terminal output. On Android, run local Bash, browse files and review AI-generated commands before running them.'],
     ['Which sessions can I take over?', 'Start a persistent session on your own macOS, Windows or Linux host. Each device connects to that host with the same SSH account or Personal Relay. The shell, working directory and processes stay on the host. Ordinary local tabs, phone files and AI chats stay on their device.'],
-    ['Which version can I download?', `The Windows installer gets Termove v${windowsStore.version} from Microsoft Store. Release notes link to the standalone Windows packages, macOS, Linux and Android ARM64 downloads for ${tag}.`],
     ['Where can I find sources and license notices?', 'Each website release page includes the corresponding Android source under GPL-3.0-only and third-party licenses and notices for desktop.'],
   ],
   zh: [
     ['Termove 是什么？', definition.zh],
     ['电脑和手机上分别能做什么？', '桌面端可以排布终端、编辑远程文件，并在 AI 面板里询问终端输出。安卓端可以运行本地 Bash、浏览文件，也可以先检查 AI 生成的命令，再确认运行。'],
     ['手机能接管电脑上的哪种会话？', '先在自己的 macOS、Windows 或 Linux 主机上创建持久会话。各设备用同一个 SSH 系统账户或个人中继连接该主机，Shell、工作目录和进程都留在主机。普通本地标签页、手机文件和 AI 对话仍留在原设备。'],
-    ['现在能下载哪一版？', `Windows 安装器从 Microsoft Store 安装 Termove v${windowsStore.version}。通过「版本发布说明」可下载 ${tag} 的 Windows 独立安装包、macOS 版、Linux 版和安卓 ARM64 安装包。`],
     ['在哪里获取安卓源码和许可说明？', '官网版的各版本发布页提供 GPL-3.0-only 对应安卓源码，以及桌面端的第三方许可证和 NOTICE。'],
   ],
 };

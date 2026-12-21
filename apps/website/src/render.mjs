@@ -343,7 +343,6 @@ export function render({ language, distribution, screenshots }) {
         <div class="downloads-heading-copy">
           <p class="eyebrow">${t('downloadsEyebrow')}</p>
           <h2 id="downloads-title">${prompt}${t('downloads')}</h2>
-          <p class="downloads-lead">${t('downloadNotice')}</p>
         </div>
         <a class="release-notes-btn" href="${releases}/tag/${tag}"><span>${t('releaseNotes')} · ${escapeHTML(tag)}</span>${icon('external', 'icon-sm')}</a>
       </div>
@@ -361,7 +360,6 @@ export function render({ language, distribution, screenshots }) {
         <div class="editorial-head">
           <p class="eyebrow">${t('faqEyebrow')}</p>
           <h2 id="faq-title" class="editorial-title">${prompt}${t('faqTitle')}</h2>
-          <p>${t('faqIntro')}</p>
         </div>
         <dl class="faq-list">${questions(language).map(([question, answer]) =>
           `<div class="faq-item"><dt>${escapeHTML(question)}</dt><dd>${escapeHTML(answer)}</dd></div>`).join('')}</dl>
