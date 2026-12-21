@@ -84,13 +84,13 @@ test('each language has real local navigation, complete images, and platform-spe
         assert.ok(alt.length > 20);
       }
       const downloads = html.match(/<section id="downloads"[\s\S]*?<\/section>/)[0];
-      assert.match(downloads, /releases\/tag\/v0\.4\.1/);
+      assert.match(downloads, /releases\/tag\/v0\.4\.2/);
       assert.doesNotMatch(html, /v0\.14\.17|v0\.8\.0|安装后显示 TermBay/);
-      const prefix = `${dir === domestic ? '/domestic' : ''}/download/${file === 'index.html' ? 'en' : 'zh'}/v0.4.1/`;
+      const prefix = `${dir === domestic ? '/domestic' : ''}/download/${file === 'index.html' ? 'en' : 'zh'}/v0.4.2/`;
       const files = [];
       for (const [, href] of downloads.matchAll(/href="([^"]+)"/g)) {
         if (storeInstallerUrl && [storeInstallerUrl, listing].includes(href)) continue;
-        if (href === 'https://github.com/NanmingTech/Termove-Releases/releases/tag/v0.4.1') continue;
+        if (href === 'https://github.com/NanmingTech/Termove-Releases/releases/tag/v0.4.2') continue;
         const { origin, pathname: path } = new URL(href);
         assert.equal(origin, 'https://termove.nanmingtech.com');
         assert.ok(path.startsWith(prefix));
@@ -101,7 +101,7 @@ test('each language has real local navigation, complete images, and platform-spe
           VISITS: { writeDataPoint: point => records.push(point) },
         }, { waitUntil: task => pending.push(task) });
         assert.equal(result.status, 302);
-        assert.equal(result.headers.get('Location'), 'https://github.com/NanmingTech/Termove-Releases/releases/download/v0.4.1/' + (filename === 'Termove-Android-arm64.apk' ? 'Termove-international-debug.apk' : filename));
+        assert.equal(result.headers.get('Location'), 'https://github.com/NanmingTech/Termove-Releases/releases/download/v0.4.2/' + filename);
         assert.match(result.headers.get('Cache-Control'), /no-store/);
         await Promise.all(pending);
         assert.equal(records.length, 1);
@@ -114,9 +114,9 @@ test('each language has real local navigation, complete images, and platform-spe
       assert.match(downloads, file === 'index.html' ? /Download APK/ : /下载 APK/);
       assert.deepEqual(files, [
         'Termove-Android-arm64.apk',
-        'Termove-darwin-arm64-0.4.1.dmg', 'Termove-darwin-x64-0.4.1.dmg',
-        'Termove-win32-x64-0.4.1.exe', 'Termove-win32-x64-0.4.1.msi',
-        'termove-linux-x86_64-0.4.1.AppImage', 'termove-linux-amd64-0.4.1.deb',
+        'Termove-darwin-arm64-0.4.2.dmg', 'Termove-darwin-x64-0.4.2.dmg',
+        'Termove-win32-x64-0.4.2.exe', 'Termove-win32-x64-0.4.2.msi',
+        'termove-linux-x86_64-0.4.2.AppImage', 'termove-linux-amd64-0.4.2.deb',
       ]);
       assert.equal([...downloads.matchAll(/class="download-row"/g)].length, 4);
       assert.doesNotMatch(html, /<script\b(?! type="application\/ld\+json">)|<iframe\b/);
@@ -138,14 +138,14 @@ test('Windows keeps verifiable EXE and MSI downloads before and after Store appr
         const links = [...card.matchAll(/<a class="download-btn( download-btn-primary)?" href="([^"]+)"/g)];
         assert.equal(links.filter(link => link[1]).length, 1);
         assert.ok(links[0][1]);
-        const prefix = `https://termove.nanmingtech.com${distribution === 'domestic' ? '/domestic' : ''}/download/${language}/v0.4.1/Termove-win32-x64-0.4.1`;
+        const prefix = `https://termove.nanmingtech.com${distribution === 'domestic' ? '/domestic' : ''}/download/${language}/v0.4.2/Termove-win32-x64-0.4.2`;
         assert.deepEqual(links.map(link => link[2]), [
           ...(installerUrl ? [direct, listing] : []), prefix + '.exe', prefix + '.msi',
         ]);
         if (!installerUrl) assert.doesNotMatch(html, /microsoft\.com|9NNKQWKQX5Z7/i);
         assert.match(card, language === 'en' ? /unsigned.*SmartScreen.*More info.*Run anyway/ : /无代码签名.*SmartScreen.*更多信息.*仍要运行/);
-        assert.match(card, /Get-FileHash -Algorithm SHA256 .*0\.4\.1\.exe<\/code><samp>c8abe61bc6cd6843d81d76692c85e912203608b151c5f19c63ffe76b36cab2a9<\/samp>/);
-        assert.match(card, /Get-FileHash -Algorithm SHA256 .*0\.4\.1\.msi<\/code><samp>7398d39195361687e3b54db1992c663a5426686136f48083d77168be7ced1c76<\/samp>/);
+        assert.match(card, /Get-FileHash -Algorithm SHA256 .*0\.4\.2\.exe<\/code><samp>fc245c19e374ea9dcd6f965318473e7ffd8629ed7e6b56b75523f928cf7d29cf<\/samp>/);
+        assert.match(card, /Get-FileHash -Algorithm SHA256 .*0\.4\.2\.msi<\/code><samp>f70fc927ad3587190214d2164911741823b04be2b3800930d0fce90d480f15d5<\/samp>/);
       }
       assert.throws(() => render({ ...options, installerUrl: listing }), /Web Installer/);
     }
@@ -271,7 +271,7 @@ test('sitemap, cards, language clusters and visible answers describe the same of
       assert.equal(app['@id'], origin + '/#software');
       assert.equal(app.name, suffix ? 'Termove 官网版' : 'Termove website edition');
       assert.equal(app.publisher['@id'], 'https://nanmingtech.com/#organization');
-      assert.equal(app.downloadUrl, 'https://github.com/NanmingTech/Termove-Releases/releases/tag/v0.4.1');
+      assert.equal(app.downloadUrl, 'https://github.com/NanmingTech/Termove-Releases/releases/tag/v0.4.2');
       for (const text of [html, llms]) {
         assert.doesNotMatch(text, /github\.com\/wu-zhonghua\//i);
         assert.match(text, /Termove-Android-source\.tar\.gz/);

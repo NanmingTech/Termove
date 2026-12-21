@@ -16,6 +16,8 @@ test('single APK uses the Codex asset on existing tags and the public name on ne
       const prefix = `${base}/download/${language}/v0.4.1/`;
       assert.ok(routes.get(prefix + name).destination.endsWith('/v0.4.1/' + old));
       assert.ok(routes.get(prefix + 'Termove-domestic-debug.apk').destination.endsWith('/v0.4.1/Termove-domestic-debug.apk'));
+      const msi = 'Termove-win32-x64-0.4.1.msi';
+      assert.ok(routes.get(prefix + msi).destination.endsWith('/v0.4.1/' + msi));
     }
   }
   assert.equal(releaseFilename(name, 'v0.4.1'), old);
@@ -152,7 +154,7 @@ test('report filters both sites and time window, combines package counts and con
       calls.push(url);
       if (url.startsWith('https://api.github.com/')) {
         assert.equal(options.headers.Authorization, undefined);
-        return Response.json({ assets: [{ name: 'Termove-international-debug.apk', download_count: 31 }] });
+        return Response.json({ assets: [{ name: 'Termove-Android-arm64.apk', download_count: 31 }] });
       }
       assert.equal(options.redirect, 'error');
       assert.equal(options.headers.Authorization, 'Bearer test-only');
@@ -166,7 +168,7 @@ test('report filters both sites and time window, combines package counts and con
   }
   const output = log.mock.calls.map(call => call.arguments[0]).join('\n');
   for (const part of ['people', 'crawlers', 'By day', 'By package', 'By source', 'By country',
-    'v0.14.17/TermBay-domestic-debug.apk\t6', 'Termove-international-debug.apk\t31']) assert.ok(output.includes(part));
+    'v0.14.17/TermBay-domestic-debug.apk\t6', 'Termove-Android-arm64.apk\t31']) assert.ok(output.includes(part));
   assert.ok(!output.includes('test-only'));
 });
 
