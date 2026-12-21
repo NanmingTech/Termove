@@ -278,7 +278,10 @@ func (s *Server) manageTeam(c *TeamCommand) (*TeamRoster, error) {
 			s.owner = nil
 		}
 		if !s.info.Claimed && s.callbacks.Takeover != nil {
-			s.callbacks.Takeover()
+			_ = s.withoutScreenLock(func() error { s.callbacks.Takeover(); return nil })
+			if !s.info.Running {
+				return nil, errors.New("session ended during takeover")
+			}
 		}
 		member.Requested = false
 		member.Notice = ""

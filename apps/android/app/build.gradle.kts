@@ -16,12 +16,34 @@ android {
         applicationId = "dev.termove.mobile"
         minSdk = 26
         targetSdk = 35
-        versionCode = 15
-        versionName = "0.4.1"
+        versionCode = 16
+        versionName = "0.4.2"
         buildConfigField("boolean", "PUBLISHED_BUILD", (providers.gradleProperty("termovePublication").orNull == "true").toString())
         buildConfigField("boolean", "BUNDLED_AGENTS", (distribution == "international").toString())
         testInstrumentationRunner = "dev.termove.android.TermoveTestRunner"
         ndk { abiFilters += listOf(providers.gradleProperty("termoveAbi").getOrElse("arm64-v8a")) }
+    }
+    signingConfigs {
+        val customStore = providers.environmentVariable("TERMOVE_KEYSTORE_FILE")
+            .orElse(providers.gradleProperty("termoveKeystoreFile")).orNull
+        if (!customStore.isNullOrBlank()) {
+            create("distribution") {
+                storeFile = file(customStore)
+                storePassword = providers.environmentVariable("TERMOVE_KEYSTORE_PASSWORD")
+                    .orElse(providers.gradleProperty("termoveKeystorePassword")).orNull
+                keyAlias = providers.environmentVariable("TERMOVE_KEY_ALIAS")
+                    .orElse(providers.gradleProperty("termoveKeyAlias")).orNull
+                keyPassword = providers.environmentVariable("TERMOVE_KEY_PASSWORD")
+                    .orElse(providers.gradleProperty("termoveKeyPassword")).orNull
+            }
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = false
+            isShrinkResources = false
+            signingConfig = signingConfigs.findByName("distribution") ?: signingConfigs.getByName("debug")
+        }
     }
     buildFeatures { compose = true; buildConfig = true }
     compileOptions {

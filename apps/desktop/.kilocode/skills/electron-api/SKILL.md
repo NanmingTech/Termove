@@ -1,6 +1,6 @@
 ---
 name: electron-api
-description: Guide for adding new Electron APIs to Pengu. Use when implementing new frontend-to-electron communications via preload/IPC.
+description: Guide for adding new Electron APIs to Termove. Use when implementing new frontend-to-electron communications via preload/IPC.
 ---
 
 # Adding Electron APIs
@@ -48,7 +48,7 @@ In [`emain/emain-ipc.ts`](emain/emain-ipc.ts):
 
 ```typescript
 electron.ipcMain.handle("capture-screenshot", async (event, rect) => {
-    const tabView = getPenguTabViewByWebContentsId(event.sender.id);
+    const tabView = getTermoveTabViewByWebContentsId(event.sender.id);
     if (!tabView) throw new Error("No tab view found");
     const image = await tabView.webContents.capturePage(rect);
     return `data:image/png;base64,${image.toPNG().toString("base64")}`;

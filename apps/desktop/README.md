@@ -49,7 +49,6 @@ Termove AI is your context-aware terminal assistant with access to your workspac
 - **CLI Integration**: Use `wsh ai` to pipe output or attach files directly from the command line
 - **BYOK Support**: Bring your own API keys for OpenAI, Claude, Gemini, Azure, and other providers
 - **Local Models**: Run local models with Ollama, LM Studio, and other OpenAI-compatible providers
-- **Free Beta**: Included AI credits while we refine the experience
 - **Coming Soon**: Command execution (with approval)
 
 Learn more in our [Termove AI documentation](https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/waveai.mdx) and [Termove AI Modes documentation](https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/waveai-modes.mdx).
@@ -80,14 +79,14 @@ The WSH helper runs on the following platforms:
 
 Termove is constantly improving! Our roadmap will be continuously updated with our goals for each release. You can find it [here](./ROADMAP.md).
 
-Want to provide input to our future releases? Connect with us on [Discord](https://discord.gg/XfvZ334gwU) or open a [Feature Request](https://github.com/NanmingTech/Termove/issues/new/choose)!
+Want to provide input to our future releases? Open a [Feature Request](https://github.com/NanmingTech/Termove/issues/new/choose) or send us [feedback on the website](https://termove.nanmingtech.com/#feedback).
 
 ## Links
 
 - Homepage &mdash; https://termove.nanmingtech.com
 - Download Page &mdash; https://termove.nanmingtech.com/#downloads
 - Documentation &mdash; https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/index.mdx
-- Discord Community &mdash; https://discord.gg/XfvZ334gwU
+- Issues & Feedback &mdash; https://github.com/NanmingTech/Termove/issues
 
 ## Building from Source
 
@@ -100,7 +99,7 @@ Termove uses GitHub Issues for issue tracking.
 Find more information in our [Contributions Guide](CONTRIBUTING.md), which includes:
 
 - [Ways to contribute](CONTRIBUTING.md#contributing-to-termove)
-- [Contribution guidelines](CONTRIBUTING.md#before-you-start)
+- [Contribution guidelines](CONTRIBUTING.md#high-level-expectations)
 
 ## License
 

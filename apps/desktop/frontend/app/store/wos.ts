@@ -23,6 +23,9 @@ type TermoveObjectValue<T extends TermoveObj> = {
 };
 
 function splitORef(oref: string): [string, string] {
+    if (isBlank(oref)) {
+        throw new Error("invalid oref");
+    }
     const parts = oref.split(":");
     if (parts.length != 2) {
         throw new Error("invalid oref");
@@ -190,7 +193,15 @@ function createTermoveValueObject<T extends TermoveObj>(oref: string, shouldFetc
     return wov;
 }
 
+const emptyTermoveObjectValue: TermoveObjectValue<any> = {
+    pendingPromise: null,
+    dataAtom: atom({ value: null, loading: false }),
+};
+
 function getTermoveObjectValue<T extends TermoveObj>(oref: string, createIfMissing = true): TermoveObjectValue<T> {
+    if (isBlank(oref)) {
+        return emptyTermoveObjectValue as TermoveObjectValue<T>;
+    }
     let wov = waveObjectValueCache.get(oref);
     if (wov === undefined && createIfMissing) {
         wov = createTermoveValueObject(oref, true);

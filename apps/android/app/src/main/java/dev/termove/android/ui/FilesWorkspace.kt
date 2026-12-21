@@ -116,6 +116,17 @@ internal class FilesTransport(
             @{ error = §code } | ConvertTo-Json -Compress -Depth 6
             exit 0
         }
+        function Assert-SingleName([string]§name) {
+            if (-not §name -or §name -eq '.' -or §name -eq '..' -or §name.Length -gt 255) { Out-Err 'invalid' }
+            if (§name -match '[/\\:<>\"|?*\x00-\x1f]' -or §name.TrimEnd('. ') -ne §name) { Out-Err 'invalid' }
+            §stem = (§name -split '\.')[0].ToUpperInvariant()
+            if (§stem -in @('CON','PRN','AUX','NUL','COM1','COM2','COM3','COM4','COM5','COM6','COM7','COM8','COM9','LPT1','LPT2','LPT3','LPT4','LPT5','LPT6','LPT7','LPT8','LPT9')) { Out-Err 'invalid' }
+            return §name
+        }
+        function Assert-UploadId([string]§uid) {
+            if (-not §uid -or §uid -notmatch '^[0-9a-fA-F-]{16,64}§') { Out-Err 'invalid' }
+            return §uid.ToLowerInvariant()
+        }
         function Resolve-WinPath([string]§p) {
             §h = [Environment]::GetFolderPath('UserProfile')
             if (-not §h) { §h = §HOME }
@@ -247,9 +258,15 @@ internal class FilesTransport(
                 §policy = [string]§q.conflictPolicy
                 if (§policy -eq 'copy') {
                     §dir = [System.IO.Path]::GetDirectoryName(§target)
-                    §ext = [System.IO.Path]::GetExtension(§target)
-                    §stem = [System.IO.Path]::GetFileNameWithoutExtension(§target) -replace '(\.termove-recovery-[0-9a-zA-Z-]+)+§',''
-                    §copyPath = Join-Path §dir ("§stem.termove-recovery-" + ([guid]::NewGuid().ToString('N').Substring(0,8)) + §ext)
+                    if ([string]§q.newName) {
+                        §copyName = Assert-SingleName ([string]§q.newName)
+                        §copyPath = Join-Path §dir §copyName
+                        if (Test-Path -LiteralPath §copyPath) { Out-Err 'exists' }
+                    } else {
+                        §ext = [System.IO.Path]::GetExtension(§target)
+                        §stem = [System.IO.Path]::GetFileNameWithoutExtension(§target) -replace '(\.termove-recovery-[0-9a-zA-Z-]+)+§',''
+                        §copyPath = Join-Path §dir ("§stem.termove-recovery-" + ([guid]::NewGuid().ToString('N').Substring(0,8)) + §ext)
+                    }
                     [System.IO.File]::WriteAllBytes(§copyPath, §outBytes)
                     @{ data = @{ entry = (Build-Entry (Get-Item -LiteralPath §copyPath -Force)); sha256 = §newSha; savedCopy = §true } } | ConvertTo-Json -Compress -Depth 8
                 } elseif (§policy -ne 'overwrite' -and [string]§q.expectedSha256 -and §curSha -ne [string]§q.expectedSha256) {
@@ -261,9 +278,9 @@ internal class FilesTransport(
             }
             'upload_begin' {
                 §dir = Resolve-WinPath ([string]§q.dir)
-                §name = [string]§q.name
+                §name = Assert-SingleName ([string]§q.name)
                 §policy = [string]§q.conflictPolicy
-                if (§policy -eq 'rename' -and [string]§q.newName) { §name = [string]§q.newName }
+                if (§policy -eq 'rename' -and [string]§q.newName) { §name = Assert-SingleName ([string]§q.newName) }
                 §dest = Join-Path §dir §name
                 if (Test-Path -LiteralPath §dest) {
                     if (§policy -eq 'skip') { @{ data = @{ skipped = §true; name = §name } } | ConvertTo-Json -Compress -Depth 6; exit 0 }
@@ -284,7 +301,8 @@ internal class FilesTransport(
             }
             'upload_chunk' {
                 §dir = Resolve-WinPath ([string]§q.dir)
-                §part = Join-Path §dir (".termove-upload-" + ([string]§q.uploadId).ToLowerInvariant() + ".part")
+                §uid = Assert-UploadId ([string]§q.uploadId)
+                §part = Join-Path §dir (".termove-upload-" + §uid + ".part")
                 if (-not (Test-Path -LiteralPath §part -PathType Leaf)) { Out-Err 'notfound' }
                 §chunk = [Convert]::FromBase64String([string]§q.data64)
                 §fs = [System.IO.File]::Open(§part, [System.IO.FileMode]::Append, [System.IO.FileAccess]::Write)
@@ -294,36 +312,39 @@ internal class FilesTransport(
             }
             'upload_commit' {
                 §dir = Resolve-WinPath ([string]§q.dir)
-                §part = Join-Path §dir (".termove-upload-" + ([string]§q.uploadId).ToLowerInvariant() + ".part")
-                §dest = Join-Path §dir ([string]§q.name)
+                §uid = Assert-UploadId ([string]§q.uploadId)
+                §safeName = Assert-SingleName ([string]§q.name)
+                §part = Join-Path §dir (".termove-upload-" + §uid + ".part")
+                §dest = Join-Path §dir §safeName
                 if (Test-Path -LiteralPath §dest) {
                     if ([string]§q.conflictPolicy -ne 'overwrite') { Out-Err 'exists' }
                     Remove-Item -LiteralPath §dest -Force
                 }
                 Move-Item -LiteralPath §part -Destination §dest -Force
                 §fi = Get-Item -LiteralPath §dest -Force
-                @{ data = @{ name = [string]§q.name; written = [int64]§fi.Length; entry = (Build-Entry §fi) } } | ConvertTo-Json -Compress -Depth 8
+                @{ data = @{ name = §safeName; written = [int64]§fi.Length; entry = (Build-Entry §fi) } } | ConvertTo-Json -Compress -Depth 8
             }
             'upload_cancel' {
                 §dir = Resolve-WinPath ([string]§q.dir)
-                §part = Join-Path §dir (".termove-upload-" + ([string]§q.uploadId).ToLowerInvariant() + ".part")
+                §uid = Assert-UploadId ([string]§q.uploadId)
+                §part = Join-Path §dir (".termove-upload-" + §uid + ".part")
                 if (Test-Path -LiteralPath §part) { Remove-Item -LiteralPath §part -Force }
                 @{ data = @{ uploadId = [string]§q.uploadId; cancelled = §true } } | ConvertTo-Json -Compress -Depth 6
             }
             'mkdir' {
-                §target = if ([string]§q.dir -and [string]§q.name) { Join-Path (Resolve-WinPath ([string]§q.dir)) ([string]§q.name) } else { Resolve-WinPath ([string]§q.path) }
+                §target = if ([string]§q.dir -and [string]§q.name) { Join-Path (Resolve-WinPath ([string]§q.dir)) (Assert-SingleName ([string]§q.name)) } else { Resolve-WinPath ([string]§q.path) }
                 §created = New-Item -ItemType Directory -Path §target -ErrorAction Stop
                 @{ data = (Build-Entry §created) } | ConvertTo-Json -Compress -Depth 8
             }
             'newfile' {
-                §target = Join-Path (Resolve-WinPath ([string]§q.dir)) ([string]§q.name)
+                §target = Join-Path (Resolve-WinPath ([string]§q.dir)) (Assert-SingleName ([string]§q.name))
                 if (Test-Path -LiteralPath §target) { Out-Err 'exists' }
                 [System.IO.File]::WriteAllBytes(§target, [byte[]]@())
                 @{ data = (Build-Entry (Get-Item -LiteralPath §target -Force)) } | ConvertTo-Json -Compress -Depth 8
             }
             'rename' {
                 §src = Resolve-WinPath ([string]§q.path)
-                §dest = Join-Path ([System.IO.Path]::GetDirectoryName(§src)) ([string]§q.newName)
+                §dest = Join-Path ([System.IO.Path]::GetDirectoryName(§src)) (Assert-SingleName ([string]§q.newName))
                 if (Test-Path -LiteralPath §dest) { Out-Err 'exists' }
                 Move-Item -LiteralPath §src -Destination §dest
                 @{ data = (Build-Entry (Get-Item -LiteralPath §dest -Force)) } | ConvertTo-Json -Compress -Depth 8

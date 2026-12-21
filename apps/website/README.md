@@ -1,5 +1,7 @@
 # Termove 全平台官网
 
+主站和 `/domestic/` 的中英文页面都只展示一个安卓下载按钮，提供同一份带 Codex 的 ARM64 APK。0.4.1 的统一入口仍指向已公开的 `Termove-international-debug.apk`，后续新版本使用 `Termove-Android-arm64.apk`。旧版本的历史下载链接继续有效。
+
 独立静态官网。构建只需要 Node.js 20+，没有第三方依赖，不需要 `npm install`，不依赖安卓或桌面端工程。两个版本通过 Cloudflare Pages 手动上线。页面资源从本站加载，下载点击由服务器计数。访客可在页脚上方提交意见反馈，Worker 处理表单并发信。
 
 ## 官网上线与更新
@@ -25,7 +27,7 @@
    python3 apps/website/scripts/verify-online.py
    ```
 
-   此检查不需要令牌，使用默认 TLS 证书验证，确认英文及中文的 HTTP → HTTPS 跳转、`no-transform` 响应头，并逐字节比对两个渠道的线上文件与本地产物。脚本用 HEAD 检查每个下载按钮的 302 和精确的 GitHub 目标、未知安装包的 404、旧域名的 301，这些探测不会计入报表。上线后用浏览器实际点击一次安卓国际版 APK，确认收到文件，几分钟后查询下载点击。浏览器再打开正式域名，检查 English → 中文 → English、中文地址直接打开与刷新、两张首屏图片、下载区状态、手机宽度无横向滚动，以及 Network 中页面资源只来自本站。记下本次部署 URL 与检查结果。Pages 的 `/index.html` → `/`、`/zh.html` → `/zh` 是正常规范化跳转。
+   此检查不需要令牌，使用默认 TLS 证书验证，确认英文及中文的 HTTP → HTTPS 跳转、`no-transform` 响应头，并逐字节比对两个渠道的线上文件与本地产物。脚本用 HEAD 检查每个下载按钮的 302 和精确的 GitHub 目标、未知安装包的 404、旧域名的 301，这些探测不会计入报表。上线后用浏览器实际点击一次「下载 APK」，确认收到文件，几分钟后查询下载点击。浏览器再打开正式域名，检查 English → 中文 → English、中文地址直接打开与刷新、两张首屏图片、下载区状态、手机宽度无横向滚动，以及 Network 中页面资源只来自本站。记下本次部署 URL 与检查结果。Pages 的 `/index.html` → `/`、`/zh.html` → `/zh` 是正常规范化跳转。
 
 首次部署先在新项目恢复 `VISITS` 和反馈发信 Secret，部署并绑定新域名。先运行 `python3 apps/website/scripts/verify-online.py --new-domain-only` 核对四页、下载和反馈入口，再实际确认点击统计和两个渠道的反馈收件。通过后逐个转移两个旧域名的绑定和代理 CNAME，等证书 active 后检查带参数的旧书签和旧表单提交。全部通过后清理旧项目。后续更新只需部署与比对。
 

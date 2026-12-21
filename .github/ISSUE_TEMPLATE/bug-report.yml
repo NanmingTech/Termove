@@ -36,35 +36,37 @@ body:
           value: |
               ## Environment details
 
-              We require that you provide us the version of Pengu you're running so we can track issues across versions. To find the Pengu version, go to the app menu (this always visible on macOS, for Windows and Linux, click the `...` button) and navigate to `Pengu -> About Pengu`. This will bring up the About modal. Copy the client version and paste it below.
+              We require that you provide us the version of Termove you're running so we can track issues across versions. On desktop, go to the app menu (always visible on macOS; on Windows and Linux, click the `...` button) and navigate to `Termove -> About Termove`. On Android or iOS, check the version shown in Settings -> About. Copy the client version and paste it below.
     - type: input
       attributes:
-          label: Pengu Version
-          description: The version of Pengu you are running
-          placeholder: v0.8.8
+          label: Termove Version
+          description: The version of Termove you are running
+          placeholder: v0.4.1
       validations:
           required: true
     - type: dropdown
       attributes:
           label: Platform
-          description: The OS platform of the computer where you are running Pengu
+          description: The OS platform of the device where you are running Termove
           options:
               - macOS
               - Linux
               - Windows
+              - Android
+              - iOS
       validations:
           required: true
     - type: input
       attributes:
           label: OS Version/Distribution
-          description: The version of the operating system of the computer where you are running Pengu
+          description: The version of the operating system of the device where you are running Termove
           placeholder: Ubuntu 24.04
       validations:
           required: false
     - type: dropdown
       attributes:
           label: Architecture
-          description: The architecture of the computer where you are running Pengu
+          description: The architecture of the device where you are running Termove
           options:
               - arm64
               - x64

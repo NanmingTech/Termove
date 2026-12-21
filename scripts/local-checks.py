@@ -91,10 +91,18 @@ def main(parts):
         return passed
 
     if "android" in parts or "desktop" in parts:
+        check("共享会话 Go vet", ROOT / "protocols/sessionhost", ["go", "vet", "./..."])
         check("共享会话 Go 测试", ROOT / "protocols/sessionhost", ["go", "test", "-count=1", "./..."])
     if "android" in parts:
         check_android(check, results)
     if "desktop" in parts:
+        desktop_go_env = dict(ENV, CGO_ENABLED="1")
+        check("桌面 Go vet", DESKTOP,
+              ["go", "vet", "-tags", "osusergo,sqlite_omit_load_extension", "./pkg/...", "./cmd/..."],
+              env=desktop_go_env)
+        check("桌面 Go 单元测试", DESKTOP,
+              ["go", "test", "-count=1", "-tags", "osusergo,sqlite_omit_load_extension", "./pkg/...", "./cmd/..."],
+              env=desktop_go_env)
         check("桌面 Vitest", DESKTOP, ["npm", "test", "--", "--run"])
         check("桌面 TypeScript", DESKTOP, ["./node_modules/.bin/tsc", "--noEmit", "--pretty", "false"])
         check("桌面开发构建", DESKTOP, ["npm", "run", "build:dev"])

@@ -12,6 +12,8 @@ import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -22,6 +24,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -31,14 +36,52 @@ import com.termux.terminal.KeyHandler
 import com.termux.view.TerminalView
 import dev.termove.android.terminal.TerminalContext
 import dev.termove.android.terminal.TerminalWorkspace
+import kotlin.math.abs
 
 private val Canvas = WorkspaceColor
 private val Panel = SurfaceColor
 private val Accent = AccentColor
 private val Muted = MutedColor
 
+// Observe before AndroidView handles the event. Leave taps, scrolling, selection
+// and pinch gestures with TerminalView, including a scroll that later turns right.
+private fun Modifier.swipeToOpenDrawer(
+    open: (() -> Unit)?,
+    selecting: () -> Boolean,
+): Modifier = if (open == null) this else pointerInput(open) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        if (down.type != PointerType.Touch || selecting()) return@awaitEachGesture
+        var dragging = false
+        while (true) {
+            val change = awaitPointerEvent(PointerEventPass.Initial).changes.singleOrNull() ?: break
+            if (!change.pressed || change.isConsumed || selecting()) break
+            val delta = change.position - down.position
+            if (!dragging) {
+                if (change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis) break
+                if (delta.getDistance() < viewConfiguration.touchSlop) continue
+                if (delta.x <= abs(delta.y)) break
+                dragging = true
+            }
+            change.consume()
+            if (delta.x >= 48.dp.toPx() && delta.x > abs(delta.y) * 1.5f) {
+                open()
+                break
+            }
+        }
+    }
+}
+
 @Composable
-fun TerminalScreen(workspace: TerminalWorkspace?, onNewSession: () -> Unit, onAiSettings: () -> Unit, onConversation: (dev.termove.android.codex.CodexSession) -> Unit = {}, onRemoteList: () -> Unit = {}, runtimeProgress: String = "正在连接终端…") {
+fun TerminalScreen(
+    workspace: TerminalWorkspace?,
+    onNewSession: () -> Unit,
+    onAiSettings: () -> Unit,
+    onConversation: (dev.termove.android.codex.CodexSession) -> Unit = {},
+    onRemoteList: () -> Unit = {},
+    runtimeProgress: String = "正在连接终端…",
+    onOpenDrawer: (() -> Unit)? = null,
+) {
     val uiResources = androidx.compose.ui.platform.LocalContext.current.resources
     val context = LocalContext.current
     val input = remember { InputState(context) }
@@ -89,10 +132,13 @@ fun TerminalScreen(workspace: TerminalWorkspace?, onNewSession: () -> Unit, onAi
     TermoveTheme {
         Surface(Modifier.fillMaxSize(), color = Canvas) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+                val viewport = Modifier.weight(1f).fillMaxWidth().swipeToOpenDrawer(onOpenDrawer) {
+                    terminalView?.isSelectingText == true
+                }
                 if (selected != null) {
                     val revision = selected.revision
                     AndroidView(
-                        modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp),
+                        modifier = viewport.padding(horizontal = 12.dp),
                         factory = { ctx ->
                             TerminalView(ctx, null).apply {
                                 setTerminalViewClient(TerminalInput(this, input))
@@ -132,7 +178,7 @@ fun TerminalScreen(workspace: TerminalWorkspace?, onNewSession: () -> Unit, onAi
                     if (selected.remote && !selected.running) QuietButton(onClick = onRemoteList) { Text(stringResource(R.string.mobile_back_to_remote_connections)) }
                     if ((workspace?.sessions?.size ?: 0) >= 8) Text(stringResource(R.string.mobile_all_8_terminal_slots_are_in_use_close_one))
                 } else {
-                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Box(viewport, contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
                             TermoveIcon("terminal", modifier=Modifier.size(48.dp))
                             Text(if (workspace == null) runtimeProgress else uiResources.getString(R.string.mobile_no_open_terminals), color = Muted)

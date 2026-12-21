@@ -115,6 +115,8 @@ def main():
                 raise RuntimeError(f'No download links in {edition}/{filename}')
             for link in links:
                 asset = link[len(prefix):]
+                if asset == 'v0.4.1/Termove-Android-arm64.apk':
+                    asset = 'v0.4.1/Termove-international-debug.apk'
                 if asset.startswith('v0.14.17/'):
                     asset = asset.replace('/Termove-', '/TermBay-').replace('/termove-', '/termbay-')
                 target = 'https://github.com/NanmingTech/Termove-Releases/releases/download/' + asset

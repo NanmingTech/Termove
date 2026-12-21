@@ -38,6 +38,10 @@ Claude 侧用 `/dev` skill（[.claude/skills/dev/SKILL.md](../../.claude/skills/
 
 | 文档 | 标题 | 状态 | 上一份 |
 |---|---|---|---|
+| [2026-12-20-01-global-audit-fixes](2026-12-20-01-global-audit-fixes.md) | 全局体检与安全、发布、体验与工程卫生集中修复 | 验收通过 | [安卓只发布带 Codex 的安装包](2026-12-19-04-android-single-apk.md) |
+| [2026-12-19-04-android-single-apk](2026-12-19-04-android-single-apk.md) | 安卓只发布带 Codex 的安装包 | 已实现 | [安卓版本显示](2026-12-19-03-android-version-label.md) |
+| [2026-12-19-03-android-version-label](2026-12-19-03-android-version-label.md) | 安卓「关于」统一显示 Termove 和版本号 | 已实现 | [安卓关于与抽屉](2026-12-19-02-android-about-and-drawer.md) |
+| [2026-12-19-02-android-about-and-drawer](2026-12-19-02-android-about-and-drawer.md) | 安卓设置收起「关于」详情，终端主界面右滑打开导航抽屉 | 已实现 | 无 |
 | [2026-12-19-01-store-publisher-in-workspace](2026-12-19-01-store-publisher-in-workspace.md) | Windows 商店版默认工作区的发布者署名与「关于」一致 | 验收通过 | [Windows 商店版送审前补齐](2026-12-18-05-store-submission-gaps.md) |
 | [2026-12-18-05-store-submission-gaps](2026-12-18-05-store-submission-gaps.md) | Windows 商店版送审前补齐：个人发布者署名、隐私说明，重新打包 | 验收不通过 | [Windows 版上架 Microsoft Store（阶段一）](2026-12-18-03-windows-microsoft-store.md) |
 | [2026-12-18-04-files-path-popover](2026-12-18-04-files-path-popover.md) | Files 窄栏里展开的完整路径留在 Files 面板旁边，不盖住隔壁面板 | 验收通过 | [桌面端 Files 面板顶部改成一行](2026-12-18-02-files-toolbar-one-row.md) |
@@ -75,14 +79,14 @@ Claude 侧用 `/dev` skill（[.claude/skills/dev/SKILL.md](../../.claude/skills/
 | [2026-12-08-05-session-helper-takeover](2026-12-08-05-session-helper-takeover.md) | 修复 Windows 接管 Mac 持久会话时的 helper 路径和命令参数 | 已实现 | [2026-12-06-04](2026-12-06-04-cross-device-sessions.md) |
 | [2026-12-09-02-shared-session-tui-display](2026-12-09-02-shared-session-tui-display.md) | 跨设备会话里跑 Codex 这类程序，画面要和本地终端一样干净：现在会重复、叠行 | 已实现 | 无（问题出在 [2026-12-06-04](2026-12-06-04-cross-device-sessions.md)） |
 | [2026-12-09-01-local-release-packaging](2026-12-09-01-local-release-packaging.md) | 发布改成本地打包：安装包在我们自己的电脑上打，再传到 GitHub 的公开发布仓库，GitHub 上不再跑打包 | 已实现 | 无（在 [2026-12-08-04](2026-12-08-04-windows-checks-and-release.md) 之后做） |
-| [2026-12-08-04-windows-checks-and-release](2026-12-08-04-windows-checks-and-release.md) | 测试和发布加上 Windows：Alienware 本地跑 Windows 检查，和 Mac mini 互相接管会话，发布同时覆盖 macOS 和 Windows（Linux 最后做） | 待实现 | 无（在 [2026-12-08-03](2026-12-08-03-local-tests-only.md) 验收之后做） |
+| [2026-12-08-04-windows-checks-and-release](2026-12-08-04-windows-checks-and-release.md) | 测试和发布加上 Windows：Alienware 本地跑 Windows 检查，和 Mac mini 互相接管会话，发布同时覆盖 macOS 和 Windows（Linux 最后做） | 已取消（被 [2026-12-09-01](2026-12-09-01-local-release-packaging.md) 取代） | 无（在 [2026-12-08-03](2026-12-08-03-local-tests-only.md) 验收之后做） |
 | [2026-12-08-03-local-tests-only](2026-12-08-03-local-tests-only.md) | 测试只在 Mac mini 本地跑：开发和验收流程不再等 GitHub 上的自动检查 | 已实现 | [2026-12-08-02](2026-12-08-02-private-source-public-releases.md) |
 | [2026-12-08-02-private-source-public-releases](2026-12-08-02-private-source-public-releases.md) | 源码不再公开，发布照常：主仓库改私有，安装包、更新和许可证要求的源码继续公开提供 | 验收通过 | 无 |
 | [2026-12-08-01-website-feedback-nanming-mail](2026-12-08-01-website-feedback-nanming-mail.md) | 官网意见反馈改用南溟科技的公司邮箱收发，不再经过个人 Gmail | 已实现 | [2026-12-06-12](2026-12-06-12-website-feedback.md) |
 | [2026-12-07-02-website-seo-geo-termove](2026-12-07-02-website-seo-geo-termove.md) | 官网让搜索引擎和大模型找得到、说得对：Termove 是南溟科技的跨设备 AI 终端，不和同名、近名的产品混在一起（2 个阶段） | 验收通过 | [2026-12-06-03](2026-12-06-03-website-seo-geo.md)（取代它；在 2026-12-07-01 阶段 1 之后做） |
 | [2026-12-07-01-termove-rename](2026-12-07-01-termove-rename.md) | 改名 Termove：TermBay 一个不留，仓库、官网、安卓、桌面、远程主机、文档和本机目录全部换成 Termove（2 个阶段） | 阶段 1 验收通过（已上线；反馈收件和实机 5 项待用户确认） | 无 |
 | [2026-12-06-12-website-feedback](2026-12-06-12-website-feedback.md) | 官网底部加「意见反馈」：访客写几句话点发送，直接发到我们的邮箱（国际版和国内版） | 已实现 | 无 |
-| [2026-12-06-11-website-sync-takeover-downloads](2026-12-06-11-website-sync-takeover-downloads.md) | 官网改版：先讲清会话跨设备接着用、安卓手机接管电脑上的会话两个卖点，下载区按访客设备推荐、重做得好看 | 待实现 | 无（在 [2026-12-06-10](2026-12-06-10-website-download-count.md) 之后做） |
+| [2026-12-06-11-website-sync-takeover-downloads](2026-12-06-11-website-sync-takeover-downloads.md) | 官网改版：先讲清会话跨设备接着用、安卓手机接管电脑上的会话两个卖点，下载区按访客设备推荐、重做得好看 | 已取消（被 [2026-12-07-02](2026-12-07-02-website-seo-geo-termove.md) 与 [2026-12-11-01](2026-12-11-01-terminal-workflows.md) 取代） | 无（在 [2026-12-06-10](2026-12-06-10-website-download-count.md) 之后做） |
 | [2026-12-06-10-website-download-count](2026-12-06-10-website-download-count.md) | 官网下载按钮先经过官网再到 GitHub，记下每次点击，按天、按安装包能看到官网带来的下载 | 已实现 | 无 |
 | [2026-12-06-09-android-ci-green-after-rename](2026-12-06-09-android-ci-green-after-rename.md) | 改名之后 GitHub 上安卓检查全部通过：国际版构建、国际版 allow 组的文件查看测试 | 已实现 | [2026-12-06-08](2026-12-06-08-remove-waddle-name.md) |
 | [2026-12-06-08-remove-waddle-name](2026-12-06-08-remove-waddle-name.md) | 旧名称 Waddle 一个不留：安卓应用标识、桌面和远程主机的数据与命令、源码文档、官网托管全部换成 TermBay | 验收不通过 | [2026-12-06-07](2026-12-06-07-termbay-rebrand.md) |
@@ -98,7 +102,7 @@ Claude 侧用 `/dev` skill（[.claude/skills/dev/SKILL.md](../../.claude/skills/
 | [2026-11-29-03-android-packages-fixes](2026-11-29-03-android-packages-fixes.md) | 软件包收尾：pkg 装过 numpy 后 pip 提示一致、设备测试照样通过，卸载和全部清掉的提示说清楚（29-01、29-02 没做到的部分） | 验收通过 | [2026-11-29-02](2026-11-29-02-android-packages.md)、[2026-11-29-01](2026-11-29-01-android-python.md) |
 | [2026-11-29-02-android-packages](2026-11-29-02-android-packages.md) | 安卓版能装软件包：一条命令装 Node、ffmpeg、SSH 等工具，Codex 也能自己装 | 验收通过 | 无（在 2026-11-29-01 之后做） |
 | [2026-11-29-01-android-python](2026-11-29-01-android-python.md) | 安卓版装上就能用 Python：终端里直接敲 python，pip 能装常用的纯 Python 库 | 验收通过 | 无 |
-| [2026-11-24-01-android-ci-green-international](2026-11-24-01-android-ci-green-international.md) | GitHub 上国际版设备测试也要全部通过（23-01、23-02 没做到的部分） | 待实现 | [2026-11-23-01](2026-11-23-01-android-ci-green.md)、[2026-11-23-02](2026-11-23-02-product-ui-redesign.md) |
+| [2026-11-24-01-android-ci-green-international](2026-11-24-01-android-ci-green-international.md) | GitHub 上国际版设备测试也要全部通过（23-01、23-02 没做到的部分） | 已取消（被 [2026-12-08-03](2026-12-08-03-local-tests-only.md) 取代） | [2026-11-23-01](2026-11-23-01-android-ci-green.md)、[2026-11-23-02](2026-11-23-02-product-ui-redesign.md) |
 | [2026-11-23-04-website-all-platforms](2026-11-23-04-website-all-platforms.md) | 官网改成全平台：macOS、Windows、Linux 和安卓手机都能用的 AI 终端 | 验收通过 | 无（扩展 2026-11-23-03） |
 | [2026-11-23-03-website-framework](2026-11-23-03-website-framework.md) | TermBay 官网首页框架：默认英文、可切中文，样子跟 App 设计规范走 | 验收通过 | 无（在 2026-11-23-02 之后做） |
 | [2026-11-23-02-product-ui-redesign](2026-11-23-02-product-ui-redesign.md) | 安卓界面整体重做：看起来像一个专业的终端产品，不像 AI 拼出来的（2 个阶段） | 验收不通过（阶段 1、2） | 无（在 2026-11-23-01 之后、04 阶段 2 之前做） |
@@ -124,3 +128,5 @@ CI（2026-11-29，`2a25b287`）：Android 两种构建、国内版两组设备�
 CI（`2277b349`）：国际版 allow 组的 `pythonDraftRunsOnlyAfterConfirmation` 又失败了（国际版 deny 组、国内版两组通过；账号页两条老问题归 24-01）。所以 **29-02 验收通过**，**29-01、29-03 验收不通过**，这一条另提 [2026-11-29-04](2026-11-29-04-android-ci-python-draft.md)。Python、pip、pkg 的功能本身在 App 里都做到了。
 
 验收（2026-11-29，29-04）：Codex 查到 CI 上那条 Python 命令确认用例失败的原因是命令编辑框在小屏上会被面板的滚动区域裁掉，App 没把它滚回来；改成获得焦点、键盘或编辑框高度变化后把编辑框滚进可见区域，加了三条回归。本地两种发行版原尺寸完整套各 77 项 0 失败，小屏（320x640、160dpi）复现用例 10 遍里新回归失败 1 遍，记在 29-04。国际版「问 AI」手动验过：命令可编辑，回车、点「运行命令」都只运行一次；国内版没 Key，需用户验。CI（`cea76154`）：Python 命令确认用例和新回归在四组都通过，失败的只有归 24-01 的账号页两条。所以 **29-01、29-03、29-04 都验收通过**。
+
+状态整理（2026-12-20）：当前对外版本为 **0.4.1**，桌面（macOS 已签名公证、Windows、Linux）、安卓、官网与 iOS 首版（阶段一验收通过）均已对齐；测试与发布全部在 Mac mini 和 Alienware 本地执行，GitHub Actions 保持停用。2026-12-19-02～04 已实现安卓关于页收起、右滑抽屉、版本文案统一与单 APK 发布准备；[2026-12-20-01](2026-12-20-01-global-audit-fixes.md) 的安卓草稿恢复、桌面只读文件保存、终端初始输出和官网部署四项回修于 2026-12-21 复验通过。早先已被取代的 `2026-11-24-01`、`2026-12-06-11`、`2026-12-08-04` 已改标「已取消」，目前未决「待实现」需求为 [2026-12-15-02](2026-12-15-02-windows-scrolling-pauses.md)（Windows 长输出滚动停顿）。

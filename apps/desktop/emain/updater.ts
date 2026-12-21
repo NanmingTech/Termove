@@ -3,7 +3,7 @@
 
 import { dialog, ipcMain, Notification } from "electron";
 import { autoUpdater } from "electron-updater";
-import { readFileSync } from "fs";
+import { existsSync, readFileSync } from "fs";
 import path from "path";
 import YAML from "yaml";
 import { RpcApi } from "../frontend/app/store/wshclientapi";
@@ -17,11 +17,48 @@ import { ElectronWshClient } from "./emain-wsh";
 
 export let updater: Updater;
 
+function formatReleaseNotes(notes: unknown, fallbackName: string | null): string {
+    if (typeof notes === "string" && notes.trim()) {
+        return notes.trim();
+    }
+    if (Array.isArray(notes)) {
+        const parts = notes
+            .map((entry) => {
+                if (typeof entry === "string") {
+                    return entry.trim();
+                }
+                if (entry && typeof entry === "object") {
+                    const obj = entry as { version?: unknown; note?: unknown };
+                    const note = typeof obj.note === "string" ? obj.note.trim() : "";
+                    const version = typeof obj.version === "string" ? obj.version.trim() : "";
+                    if (note && version) {
+                        return `${version}\n${note}`;
+                    }
+                    return note || version;
+                }
+                return "";
+            })
+            .filter(Boolean);
+        if (parts.length > 0) {
+            return parts.join("\n\n");
+        }
+    }
+    if (typeof fallbackName === "string" && fallbackName.trim()) {
+        return fallbackName.trim();
+    }
+    return emainText("A new version of Termove is ready to install.", "Termove 新版本已就绪，可立即安装。");
+}
+
 function getUpdateChannel(settings: SettingsType): string {
     const updaterConfigPath = path.join(process.resourcesPath!, "app-update.yml");
-    const updaterConfig = YAML.parse(readFileSync(updaterConfigPath, { encoding: "utf8" }).toString());
-    console.log("Updater config from binary:", updaterConfig);
-    const updaterChannel: string = updaterConfig.channel ?? "latest";
+    let updaterChannel = "latest";
+    if (existsSync(updaterConfigPath)) {
+        const updaterConfig = YAML.parse(readFileSync(updaterConfigPath, { encoding: "utf8" }).toString());
+        console.log("Updater config from binary:", updaterConfig);
+        updaterChannel = updaterConfig?.channel ?? "latest";
+    } else {
+        console.log("Updater config not found at", updaterConfigPath, "- defaulting to latest channel");
+    }
     const settingsChannel = settings["autoupdate:channel"];
     let retVal = settingsChannel;
 
@@ -88,8 +125,8 @@ export class Updater {
 
         autoUpdater.on("update-downloaded", (event) => {
             console.log("update-downloaded", [event]);
-            this.availableUpdateReleaseName = event.releaseName;
-            this.availableUpdateReleaseNotes = event.releaseNotes as string | null;
+            this.availableUpdateReleaseName = event.releaseName ?? null;
+            this.availableUpdateReleaseNotes = formatReleaseNotes(event.releaseNotes, this.availableUpdateReleaseName);
 
             // Display the update banner and create a system notification
             this.status = "ready";
@@ -114,9 +151,14 @@ export class Updater {
     private set status(value: UpdaterStatus) {
         this._status = value;
         getAllTermoveWindows().forEach((window) => {
+            if (window.isDestroyed()) {
+                return;
+            }
             const allTabs = Array.from(window.allLoadedTabViews.values());
             allTabs.forEach((tab) => {
-                tab.webContents.send("app-update-status", value);
+                if (!tab.isDestroyed && tab.webContents && !tab.webContents.isDestroyed()) {
+                    tab.webContents.send("app-update-status", value);
+                }
             });
         });
     }
@@ -166,7 +208,7 @@ export class Updater {
                     type: "info",
                     message: emainText("There are currently no updates available.", "当前已是最新版本，暂无可用更新。"),
                 };
-                if (focusedTermoveWindow) {
+                if (focusedTermoveWindow && !focusedTermoveWindow.isDestroyed()) {
                     dialog.showMessageBox(focusedTermoveWindow, dialogOpts);
                 }
             }
@@ -180,20 +222,29 @@ export class Updater {
      * Prompts the user to install the downloaded application update and restarts the application
      */
     async promptToInstallUpdate() {
+        const fallbackMessage = emainText(
+            "A new version of Termove is ready to install.",
+            "Termove 新版本已就绪，可立即安装。"
+        );
         const dialogOpts: Electron.MessageBoxOptions = {
             type: "info",
             buttons: [emainText("Restart", "重启并更新"), emainText("Later", "稍后")],
             title: emainText("Application Update", "应用更新"),
-            message: process.platform === "win32" ? this.availableUpdateReleaseNotes : this.availableUpdateReleaseName,
+            message:
+                process.platform === "win32"
+                    ? this.availableUpdateReleaseNotes || this.availableUpdateReleaseName || fallbackMessage
+                    : this.availableUpdateReleaseName || fallbackMessage,
             detail: emainText(
                 "A new version has been downloaded. Restart the application to apply the updates.",
                 "新版本已下载完成，重启应用即可完成更新。"
             ),
         };
 
-        const allWindows = getAllTermoveWindows();
-        if (allWindows.length > 0) {
-            await dialog.showMessageBox(focusedTermoveWindow ?? allWindows[0], dialogOpts).then(({ response }) => {
+        const allWindows = getAllTermoveWindows().filter((window) => !window.isDestroyed());
+        const targetWindow =
+            focusedTermoveWindow && !focusedTermoveWindow.isDestroyed() ? focusedTermoveWindow : allWindows[0];
+        if (targetWindow) {
+            await dialog.showMessageBox(targetWindow, dialogOpts).then(({ response }) => {
                 if (response === 0) {
                     fireAndForget(this.installUpdate.bind(this));
                 }

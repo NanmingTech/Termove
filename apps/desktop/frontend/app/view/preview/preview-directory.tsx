@@ -1183,10 +1183,13 @@ function DirectoryPath({ model, info }: { model: PreviewModel; info: FileInfo })
     const [compact, setCompact] = useState(false);
 
     React.useLayoutEffect(() => {
-        const measure = () => setCompact(trail.current.offsetWidth > container.current.clientWidth);
+        const measure = () => {
+            if (!trail.current || !container.current) return;
+            setCompact(trail.current.offsetWidth > container.current.clientWidth);
+        };
         const observer = new ResizeObserver(measure);
-        observer.observe(container.current);
-        observer.observe(trail.current);
+        if (container.current) observer.observe(container.current);
+        if (trail.current) observer.observe(trail.current);
         measure();
         return () => observer.disconnect();
     }, []);

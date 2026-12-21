@@ -88,6 +88,9 @@ export async function sendLark(mail, key, password, connect, cache) {
       timer = setTimeout(() => reject(new DeliveryError(stage, 'timeout')), 20000);
     })]);
   } catch (error) {
+    if (stage !== 'smtp_message') {
+      await cache.delete?.(marker)?.catch?.(() => {});
+    }
     if (error instanceof DeliveryError) throw error;
     throw new DeliveryError(stage, 'transport_error');
   } finally {

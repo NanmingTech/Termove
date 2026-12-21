@@ -135,8 +135,8 @@ const config = {
         target: ["nsis", "msi", "zip"],
         signtoolOptions: windowsShouldSign && {
             signingHashAlgorithms: ["sha256"],
-            publisherName: "Command Line Inc",
-            certificateSubjectName: "Command Line Inc",
+            publisherName: process.env.WIN_CERT_SUBJECT_NAME || "Nanming Technology",
+            certificateSubjectName: process.env.WIN_CERT_SUBJECT_NAME || "Nanming Technology",
             certificateSha1: process.env.SM_CODE_SIGNING_CERT_SHA1_HASH,
         },
     },

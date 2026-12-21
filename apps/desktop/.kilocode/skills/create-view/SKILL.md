@@ -1,15 +1,15 @@
 ---
 name: create-view
-description: Guide for implementing a new view type in Pengu. Use when creating a new view component, implementing the ViewModel interface, registering a new view type in BlockRegistry, or adding a new content type to display within blocks.
+description: Guide for implementing a new view type in Termove. Use when creating a new view component, implementing the ViewModel interface, registering a new view type in BlockRegistry, or adding a new content type to display within blocks.
 ---
 
-# Creating a New View in Pengu
+# Creating a New View in Termove
 
-This guide explains how to implement a new view type in Pengu. Views are the core content components displayed within blocks in the terminal interface.
+This guide explains how to implement a new view type in Termove. Views are the core content components displayed within blocks in the terminal interface.
 
 ## Architecture Overview
 
-Pengu uses a **Model-View architecture** where:
+Termove uses a **Model-View architecture** where:
 
 - **ViewModel** - Contains all state, logic, and UI configuration as Jotai atoms
 - **ViewComponent** - Pure React component that renders the UI using the model
@@ -76,7 +76,7 @@ interface ViewModel {
   giveFocus?: () => boolean;
 
   // Optional: Handles keyboard events, returns true if handled
-  keyDownHandler?: (e: PenguKeyboardEvent) => boolean;
+  keyDownHandler?: (e: TermoveKeyboardEvent) => boolean;
 
   // Optional: Cleanup when block is closed
   dispose?: () => void;
@@ -133,7 +133,7 @@ export class MyViewModel implements ViewModel {
     this.viewType = "myview";
     this.blockId = blockId;
     this.nodeModel = nodeModel;
-    this.blockAtom = WOS.getPenguObjectAtom<Block>(`block:${blockId}`);
+    this.blockAtom = WOS.getTermoveObjectAtom<Block>(`block:${blockId}`);
 
     // Create derived atoms that depend on block data or other atoms
     this.viewText = jotai.atom((get) => {
@@ -419,7 +419,7 @@ Follow these rules for Jotai atoms in models:
 - All view state should live in atoms on the model
 - Use `useBlockAtom()` helper for block-scoped atoms that persist
 - Use `globalStore` for imperative access outside React components
-- Subscribe to Pengu events using `waveEventSubscribe()`
+- Subscribe to Termove events using `waveEventSubscribe()`
 
 ### Styling
 
@@ -438,7 +438,7 @@ Implement `giveFocus()` to focus your view when:
 
 ### Keyboard Handling
 
-Implement `keyDownHandler(e: PenguKeyboardEvent)` for:
+Implement `keyDownHandler(e: TermoveKeyboardEvent)` for:
 
 - View-specific keyboard shortcuts
 - Return `true` if event was handled (prevents propagation)
@@ -448,7 +448,7 @@ Implement `keyDownHandler(e: PenguKeyboardEvent)` for:
 
 Implement `dispose()` to:
 
-- Unsubscribe from Pengu events
+- Unsubscribe from Termove events
 - Unregister routes/handlers
 - Clear timers/intervals
 - Release resources
@@ -488,7 +488,7 @@ const flag = useAtomValue(model.someFlag);
 
 ### Configuration Overrides
 
-Pengu has a hierarchical config system (global → connection → block):
+Termove has a hierarchical config system (global → connection → block):
 
 ```typescript
 import { getOverrideConfigAtom } from "@/store/global";

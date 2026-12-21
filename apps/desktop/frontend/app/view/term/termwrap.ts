@@ -61,6 +61,55 @@ export function isWebGLSupported(): boolean {
 
 let loggedWebGL = false;
 
+export type HeldTermChunk = {
+    data: Uint8Array;
+    offset?: number;
+};
+
+function dropSnapshotOverlappingPrefix(
+    chunks: HeldTermChunk[],
+    snapshotData: Uint8Array | null
+): HeldTermChunk[] {
+    if (snapshotData == null || snapshotData.byteLength === 0 || chunks.length === 0) {
+        return chunks;
+    }
+    let untaggedCount = 0;
+    while (untaggedCount < chunks.length && chunks[untaggedCount].offset == null) {
+        untaggedCount++;
+    }
+    if (untaggedCount === 0) {
+        return chunks;
+    }
+    // Find the largest prefix of untagged chunks whose concatenated bytes match the tail of snapshotData.
+    const prefixTotals: number[] = [];
+    let running = 0;
+    for (let i = 0; i < untaggedCount; i++) {
+        running += chunks[i].data.byteLength;
+        prefixTotals.push(running);
+    }
+    for (let k = untaggedCount; k >= 1; k--) {
+        const totalLen = prefixTotals[k - 1];
+        if (totalLen === 0 || totalLen > snapshotData.byteLength) {
+            continue;
+        }
+        let snapPos = snapshotData.byteLength - totalLen;
+        let matches = true;
+        for (let i = 0; i < k && matches; i++) {
+            const bytes = chunks[i].data;
+            for (let j = 0; j < bytes.byteLength; j++) {
+                if (snapshotData[snapPos++] !== bytes[j]) {
+                    matches = false;
+                    break;
+                }
+            }
+        }
+        if (matches) {
+            return chunks.slice(k);
+        }
+    }
+    return chunks;
+}
+
 type TermWrapOptions = {
     keydownHandler?: (e: KeyboardEvent) => boolean;
     useWebGl?: boolean;
@@ -80,7 +129,8 @@ export class TermWrap {
     serializeAddon: SerializeAddon;
     mainFileSubject: SubjectWithRef<WSFileEventData>;
     loaded: boolean;
-    heldData: Uint8Array[];
+    heldData: HeldTermChunk[];
+    truncateEpoch: number = 0;
     handleResize_debounced: () => void;
     hasResized: boolean;
     multiInputCallback: (data: string) => void;
@@ -502,12 +552,44 @@ export class TermWrap {
         })();
 
         try {
-            await Promise.all([
+            const [, , snapshot] = await Promise.all([
                 this.initialResyncPromise ?? Promise.resolve(),
                 rtInfoTask,
                 this.loadInitialTerminalData(),
             ]);
+            let isFirstDrain = true;
+            while (this.heldData.length > 0 && !this.disposed) {
+                let pending = this.heldData.splice(0, this.heldData.length);
+                if (isFirstDrain) {
+                    isFirstDrain = false;
+                    if (snapshot.epoch === this.truncateEpoch) {
+                        pending = dropSnapshotOverlappingPrefix(pending, snapshot.snapshotData);
+                    }
+                }
+                for (const chunk of pending) {
+                    if (this.disposed) {
+                        break;
+                    }
+                    if (chunk.offset != null) {
+                        const end = chunk.offset + chunk.data.byteLength;
+                        if (end <= this.ptyOffset) {
+                            continue;
+                        }
+                        if (chunk.offset < this.ptyOffset) {
+                            const slice = chunk.data.subarray(this.ptyOffset - chunk.offset);
+                            await this.doTerminalWrite(slice, end);
+                            this.dataBytesProcessed += slice.byteLength;
+                        } else {
+                            await this.doTerminalWrite(chunk.data, end);
+                            this.dataBytesProcessed += chunk.data.byteLength;
+                        }
+                    } else {
+                        await this.doTerminalWrite(chunk.data, null);
+                    }
+                }
+            }
         } finally {
+            this.heldData = [];
             this.loaded = true;
         }
         this.runProcessIdleTimeout();
@@ -571,14 +653,32 @@ export class TermWrap {
 
     handleNewFileSubjectData(msg: WSFileEventData) {
         if (msg.fileop == "truncate") {
+            this.truncateEpoch++;
+            this.ptyOffset = 0;
             this.terminal.clear();
             this.heldData = [];
         } else if (msg.fileop == "append") {
             const decodedData = base64ToArray(msg.data64);
+            const offset = typeof msg.offset === "number" ? msg.offset : undefined;
             if (this.loaded) {
+                if (offset != null) {
+                    const end = offset + decodedData.byteLength;
+                    if (end <= this.ptyOffset) {
+                        return;
+                    }
+                    if (offset < this.ptyOffset) {
+                        const slice = decodedData.subarray(this.ptyOffset - offset);
+                        this.doTerminalWrite(slice, end);
+                        this.dataBytesProcessed += slice.byteLength;
+                        return;
+                    }
+                    this.doTerminalWrite(decodedData, end);
+                    this.dataBytesProcessed += decodedData.byteLength;
+                    return;
+                }
                 this.doTerminalWrite(decodedData, null);
             } else {
-                this.heldData.push(decodedData);
+                this.heldData.push({ data: decodedData, offset });
             }
         } else {
             console.log("bad fileop for terminal", msg);
@@ -611,16 +711,16 @@ export class TermWrap {
         return prtn;
     }
 
-    async loadInitialTerminalData(): Promise<void> {
+    async loadInitialTerminalData(): Promise<{ snapshotData: Uint8Array | null; snapshotEnd: number; epoch: number }> {
         const startTs = Date.now();
         const zoneId = this.getZoneId();
         const { data: cacheData, fileInfo: cacheFile } = await fetchTermoveFile(zoneId, TermCacheFileName);
         let ptyOffset = 0;
         if (cacheFile != null) {
-            ptyOffset = cacheFile.meta["ptyoffset"] ?? 0;
-            if (cacheData.byteLength > 0) {
+            ptyOffset = cacheFile.meta?.["ptyoffset"] ?? 0;
+            if (cacheData != null && cacheData.byteLength > 0) {
                 const curTermSize: TermSize = { rows: this.terminal.rows, cols: this.terminal.cols };
-                const fileTermSize: TermSize = cacheFile.meta["termsize"];
+                const fileTermSize: TermSize = cacheFile.meta?.["termsize"];
                 let didResize = false;
                 if (
                     fileTermSize != null &&
@@ -630,19 +730,38 @@ export class TermWrap {
                     this.terminal.resize(fileTermSize.cols, fileTermSize.rows);
                     didResize = true;
                 }
-                this.doTerminalWrite(cacheData, ptyOffset);
+                await this.doTerminalWrite(cacheData, ptyOffset);
                 if (didResize) {
                     this.terminal.resize(curTermSize.cols, curTermSize.rows);
                 }
+            } else {
+                this.ptyOffset = ptyOffset;
             }
         }
+        const epochAtFetch = this.truncateEpoch;
         const { data: mainData, fileInfo: mainFile } = await fetchTermoveFile(zoneId, TermFileName, ptyOffset);
         console.log(
             `terminal loaded cachefile:${cacheData?.byteLength ?? 0} main:${mainData?.byteLength ?? 0} bytes, ${Date.now() - startTs}ms`
         );
-        if (mainFile != null) {
-            await this.doTerminalWrite(mainData, null);
+        if (this.truncateEpoch !== epochAtFetch) {
+            return { snapshotData: null, snapshotEnd: this.ptyOffset, epoch: epochAtFetch };
         }
+        if (mainFile != null) {
+            const bytes = mainData ?? new Uint8Array(0);
+            const snapshotEnd =
+                typeof mainFile.size === "number" && mainFile.size >= ptyOffset + bytes.byteLength
+                    ? mainFile.size
+                    : ptyOffset + bytes.byteLength;
+            if (bytes.byteLength > 0) {
+                await this.doTerminalWrite(bytes, snapshotEnd);
+                this.dataBytesProcessed += bytes.byteLength;
+            } else {
+                this.ptyOffset = snapshotEnd;
+            }
+            return { snapshotData: bytes, snapshotEnd, epoch: epochAtFetch };
+        }
+        this.ptyOffset = ptyOffset;
+        return { snapshotData: null, snapshotEnd: ptyOffset, epoch: epochAtFetch };
     }
 
     async resyncController(reason: string) {

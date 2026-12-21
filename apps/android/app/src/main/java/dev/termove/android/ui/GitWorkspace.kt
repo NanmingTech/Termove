@@ -36,12 +36,91 @@ internal class GitTransport(
         val cmd = if (ssh != null) {
             ssh.validate()
             val config = RemoteConnections(context, runtime.home).prepare(ssh)
-            val args = "session git " + ssh.sessionId
-            val command = if (ssh.platform == "windows") {
-                val script = """§p = Join-Path §HOME '.termove/bin/wsh.exe'; if (!(Test-Path §p)) { §p = (Get-Command wsh.exe -ErrorAction Stop).Source }; & §p $args; exit §LASTEXITCODE""".replace('§','$')
-                "powershell.exe -NoProfile -EncodedCommand " + java.util.Base64.getEncoder().encodeToString(script.toByteArray(Charsets.UTF_16LE))
-            } else """for p in "§HOME/.termove/bin/termove-session" "§HOME/.termove/bin/wsh"; do if [ -x "§p" ]; then exec "§p" $args; fi; done; exec wsh $args""".replace('§','$')
-            runtime.command(runtime.executable("bash"), "-c", "exec ssh \"\$@\"", "ssh", "-T", "-o", "BatchMode=yes", "-F", config.path, "termove-target", command)
+            val gitArgs = buildString {
+                append("session --protocol 1 git")
+                if (ssh.sessionId.isNotEmpty()) append(" ").append(ssh.sessionId)
+            }
+            if (ssh.platform == "windows") {
+                val psArgs = buildString {
+                    append("'session','--protocol','1','git'")
+                    if (ssh.sessionId.isNotEmpty()) append(",'").append(ssh.sessionId.replace("'", "''")).append("'")
+                }
+                val script = """
+                    §uHome = if (§env:HOME) { §env:HOME } elseif (§env:USERPROFILE) { §env:USERPROFILE } else { §HOME }
+                    §candidates = @(
+                        (Join-Path §uHome '.termove/bin/wsh.exe'),
+                        (Join-Path §HOME '.termove/bin/wsh.exe'),
+                        (Join-Path §env:LOCALAPPDATA 'termove/Data/bin/wsh.exe'),
+                        (Join-Path §env:LOCALAPPDATA 'termove-dev/Data/bin/wsh.exe'),
+                        (Join-Path §env:LOCALAPPDATA 'termove/bin/wsh.exe')
+                    )
+                    §p = §null
+                    foreach (§c in §candidates) {
+                        if (§c -and (Test-Path -LiteralPath §c -PathType Leaf)) { §p = §c; break }
+                    }
+                    if (-not §p) { §p = (Get-Command -CommandType Application -Name termove-session.exe,wsh.exe -ErrorAction Stop | Select-Object -First 1).Source }
+                    & §p @($psArgs)
+                    exit §LASTEXITCODE
+                """.trimIndent().replace('§', '$')
+                val command = "powershell.exe -NoProfile -NonInteractive -EncodedCommand " + java.util.Base64.getEncoder().encodeToString(script.toByteArray(Charsets.UTF_16LE))
+                runtime.command(runtime.executable("bash"), "-c", "exec ssh \"\$@\"", "ssh", "-T", "-o", "BatchMode=yes", "-F", config.path, "termove-target", command)
+            } else {
+                val remoteFindAndRun = """
+                    for candidate in \
+                        "§HOME/.termove/bin/termove-session" \
+                        "§HOME/.termove/bin/wsh" \
+                        "§HOME/Library/Application Support/termove/bin/wsh" \
+                        "§HOME/Library/Application Support/termove-dev/bin/wsh" \
+                        "§{XDG_DATA_HOME:-§HOME/.local/share}/termove/bin/wsh" \
+                        "§{XDG_DATA_HOME:-§HOME/.local/share}/termove-dev/bin/wsh" \
+                        "§(command -v termove-session 2>/dev/null || true)" \
+                        "§(command -v wsh 2>/dev/null || true)"; do
+                        if [ -n "§candidate" ] && [ -x "§candidate" ]; then
+                            exec "§candidate" $gitArgs
+                        fi
+                    done
+                    case "§(uname -s)-§(uname -m)" in
+                        Linux-x86_64|Linux-amd64) exit 81 ;;
+                        Linux-aarch64|Linux-arm64) exit 82 ;;
+                        Darwin-x86_64) exit 83 ;;
+                        Darwin-arm64) exit 84 ;;
+                    esac
+                    exit 127
+                """.trimIndent().replace('§', '$')
+                val remoteInstall = """
+                    set -e
+                    umask 077
+                    dir="§HOME/.termove/bin"
+                    mkdir -p "§dir"
+                    tmp=§(mktemp "§dir/.session-XXXXXXXX")
+                    trap 'rm -f "§tmp"' EXIT
+                    cat > "§tmp"
+                    chmod 700 "§tmp"
+                    mv -f "§tmp" "§dir/termove-session"
+                """.trimIndent().replace('§', '$')
+                val wrapper = """
+                    set -e
+                    req=§(mktemp "§{TMPDIR:-/tmp}/termove-git-req-XXXXXX")
+                    trap 'rm -f "§req"' EXIT
+                    cat > "§req"
+                    ssh_cmd() { ssh -T -o BatchMode=yes -F ${RemoteConnection.shellQuote(config.path)} termove-target "§@"; }
+                    if ssh_cmd ${RemoteConnection.shellQuote("/bin/sh -c " + RemoteConnection.shellQuote(remoteFindAndRun))} < "§req"; then
+                        exit 0
+                    else
+                        rc=§?
+                    fi
+                    case "§rc" in
+                        81) helper=linux-amd64 ;;
+                        82) helper=linux-arm64 ;;
+                        83) helper=darwin-amd64 ;;
+                        84) helper=darwin-arm64 ;;
+                        *) exit "§rc" ;;
+                    esac
+                    ssh_cmd ${RemoteConnection.shellQuote("/bin/sh -c " + RemoteConnection.shellQuote(remoteInstall))} < "§TERMOVE_RUNTIME_DATA/session-helpers/§helper"
+                    exec ssh_cmd ${RemoteConnection.shellQuote("/bin/sh -c " + RemoteConnection.shellQuote(remoteFindAndRun))} < "§req"
+                """.trimIndent().replace('§', '$')
+                runtime.command(runtime.executable("bash"), "-c", wrapper)
+            }
         } else runtime.command(File(context.applicationInfo.nativeLibraryDir, "libtermove_gitwork.so").path)
         val process = cmd.redirectError(ProcessBuilder.Redirect.to(File("/dev/null"))).start()
         val watchdog = launch(start = CoroutineStart.UNDISPATCHED) {

@@ -1,6 +1,6 @@
 # Termove
 
-Termove 是南溟科技（Nanming Tech）开发的跨设备 AI 终端，支持 macOS、Windows、Linux 和 Android。安卓上能直接在本机运行终端，也能连接同一台 macOS 或 Linux 主机，继续操作主机上仍在运行的会话。南溟科技在[公开版本页](https://github.com/NanmingTech/Termove-Releases/releases)提供各平台安装包、[安卓 GPL-3.0 对应源码](https://github.com/NanmingTech/Termove-Releases/releases/latest/download/Termove-Android-source.tar.gz)和[桌面端第三方许可证及 NOTICE](https://github.com/NanmingTech/Termove-Releases/releases/latest/download/Termove-desktop-notices.zip)。发布步骤见[发布说明](apps/desktop/RELEASES.md)。
+Termove 是南溟科技（Nanming Tech）开发的跨设备 AI 终端，支持 macOS、Windows、Linux 和 Android。安卓上能直接在本机运行终端，也能连接同一台 macOS、Windows 或 Linux 主机，继续操作主机上仍在运行的会话。南溟科技在[公开版本页](https://github.com/NanmingTech/Termove-Releases/releases)提供各平台安装包、[安卓 GPL-3.0 对应源码](https://github.com/NanmingTech/Termove-Releases/releases/latest/download/Termove-Android-source.tar.gz)和[桌面端第三方许可证及 NOTICE](https://github.com/NanmingTech/Termove-Releases/releases/latest/download/Termove-desktop-notices.zip)。发布步骤见[发布说明](apps/desktop/RELEASES.md)。
 
 <img src="docs/brand/termove/termove.svg" width="80" height="80" alt="Termove">
 
@@ -36,11 +36,11 @@ python3 scripts/local-checks.py                  # 整套，发布前跑一次
 
 Mac mini 需要 Python 3、Go 1.25.6+、Homebrew 的 JDK 17 与 Node 22，以及 Android SDK（platform 36、build-tools 36.0.0、NDK 28.2.13676358、platform-tools、emulator 和 API 35 的 default ARM64 系统镜像）。脚本默认使用 Homebrew 安装位置，也可通过 `ANDROID_HOME` 和 `JAVA_HOME` 指定 SDK、JDK。首次检出或桌面锁文件更新后，用 Node 22 在 `apps/desktop` 运行 `npm ci`。首次准备 Go、Gradle 和 npm 依赖需要联网。
 
-安卓检查校验运行时输入，分别为国际版、国内版准备 ARM64 运行时，构建调试 APK 与测试 APK，运行单元测试和 lint。它在端口 5580 启动临时 API 35 模拟器，每版各跑一次允许通知和拒绝通知的完整设备测试，结束时关闭并清理。桌面检查包括共享会话 Go 测试、Vitest、TypeScript 和 Electron/Vite 开发构建，官网检查运行它的测试。安卓和桌面端都会带上共享会话测试。本机依赖已就绪时，整套约需 20～25 分钟，大部分是安卓设备测试。末尾逐项列出结果及总耗时，有失败或因前置失败而未运行的项目时返回非零。
+安卓检查校验运行时输入，分别为国际版、国内版准备 ARM64 运行时，构建调试 APK 与测试 APK，运行单元测试和 lint。它在端口 5580 启动临时 API 35 模拟器，每版各跑一次允许通知和拒绝通知的完整设备测试，结束时关闭并清理。桌面检查包括共享会话与桌面 Go 测试、Vitest、TypeScript、Electron/Vite 开发构建及远程运维与跨设备文件面板渲染检查，官网检查运行它的测试。安卓和桌面端都会带上共享会话测试。本机依赖已就绪时，整套约需 20～25 分钟，大部分是安卓设备测试。末尾逐项列出结果及总耗时，有失败或因前置失败而未运行的项目时返回非零。
 
 改到的端没通过检查，不算做完。验收不重跑已通过的检查，规则见[开发流程](docs/dev/README.md)。
 
-Mac mini 打 macOS 双架构、两种安卓 APK 和对应源码。Alienware 原生 Windows 打 Windows x64。Linux x86_64 在这两台机器之一的本地 Linux 环境打包。发布前在 Mac mini 和 Alienware 各安装试用一次，Linux 实机试用最后做。Mac mini 汇总附件，上传公开发行仓库的草稿，核对文件及 SHA-256 后再公开。开发和发布均在本地执行，恢复云端任务或调整可能产生费用的设置须先征得用户同意。[本地发布与演练](apps/desktop/RELEASES.md)
+Mac mini 打 macOS 双架构、一份内置 Codex 的安卓 ARM64 APK 和对应源码。Alienware 原生 Windows 打 Windows x64。Linux x86_64 在这两台机器之一的本地 Linux 环境打包。发布前在 Mac mini 和 Alienware 各安装试用一次，Linux 实机试用最后做。Mac mini 汇总附件，上传公开发行仓库的草稿，核对文件及 SHA-256 后再公开。开发和发布均在本地执行，恢复云端任务或调整可能产生费用的设置须先征得用户同意。[本地发布与演练](apps/desktop/RELEASES.md)
 
 ## 跨设备继续终端任务
 
@@ -58,25 +58,25 @@ Mac mini 打 macOS 双架构、两种安卓 APK 和对应源码。Alienware 原�
 
 要求 Android 8+，默认打包 ARM64；x86_64 可用于 x86_64 模拟器。本地终端使用 Termove 私有目录、内置工具和 Android 系统命令，不依赖 Termux App；不支持任意 apt 源；可用内置 pkg 安装下列工具。系统终止进程或重启设备后，Shell 不会恢复；保留在私有 home 中的文件仍然存在。
 
-## 安卓 AI 终端（0.1.0，Codex 阶段 1 + Python + 软件包）
+## 安卓 AI 终端（Codex + Python + 软件包）
 
-国际版随 APK 带 Bash、Git、ripgrep、curl、Python 3.14.10、pip、Codex 0.170.0 及依赖。在任意终端目录敲 `codex`，首次选择「对话界面（推荐）」或原版「终端界面」，可记住选择。`codex --termove-chat`、`codex --termove-terminal` 临时切换；普通 CLI 参数仍传给原程序。对话可返回原终端，抽屉只列进行中的对话。对话页的「历史对话」可选择本机保存的 session，恢复消息并在原工作目录继续。
+公开 APK 内置 Bash、Git、ripgrep、curl、Python 3.14.10、pip、Codex 0.170.0 及依赖。在任意终端目录敲 `codex`，首次选择「对话界面（推荐）」或原版「终端界面」，可记住选择。`codex --termove-chat`、`codex --termove-terminal` 临时切换；普通 CLI 参数仍传给原程序。对话可返回原终端，抽屉只列进行中的对话。对话页的「历史对话」可选择本机保存的 session，恢复消息并在原工作目录继续。
 
 「设置与运行环境 → 账号」汇总 Codex 和内置模型状态。Codex 支持 ChatGPT 设备登录、API Key 和退出；终端与对话共享原有私有 `.codex` 登录。内置 AI 保留 DeepSeek、通义千问、Kimi、智谱和自定义 OpenAI 兼容配置，Key 用 Android Keystore 加密保存。「问 AI，写命令」「让 AI 看看」可选内置模型或 Codex，生成的命令可编辑，确认后才在原终端执行一次。
 
-同一份源码通过 `termoveDistribution` 选择国际版或国内版；国内版不打包海外工具，账号页也不显示它们。阶段 1 只带 Codex，Claude Code、Antigravity 留给后续阶段。两种版本均内置 Python 和 pip，支持 requests、openpyxl 等纯 Python wheel；不支持源码编译和 pandas/Pillow；numpy 通过 pkg 安装。`python`、`python3`、`pip` 可在任意终端目录使用，用户安装的库在私有 home 中持久保存。两种版本覆盖安装均保留用户文件，国内版也不删除旧 Codex 登录。
+对外只发布带 Codex 的 Android 包，应用内显示 Termove 和版本号。开发和回归检查保留两种 `termoveDistribution` 配置，默认的 `international` 内置 Codex，本地可选的 `domestic` 不打包海外工具，账号页也不显示它们。阶段 1 只带 Codex，Claude Code、Antigravity 留给后续阶段。两种配置均内置 Python 和 pip，支持 requests、openpyxl 等纯 Python wheel；不支持源码编译和 pandas/Pillow；numpy 通过 pkg 安装。`python`、`python3`、`pip` 可在任意终端目录使用，用户安装的库在私有 home 中持久保存。两种配置覆盖安装均保留用户文件，`domestic` 也不删除旧 Codex 登录。
 
 ```sh
 (cd protocols/sessionhost && go mod download)  # Go 1.25.6+，准备远端会话组件依赖
 cd apps/android
 python3 tools/prepare-runtime.py --distribution international --ndk "$ANDROID_HOME/ndk/28.2.13676358"
 ./gradlew assembleDebug assembleDebugAndroidTest testDebugUnitTest lintDebug
-# 国内版：与国际版分别生成运行时
+# 仅本地回归用的无 Codex 配置，单独生成运行时
 python3 tools/prepare-runtime.py --distribution domestic --ndk "$ANDROID_HOME/ndk/28.2.13676358"
 ./gradlew assembleDebug assembleDebugAndroidTest testDebugUnitTest lintDebug -PtermoveDistribution=domestic
 ```
 
-两种发行版均可在终端一条命令安装常用工具，默认使用清华/中科大国内镜像：
+两种配置均可在终端一条命令安装常用工具，默认使用清华/中科大国内镜像：
 
 ```sh
 pkg install nodejs              # 含 npm；npm 默认使用国内镜像
@@ -110,7 +110,7 @@ task dev
 
 ## 后续方向
 
-当前实现范围是[内置工具与账号阶段 1](docs/dev/2026-11-22-04-bundled-agents-and-accounts.md)、[历史 session 入口补充](docs/dev/2026-11-22-05-codex-session-history.md)、[安卓内置 Python](docs/dev/2026-11-29-01-android-python.md)及[安卓软件包](docs/dev/2026-11-29-02-android-packages.md)。后续按需求验收，再处理 Claude Code、Antigravity 和多步任务；手机和电脑的会话互联需要单独的服务与认证协议。
+当前已交付桌面端、安卓端内置 Codex/Python/`pkg` 软件包、跨设备 SSH 与自托管个人中继持久会话、跨设备文件面板及图形化 Git 面板；iPhone / iPad 中继客户端已完成首版只读预览与终端接管。后续按需求推进 Windows 商店与 iOS 上架准备、Windows 长输出滚动优化，以及 Claude Code、Antigravity 等扩展工具。
 
 - [技术调研](docs/research.md)
 - [安卓 MVP 计划](docs/mvp-plan.md)

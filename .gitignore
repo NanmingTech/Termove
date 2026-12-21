@@ -16,4 +16,8 @@ local.properties
 artifacts/
 apps/android/runtime/cache/
 apps/android/runtime/generated/
-.claude/
+.claude/*
+!.claude/skills/
+.claude/skills/*
+!.claude/skills/dev/
+!.claude/skills/dev/**

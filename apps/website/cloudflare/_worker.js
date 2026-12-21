@@ -1,10 +1,32 @@
 import { routes, siteOrigin, statisticsVersions, tag } from '../src/downloads.mjs';
 import { notFound } from '../src/not-found.mjs';
+import { normalizeClientSource } from './client-source.js';
 import { describeVisit } from './visit.js';
 import { receiveUsage } from './usage.js';
 import { createFeedbackHandler } from './feedback.js';
 
 const handleFeedback = createFeedbackHandler();
+const telemetryWindowMs = 60_000;
+const telemetryLimitPerSource = 60;
+let telemetrySlot = -1;
+let telemetryCounts = new Map();
+
+function telemetryRateLimited(request, bucket, now = Date.now) {
+  const source = normalizeClientSource(request.headers.get('cf-connecting-ip'));
+  if (!source) return false;
+  const slot = Math.floor(now() / telemetryWindowMs);
+  if (slot !== telemetrySlot) {
+    telemetrySlot = slot;
+    telemetryCounts = new Map();
+  }
+  const key = `${bucket}:${source}`;
+  const count = telemetryCounts.get(key) || 0;
+  if (count >= telemetryLimitPerSource || telemetryCounts.size >= 10000) {
+    return true;
+  }
+  telemetryCounts.set(key, count + 1);
+  return false;
+}
 const feedbackRoute = /^\/(domestic\/)?feedback\/(en|zh)(\/received)?$/;
 const landingPage = /^\/(?:domestic\/)?(?:index\.html|zh(?:\.html)?)?$/;
 const pagePaths = new Set(['/', '/zh', '/domestic/', '/domestic/zh']);
@@ -61,12 +83,18 @@ async function serve(request, env, ctx, submitFeedback) {
   const url = new URL(request.url);
   if (url.pathname === '/api/usage') {
     if (url.origin !== siteOrigin || url.search) return new Response(null, {status:404});
+    if (request.method === 'POST' && telemetryRateLimited(request, 'usage')) {
+      return new Response(null, { status: 429, headers: { 'Retry-After': '60' } });
+    }
     return receiveUsage(request, env);
   }
   if (url.pathname.startsWith('/api/first-open/')) {
     const match = /^\/api\/first-open\/([^/]+)\/(android\/(?:domestic|international)|(?:windows|macos|linux)\/desktop)$/.exec(url.pathname);
     if (!match || !statisticsVersions.has(match[1]) || url.origin !== siteOrigin || url.search) return new Response(null, { status: 404 });
     if (request.method !== 'POST') return new Response(null, { status: 405, headers: { Allow: 'POST' } });
+    if (telemetryRateLimited(request, 'first-open')) {
+      return new Response(null, { status: 429, headers: { 'Retry-After': '60' } });
+    }
     if (request.headers.has('Transfer-Encoding') || Number(request.headers.get('Content-Length')) > 0) {
       return new Response(null, { status: 400 });
     }

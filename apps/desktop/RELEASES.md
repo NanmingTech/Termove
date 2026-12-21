@@ -7,7 +7,7 @@ Mac mini 汇总同一源码提交的四组产物，上传到公开仓库的草�
 | 机器 | 环境 | 产物 |
 |---|---|---|
 | Mac mini | Python 3.9+、Git、Go 1.25.6+、Task 3、Node 22、Xcode 命令行工具 | arm64 和 x64 各一份 DMG、ZIP 和两个 blockmap，三个渠道的 macOS 更新清单，桌面第三方许可证 ZIP |
-| Mac mini | JDK 17、Android SDK 36、build-tools 36.0.0、NDK 28.2.13676358、Go | 国际版和国内版 ARM64 APK、对应源码归档 |
+| Mac mini | JDK 17、Android SDK 36、build-tools 36.0.0、NDK 28.2.13676358、Go | 内置 Codex 的 ARM64 APK、对应源码归档 |
 | Alienware 原生 Windows x64 | Git、PowerShell、Python 3（`python` 可执行）、Node 22、Go、Zig、Task 3 | NSIS EXE 及 blockmap、MSI、ZIP、Windows 更新清单 |
 | 本机 x86_64 Ubuntu | Alienware 的 Linux 虚拟机或 WSL2（启用 systemd 和 snapd），也可用 Mac mini 的 x86_64 Ubuntu 虚拟机。用 `uname -m` 确认架构。需要 Python 3、Git、Node 22、Go、Zig、Task 3 | AppImage、DEB、RPM、Pacman、Snap、ZIP、Linux 更新清单 |
 
@@ -22,7 +22,7 @@ sudo gem install fpm --no-document
 sudo snap install snapcraft --classic --channel=8.x/stable
 ```
 
-Mac mini 保管发行维护者原有的安卓调试签名库（用户的 `.android/debug.keystore`），离线备份由维护者保存。构建会对两个成品分别检查签名，必须匹配已公开 APK 的证书指纹。安卓覆盖升级还要求 application ID 相同。v0.14.17 的 TermBay 和改名后的 Termove 使用不同 ID，系统会分别安装。
+Mac mini 保管发行维护者原有的安卓调试签名库（用户的 `.android/debug.keystore`），离线备份由维护者保存。构建会检查 APK 签名，必须匹配已公开 APK 的证书指纹。安卓覆盖升级还要求 application ID 相同。v0.14.17 的 TermBay 和改名后的 Termove 使用不同 ID，系统会分别安装。
 
 macOS 默认对两个架构作 ad-hoc 签名。有 Developer ID 证书和公证账号的版本，在 Mac mini 本机安全环境设置 `CSC_LINK`（指向本机证书）、`CSC_KEY_PASSWORD`、`APPLE_ID`、`APPLE_APP_SPECIFIC_PASSWORD`、`APPLE_TEAM_ID`，由 electron-builder 签名并公证。Windows 沿用原版签名条件，配置签名时在 Alienware 安装 Windows SDK 签名工具和现有 DigiCert KSP，同步证书，设置本机签名服务所需的 `SM_*` 环境与 `SM_CODE_SIGNING_CERT_SHA1_HASH`。发布者用 `Get-AuthenticodeSignature` 核对 EXE 和 MSI。保留既有签名水平。证书、密钥和口令留在对应机器的凭据存储与仓库外，勿写入命令历史、日志或附件。Alienware 启用 Smart App Control 时，出现拦截应记录失败并保留现场。
 
@@ -30,7 +30,7 @@ macOS 默认对两个架构作 ad-hoc 签名。有 Developer ID 证书和公证�
 
 ## 本地打包
 
-Mac mini 运行以下命令。安卓两版共享 Gradle 输出，请在整套本地检查结束后打 APK。
+Mac mini 运行以下命令。本地检查和发布共用 Gradle 输出，请在整套检查结束后打 APK。发布只构建 `international` 配置，生成 `Termove-Android-arm64.apk`。
 
 ```sh
 python3 scripts/local-release.py build mac
@@ -39,7 +39,7 @@ python3 scripts/local-release.py build android
 
 Alienware 在原生 Windows PowerShell 运行 `python scripts/local-release.py build windows`。在本机 x86_64 Ubuntu 运行 `python3 scripts/local-release.py build linux`。桌面打包会重新生成生产前端、Go 后端和许可证。可为所有命令指定 `--out 目录`。完整平台目录已存在时，为新构建指定另一处空目录。
 
-脚本会打印产物路径。将 Windows 的整个 `windows` 和 Ubuntu 的整个 `linux` 目录用局域网、SCP 或移动硬盘复制到 Mac mini 的 `artifacts/local-release/<版本>/<源码提交>/`，保留目录内的 `bundle.json`。安卓对应源码归档内含同提交构建输入和两种成品摘要。稳定版共 31 个公开附件，包括三个平台各自的 latest、beta、alpha 清单。构建器调试日志和内部传输清单留在本机。
+脚本会打印产物路径。将 Windows 的整个 `windows` 和 Ubuntu 的整个 `linux` 目录用局域网、SCP 或移动硬盘复制到 Mac mini 的 `artifacts/local-release/<版本>/<源码提交>/`，保留目录内的 `bundle.json`。安卓对应源码归档内含同提交构建输入和这一个 APK 的摘要。稳定版共 30 个公开附件，包括三个平台各自的 latest、beta、alpha 清单。构建器调试日志和内部传输清单留在本机。
 
 ## Microsoft Store 单独打包
 
@@ -68,7 +68,7 @@ try {
 
 ## 验证流程
 
-1. 在 Mac mini 运行 `python3 scripts/local-checks.py`。打开 ARM64 DMG，将应用复制到本地目录，启动后新开终端并运行 `echo Termove-Mac-OK`。在 Alienware 运行 EXE，打开终端并运行 `echo Termove-Windows-OK`，退出再打开。安卓在已有同 ID 旧版的专用模拟器上为每种发行版分别运行 `adb -s <序列号> install -r <APK路径>`，核对旧文件仍在。Linux 实机试用安排在最后。
+1. 在 Mac mini 运行 `python3 scripts/local-checks.py`。打开 ARM64 DMG，将应用复制到本地目录，启动后新开终端并运行 `echo Termove-Mac-OK`。在 Alienware 运行 EXE，打开终端并运行 `echo Termove-Windows-OK`，退出再打开。安卓在已有同 ID 旧版的专用模拟器上运行 `adb -s <序列号> install -r <APK路径>`，核对旧文件仍在。Linux 实机试用安排在最后。
 2. 在 Mac mini 运行 `python3 scripts/local-release.py verify`。它校验平台、提交、版本、完整文件集合、传输前后的 SHA-256，以及每份更新清单引用的安装包、大小和 SHA-512。
 3. 运行 `python3 scripts/local-release.py rehearse`。脚本先读匿名 Latest，使用唯一的 `verify-local-…` 草稿，比较 GitHub 返回的附件名称和 SHA-256，再删除草稿、检查并清除测试标签，复查匿名 Latest 和原附件。异常强制退出时，在同一版本和输出目录运行 `python3 scripts/local-release.py clean-rehearsal`。保留本地记录直到清理完成。若开发期间 HEAD 已前进，给 verify、rehearse、clean-rehearsal 加 `--commit 原打包提交` 可复核旧产物。
 4. 用未登录的浏览器打开公开版本页与官网下载入口。可在 Mac mini 运行下面的命令检查三个更新入口。记下演练总耗时、各平台试装和 Actions 用量。GitHub Releases 负责托管，整个过程使用本机计算、磁盘和网络。

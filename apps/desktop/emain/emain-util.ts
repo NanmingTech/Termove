@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import * as electron from "electron";
+import path from "path";
 import { getWebServerEndpoint } from "../frontend/util/endpoints";
 
 export const TermoveAppPathVarName = "TERMOVE_APP_PATH";
@@ -98,6 +99,48 @@ export function handleCtrlShiftState(sender: Electron.WebContents, waveEvent: Te
     }
 }
 
+export function isSafeExternalUrl(rawUrl: string): boolean {
+    if (typeof rawUrl !== "string" || !rawUrl.trim()) {
+        return false;
+    }
+    try {
+        const parsed = new URL(rawUrl);
+        return parsed.protocol === "https:" || parsed.protocol === "http:" || parsed.protocol === "mailto:";
+    } catch {
+        return false;
+    }
+}
+
+export function attachWebviewSecurityHandler(
+    hostWebContents: Electron.WebContents,
+    expectedPreloadPath: string
+) {
+    const resolvedExpectedPreload = path.resolve(expectedPreloadPath);
+    hostWebContents.on("will-attach-webview", (_event, webPreferences, params) => {
+        webPreferences.nodeIntegration = false;
+        webPreferences.contextIsolation = true;
+        if (webPreferences.preload) {
+            let candidate = webPreferences.preload;
+            if (candidate.startsWith("file://")) {
+                try {
+                    candidate = decodeURIComponent(new URL(candidate).pathname);
+                    if (process.platform === "win32" && /^\/[A-Za-z]:/.test(candidate)) {
+                        candidate = candidate.slice(1);
+                    }
+                } catch {
+                    candidate = "";
+                }
+            }
+            if (!candidate || path.resolve(candidate) !== resolvedExpectedPreload) {
+                delete webPreferences.preload;
+            }
+        }
+        if (!params.partition || !params.partition.trim()) {
+            params.partition = "persist:webview";
+        }
+    });
+}
+
 export function shNavHandler(event: Electron.Event<Electron.WebContentsWillNavigateEventParams>, url: string) {
     const isDev = !electron.app.isPackaged;
     if (
@@ -112,7 +155,7 @@ export function shNavHandler(event: Electron.Event<Electron.WebContentsWillNavig
         return;
     }
     event.preventDefault();
-    if (url.startsWith("https://") || url.startsWith("http://") || url.startsWith("file://")) {
+    if (isSafeExternalUrl(url)) {
         console.log("open external, shNav", url);
         electron.shell.openExternal(url);
     } else {
@@ -141,9 +184,13 @@ export function shFrameNavHandler(event: Electron.Event<Electron.WebContentsWill
     if (event.frame.name == "webview") {
         // "webview" links always open in new window
         // this will *not* effect the initial load because srcdoc does not count as an electron navigation
-        console.log("open external, frameNav", url);
         event.preventDefault();
-        electron.shell.openExternal(url);
+        if (isSafeExternalUrl(url)) {
+            console.log("open external, frameNav", url);
+            electron.shell.openExternal(url);
+        } else {
+            console.log("frame navigation canceled (unsafe external url)", url);
+        }
         return;
     }
     if (
@@ -175,7 +222,9 @@ export function shFrameNavHandler(event: Electron.Event<Electron.WebContentsWill
             }
             // If navigation is not to expected port, open externally
             event.preventDefault();
-            electron.shell.openExternal(url);
+            if (isSafeExternalUrl(url)) {
+                electron.shell.openExternal(url);
+            }
             return;
         } catch (e) {
             // Invalid URL, fall through to prevent navigation

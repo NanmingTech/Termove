@@ -716,13 +716,17 @@ function mountGitWorkspace(container, options, transport) {
         detail.replaceChildren();
         if (selected) {
             const { path, staged, op } = selected;
+            const closeBtn = labelButton(node("button", null, "scm-icon"), t("Close", "关闭"));
+            closeBtn.type = "button";
+            closeBtn.append(icon("close"));
+            closeBtn.onclick = () => {
+                selected = null;
+                pins = [];
+                drawDetail();
+            };
             const bar = append(
                 node("div", null, "scm-detailbar"),
-                tool("close", t("Close", "关闭"), () => {
-                    selected = null;
-                    pins = [];
-                    drawDetail();
-                }),
+                closeBtn,
                 clip(path),
             );
             if (op !== "show") {
@@ -1017,7 +1021,13 @@ function mountGitWorkspace(container, options, transport) {
                     entry.setAttribute("aria-expanded", String(open));
                     if (!open || files.childElementCount) return;
                     try {
-                        if (!commits.has(hash)) commits.set(hash, await call("files", { name: hash }));
+                        const reqEpoch = epoch;
+                        const reqRoot = status?.root || "";
+                        if (!commits.has(hash)) {
+                            const list = await call("files", { name: hash });
+                            if (reqEpoch !== epoch || (status?.root || "") !== reqRoot) return;
+                            commits.set(hash, list);
+                        }
                         if (!files.isConnected || files.childElementCount) return;
                         for (const path of new Set(commits.get(hash)))
                             files.append(fileRow({ path }, "history", hash));

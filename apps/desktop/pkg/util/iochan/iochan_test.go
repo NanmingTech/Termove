@@ -6,6 +6,7 @@ package iochan_test
 import (
 	"context"
 	"io"
+	"sync"
 	"testing"
 	"time"
 
@@ -21,28 +22,34 @@ func TestIochan_Basic(t *testing.T) {
 	srcPipeReader, srcPipeWriter := io.Pipe()
 	packet := []byte("hello world")
 	go func() {
-		srcPipeWriter.Write(packet)
-		srcPipeWriter.Close()
+		_, _ = srcPipeWriter.Write(packet)
+		_ = srcPipeWriter.Close()
 	}()
 
 	// Initialize the reader channel
-	readerChanCallbackCalled := false
+	readerDone := make(chan struct{})
+	var readerOnce sync.Once
 	readerChanCallback := func() {
-		srcPipeReader.Close()
-		readerChanCallbackCalled = true
+		_ = srcPipeReader.Close()
+		readerOnce.Do(func() {
+			close(readerDone)
+		})
 	}
-	defer readerChanCallback() // Ensure the callback is called
+	defer readerChanCallback() // Ensure resources are cleaned up
 	ioch := iochan.ReaderChan(context.TODO(), srcPipeReader, buflen, readerChanCallback)
 
 	// Initialize the destination pipe and the writer channel
 	destPipeReader, destPipeWriter := io.Pipe()
-	writerChanCallbackCalled := false
+	writerDone := make(chan struct{})
+	var writerOnce sync.Once
 	writerChanCallback := func() {
-		destPipeReader.Close()
-		destPipeWriter.Close()
-		writerChanCallbackCalled = true
+		_ = destPipeReader.Close()
+		_ = destPipeWriter.Close()
+		writerOnce.Do(func() {
+			close(writerDone)
+		})
 	}
-	defer writerChanCallback() // Ensure the callback is called
+	defer writerChanCallback() // Ensure resources are cleaned up
 	iochan.WriterChan(context.TODO(), destPipeWriter, ioch, writerChanCallback, func(err error) {})
 
 	// Read the packet from the destination pipe and compare it to the original packet
@@ -58,12 +65,16 @@ func TestIochan_Basic(t *testing.T) {
 		t.Fatalf("Read data mismatch: %s != %s", buf[:n], packet)
 	}
 
-	// Give the callbacks a chance to run before checking if they were called
-	time.Sleep(10 * time.Millisecond)
-	if !readerChanCallbackCalled {
+	timeout := time.NewTimer(2 * time.Second)
+	defer timeout.Stop()
+	select {
+	case <-readerDone:
+	case <-timeout.C:
 		t.Fatalf("ReaderChan callback not called")
 	}
-	if !writerChanCallbackCalled {
+	select {
+	case <-writerDone:
+	case <-timeout.C:
 		t.Fatalf("WriterChan callback not called")
 	}
 }

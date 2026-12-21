@@ -199,3 +199,30 @@ test('an open form on a previous domain still submits the draft once', async () 
     assert.equal(receipt.headers.get('Location'), origin + '/domestic/feedback/zh/received');
   }
 });
+
+test('cross-isolate cache hits return 429 without error logs, pre-DATA failures allow retry, and IPv6 shares /64 limits', async t => {
+  const log = t.mock.method(console, 'error', () => {});
+  const dupHandler = createFeedbackHandler(() => {
+    throw new DeliveryError('cache', 'already attempted');
+  }, fixed);
+  const dupResp = await submit(dupHandler, { message: 'Duplicate from second isolate' });
+  assert.equal(dupResp.status, 429);
+  assert.equal(log.mock.calls.length, 0);
+
+  let attempts = 0;
+  const retryHandler = createFeedbackHandler(() => {
+    attempts++;
+    if (attempts === 1) throw new DeliveryError('smtp_auth', 'rejected');
+  }, fixed);
+  assert.equal((await submit(retryHandler, { message: 'First try fails auth' })).status, 503);
+  assert.equal((await submit(retryHandler, { message: 'Immediate retry succeeds' })).status, 303);
+  assert.equal(attempts, 2);
+
+  const ipv6Keys = [];
+  const ipv6Handler = createFeedbackHandler((_, key) => ipv6Keys.push(key), fixed);
+  const r1 = await submit(ipv6Handler, { message: 'From v6 host 1' }, { headers: { 'cf-connecting-ip': '2001:db8:abcd:1::1' } });
+  const r2 = await submit(ipv6Handler, { message: 'From v6 host 2 in same /64' }, { headers: { 'cf-connecting-ip': '2001:db8:abcd:1::9999' } });
+  assert.equal(r1.status, 303);
+  assert.equal(r2.status, 429);
+  assert.equal(ipv6Keys.length, 1);
+});

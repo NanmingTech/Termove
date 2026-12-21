@@ -65,7 +65,7 @@ export const copy = {
   handoffAction: { en: 'How session handoff works', zh: '了解跨设备接管' },
 
   pillar1Title: { en: 'Self-hosted SSH sessions', zh: '自有主机会话' },
-  pillar1Body: { en: 'Tasks run on your own Mac or Linux host over SSH. No Termove cloud or sign-up.', zh: '会话运行在你自己的 Mac 或 Linux 主机，经 SSH 直连，无云端中转、免注册。' },
+  pillar1Body: { en: 'Tasks run on your own Mac, Windows or Linux host over SSH or Personal Relay. No Termove cloud or sign-up.', zh: '会话运行在你自己的 Mac、Windows 或 Linux 主机，经 SSH 或个人中继直连，无云端中转、免注册。' },
   pillar2Title: { en: 'Native Android terminal', zh: '安卓原生本地终端' },
   pillar2Body: { en: 'Real local PTY, Bash, Python, pip and pkg right on your phone—even offline.', zh: '手机本机自带完整 PTY、Bash、Python、pip 与 pkg，离线也能独立工作。' },
   pillar3Title: { en: 'Your own AI & models', zh: '自带模型与密钥' },
@@ -111,14 +111,14 @@ export const copy = {
 
   sshTag: { en: 'SSH & TAKEOVER', zh: 'SSH 与会话接续' },
   sshTitle: { en: 'Reconnect to the session you left.', zh: '重新连上，继续原来的会话。' },
-  sshBody: { en: 'Open Cross-device sessions on desktop or Remote connections on Android. Select a saved SSH host to resume a running shell, connect through a Mac jump host, or take over a session running on your Mac.', zh: '在桌面打开 Cross-device sessions，或在安卓打开「远程连接」。选择已保存的 SSH 主机即可接着操作运行中的 Shell；也支持经 Mac 跳板连接服务器，或直接接管 Mac 本机会话。' },
+  sshBody: { en: 'Open Cross-device sessions on desktop or Remote connections on Android. Select a saved SSH host to resume a running shell, connect through a Mac jump host, or take over a persistent session running on your Mac, Windows or Linux host.', zh: '在桌面打开 Cross-device sessions，或在安卓打开「远程连接」。选择已保存的 SSH 主机即可接着操作运行中的 Shell；也支持经 Mac 跳板连接服务器，或直接接管 Mac、Windows 与 Linux 主机上的持久会话。' },
   sshCaption: { en: 'Desktop command example · demo-host is a fictional SSH host', zh: '桌面命令示例 · demo-host 为虚构 SSH 主机' },
 
   filesTag: { en: 'CROSS-DEVICE FILES & GIT', zh: '跨设备文件与图形化 Git' },
   filesTitle: { en: 'Browse, preview, transfer and edit remote files.', zh: '跨设备浏览、预览、互传与编辑远程文件。' },
   filesBody: {
-    en: 'Open files directly over SSH or Personal Relay—including native Windows hosts and C:/D: drive switching from macOS, Linux, Android, or iPhone and iPad. Preview code, Markdown and images without taking over terminal control, edit text with concurrent-change conflict protection, upload screenshots from your phone and insert the remote path straight into the terminal for terminal AI to inspect, or download build outputs locally. The development version also includes graphical Git on desktop and Android, and in personal relay sessions on iPhone and iPad: review diffs, stage files, commit, and publish or sync with GitHub, with new repositories private by default.',
-    zh: '通过 SSH 或个人中继直接打开远端主机文件——包括在 Mac、Linux、安卓以及 iPhone 和 iPad 上直接浏览原生 Windows 主机并切换 C: / D: 盘符。无需抢占终端控制权即可在线预览代码、Markdown 与图片，支持外部并发修改冲突保护的轻量文本编辑；可从手机相册上传报错截图并一键把远端路径插入当前终端交给终端 AI 查看，或将构建产物下载到本机。开发版同时在桌面、安卓以及 iPhone 和 iPad 的个人中继会话中提供图形化 Git：可查看差异、暂存和提交，再将分支发布或同步到 GitHub，新建仓库默认私有。',
+    en: 'Open files directly over SSH or Personal Relay—including native Windows hosts and C:/D: drive switching from macOS, Linux, Android, or iPhone and iPad. On desktop and Android, preview code, Markdown and images without taking over terminal control, edit text with concurrent-change conflict protection, upload screenshots from your phone and insert the remote path straight into the terminal for terminal AI to inspect, or download build outputs locally. The development version also includes graphical Git on desktop and Android: review diffs, stage files, commit, and publish or sync with GitHub, with new repositories private by default. On iPhone and iPad over Personal Relay, file browsing, previews and Git diffs are read-only.',
+    zh: '通过 SSH 或个人中继直接打开远端主机文件——包括在 Mac、Linux、安卓以及 iPhone 和 iPad 上直接浏览原生 Windows 主机并切换 C: / D: 盘符。在桌面端和安卓端，无需抢占终端控制权即可在线预览代码、Markdown 与图片，支持外部并发修改冲突保护的轻量文本编辑，可从手机相册上传报错截图并一键把远端路径插入当前终端交给终端 AI 查看，或将构建产物下载到本机；开发版同时在桌面和安卓提供图形化 Git：可查看差异、暂存和提交，再将分支发布或同步到 GitHub，新建仓库默认私有。在 iPhone 和 iPad 上通过个人中继查看文件和 Git 差异目前为只读模式。',
   },
   layoutTitle: { en: 'Make room for the way you work.', zh: '按你的工作方式自由排布。' },
   layoutBody: { en: 'Drag terminal, editor and browser blocks into place. Resize them, split the workspace, or bring one block into focus.', zh: '自由拖拽终端、编辑器和网页区块，调整分屏比例，或一键聚焦当前正在处理的窗口。' },
@@ -143,21 +143,21 @@ export const copy = {
   aiProviders: { en: 'Supports DeepSeek, Qwen, Kimi and Zhipu.', zh: '内置支持 DeepSeek、通义千问、Kimi、智谱。' },
   aiProvidersInternational: { en: 'Also supports custom OpenAI-compatible services.', zh: '同时支持自定义 OpenAI 兼容接口服务。' },
   aiAlt: { en: 'The app’s command-generation sheet, with a model selector and task input.', zh: 'App 的生成命令面板，包含模型选择和任务输入。' },
-  aiAltDomestic: { en: 'The domestic app asking to configure an AI model before generating commands or explaining errors.', zh: '国内版 App 提示：生成命令或解释报错前，先配置 AI 模型。' },
+  aiAltDomestic: { en: 'The Android app asking to configure an AI model before generating commands or explaining errors.', zh: '安卓 App 提示：生成命令或解释报错前，先配置 AI 模型。' },
   aiCaption: { en: 'Built-in AI · Actual app screenshot (Chinese UI)', zh: '内置 AI · App 实际截图（中文界面）' },
 
   bundledTag: { en: 'BUNDLED CLI AGENT', zh: '内置命令行助手' },
   bundledTitle: { en: 'Codex comes with the app.', zh: '安装包开箱自带 Codex。' },
   bundledBody: { en: 'Type codex in a terminal to get started. Choose the chat interface or the original terminal interface, in your current working directory.', zh: '在终端里敲 codex 即可启动。可在当前工作目录中选择原生对话界面或原版终端界面，支持恢复本机历史会话。' },
   bundledFuture: { en: 'Claude Code and Antigravity are planned for later. They are not included yet.', zh: 'Claude Code、Antigravity 已列入后续计划，目前还没有包含。' },
-  bundledCaption: { en: 'Launch command · Included in the international Android app', zh: '启动命令 · 国际版安卓安装包内置' },
+  bundledCaption: { en: 'Launch command · Included on Android', zh: '启动命令 · 安卓安装包内置' },
 
   accountsTag: { en: 'UNIFIED CREDENTIALS', zh: '统一凭据管理' },
   accountsTitle: { en: 'One place for your accounts.', zh: '账号与密钥，集中管理。' },
   accountsBody: { en: 'Manage sign-ins and model API keys from Accounts. See each service’s status and open its configuration from the same page.', zh: '在「账号」页统一管理登录状态与各家模型 API Key，凭据由系统安全存储加密保护。' },
   accountsBodyDomestic: { en: 'Open Accounts from Settings to manage your domestic model API keys. Check each model’s status and configuration in one place.', zh: '从「设置」进入「账号」，集中管理各家国内模型的 API Key，状态与配置一目了然。' },
   accountsAlt: { en: 'The Accounts page lists tool sign-in and model configuration, with no credentials displayed.', zh: '账号页逐项显示工具登录和模型配置，不展示凭据。' },
-  accountsAltDomestic: { en: 'The domestic Settings page with the Accounts entry and the built-in AI model configuration entry.', zh: '国内版设置页中的「账号」入口和内置 AI 模型配置入口。' },
+  accountsAltDomestic: { en: 'The Android Settings page with the Accounts entry and the built-in AI model configuration entry.', zh: '安卓设置页中的「账号」入口和内置 AI 模型配置入口。' },
   accountsCaption: { en: 'Accounts · Actual app screenshot (Chinese UI)', zh: '账号 · App 实际截图（中文界面）' },
   accountsCaptionDomestic: { en: 'Settings → Accounts · Actual app screenshot (Chinese UI)', zh: '设置 → 账号 · App 实际截图（中文界面）' },
 
@@ -178,14 +178,14 @@ export const copy = {
     zh: 'GitHub 发布页提供完整 SHA-256 校验值与开源说明 · 下载仅按安装包做匿名计数，不保存 IP 地址，不使用 cookie。',
   },
   downloadPrivacy: {
-    en: 'We count page visits, reads of discovery files and download clicks on the server, by referring site, country, browser or recognized crawler and, for downloads, package, without storing IP addresses or using cookies.',
-    zh: '服务器统计页面访问、爬虫说明文件读取和下载点击，区分来源网站、国家、浏览器或可识别的爬虫，下载还按安装包计数。不保存 IP 地址，不使用 cookie。',
+    en: 'We count page visits, reads of discovery files and download clicks on the server, by referring site and campaign tags (UTM), country, region and city, browser or recognized crawler, operating system, device category, preferred language and, for downloads, package, without storing IP addresses or using cookies.',
+    zh: '服务器统计页面访问、爬虫说明文件读取和下载点击，记录来源网站与推广参数（UTM）、国家/地区与省市、浏览器或可识别的爬虫、操作系统、设备类别、首选语言，下载还按安装包计数。不保存 IP 地址，不使用 cookie。',
   },
   android: { en: 'Android', zh: '安卓 Android' },
   androidReq: { en: 'Android 8.0+ · ARM64 direct APK', zh: 'Android 8.0+ · ARM64 直装安装包' },
   androidHintInternational: {
-    en: 'Direct ARM64 APK installer (allow browser install when prompted). International includes Codex CLI & Python; Domestic includes Python & domestic AI models.',
-    zh: '官网直装 ARM64 安装包（首次安装按系统提示允许浏览器安装）。国际版内置 Codex 与 Python；国内版仅含国内模型与 Python。',
+    en: 'Includes Codex CLI and Python. Allow installation from your browser if prompted.',
+    zh: '内置 Codex 和 Python。首次安装时，按系统提示允许浏览器安装。',
   },
   androidHintDomestic: {
     en: 'Direct ARM64 APK installer with local Bash, Python, pkg and domestic AI model support. Allow browser installation when prompted on Android.',
@@ -215,10 +215,7 @@ export const copy = {
     zh: 'AppImage 免安装通用主流 x86_64 发行版；Ubuntu 与 Debian 系统推荐使用 DEB 安装包。',
   },
   desktop: { en: 'Desktop', zh: '桌面端' },
-  internationalApk: { en: 'International APK', zh: '国际版 APK' },
-  internationalApkMeta: { en: 'ARM64', zh: 'ARM64' },
-  domesticApk: { en: 'Domestic APK', zh: '国内版 APK' },
-  domesticApkMeta: { en: 'ARM64', zh: 'ARM64' },
+  androidApk: { en: 'Download APK', zh: '下载 APK' },
 
   faqEyebrow: { en: 'COMMON QUESTIONS', zh: '常见疑问' },
   faqTitle: { en: 'Frequently asked questions', zh: '常见问答' },

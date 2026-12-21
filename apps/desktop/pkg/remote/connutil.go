@@ -5,9 +5,12 @@ package remote
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"net"
 	"os"
@@ -229,6 +232,42 @@ chmod a+x {{.installPath}} || exit 1;
 `)
 var installTemplate = template.Must(template.New("wsh-install-template").Parse(installTemplateRawDefault))
 
+const maxCompressedWshBytes = 64 * 1024 * 1024
+
+func openLocalWshBinary(wshLocalPath string) (io.ReadCloser, int64, error) {
+	input, err := os.Open(wshLocalPath)
+	if err == nil {
+		inputInfo, statErr := input.Stat()
+		if statErr != nil {
+			input.Close()
+			return nil, 0, fmt.Errorf("cannot stat local file %s: %w", wshLocalPath, statErr)
+		}
+		return input, inputInfo.Size(), nil
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		return nil, 0, fmt.Errorf("cannot open local file %s: %w", wshLocalPath, err)
+	}
+	gzPath := wshLocalPath + ".gz"
+	gzFile, gzErr := os.Open(gzPath)
+	if gzErr != nil {
+		return nil, 0, fmt.Errorf("cannot open local file %s: %w", wshLocalPath, err)
+	}
+	defer gzFile.Close()
+	gzReader, gzErr := gzip.NewReader(gzFile)
+	if gzErr != nil {
+		return nil, 0, fmt.Errorf("cannot decompress local file %s: %w", gzPath, gzErr)
+	}
+	defer gzReader.Close()
+	raw, readErr := io.ReadAll(io.LimitReader(gzReader, maxCompressedWshBytes+1))
+	if readErr != nil {
+		return nil, 0, fmt.Errorf("cannot read compressed file %s: %w", gzPath, readErr)
+	}
+	if len(raw) > maxCompressedWshBytes {
+		return nil, 0, fmt.Errorf("compressed helper %s exceeds size limit", gzPath)
+	}
+	return io.NopCloser(bytes.NewReader(raw)), int64(len(raw)), nil
+}
+
 func CpWshToRemote(ctx context.Context, client *ssh.Client, connName string, clientOs string, clientArch string, paths ...string) error {
 	deadline, ok := ctx.Deadline()
 	if ok {
@@ -238,15 +277,11 @@ func CpWshToRemote(ctx context.Context, client *ssh.Client, connName string, cli
 	if err != nil {
 		return err
 	}
-	input, err := os.Open(wshLocalPath)
+	input, inputSize, err := openLocalWshBinary(wshLocalPath)
 	if err != nil {
-		return fmt.Errorf("cannot open local file %s: %w", wshLocalPath, err)
+		return err
 	}
 	defer input.Close()
-	inputInfo, err := input.Stat()
-	if err != nil {
-		return fmt.Errorf("cannot stat local file %s: %w", wshLocalPath, err)
-	}
 	installPath := wavebase.RemoteFullWshBinPath
 	if len(paths) > 0 && paths[0] != "" {
 		installPath = paths[0]
@@ -286,7 +321,7 @@ func CpWshToRemote(ctx context.Context, client *ssh.Client, connName string, cli
 		defer stdin.Close()
 		progressWriter := makeWshInstallProgressWriter(
 			stdin,
-			inputInfo.Size(),
+			inputSize,
 			connName,
 			nil,
 			publishWshInstallProgress,
@@ -307,7 +342,7 @@ func CpWshToRemote(ctx context.Context, client *ssh.Client, connName string, cli
 		publishWshInstallProgress(wps.WshInstallProgressData{
 			ConnName: connName,
 			Status:   "error",
-			Total:    inputInfo.Size(),
+			Total:    inputSize,
 			Message:  procErr.Error(),
 		})
 		return fmt.Errorf("remote command failed: %w (stderr: %s)", procErr, stderrBuf.String())

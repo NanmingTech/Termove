@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import worker from '../cloudflare/_worker.js';
@@ -100,7 +101,7 @@ test('each language has real local navigation, complete images, and platform-spe
           VISITS: { writeDataPoint: point => records.push(point) },
         }, { waitUntil: task => pending.push(task) });
         assert.equal(result.status, 302);
-        assert.equal(result.headers.get('Location'), 'https://github.com/NanmingTech/Termove-Releases/releases/download/v0.4.1/' + filename);
+        assert.equal(result.headers.get('Location'), 'https://github.com/NanmingTech/Termove-Releases/releases/download/v0.4.1/' + (filename === 'Termove-Android-arm64.apk' ? 'Termove-international-debug.apk' : filename));
         assert.match(result.headers.get('Cache-Control'), /no-store/);
         await Promise.all(pending);
         assert.equal(records.length, 1);
@@ -109,8 +110,10 @@ test('each language has real local navigation, complete images, and platform-spe
         assert.deepEqual(records[0].blobs.slice(0, 4), [site, path, '', 'direct']);
       }
       assert.match(downloads, file === 'index.html' ? /without storing IP addresses or using cookies/ : /不保存 IP 地址，不使用 cookie/);
+      assert.doesNotMatch(html, /国际版|国内版|International APK|Domestic APK|Android edition/i);
+      assert.match(downloads, file === 'index.html' ? /Download APK/ : /下载 APK/);
       assert.deepEqual(files, [
-        ...(dir === international ? ['Termove-international-debug.apk'] : []), 'Termove-domestic-debug.apk',
+        'Termove-Android-arm64.apk',
         'Termove-darwin-arm64-0.4.1.dmg', 'Termove-darwin-x64-0.4.1.dmg',
         'Termove-win32-x64-0.4.1.exe', 'Termove-win32-x64-0.4.1.msi',
         'termove-linux-x86_64-0.4.1.AppImage', 'termove-linux-amd64-0.4.1.deb',
@@ -307,6 +310,68 @@ test('both editions link to bilingual phone policies with the same content as th
       assert.match(policy, zh ? /南溟科技看不到/ : /cannot see this data/);
       assert.doesNotMatch(policy, /<script|<iframe/);
       for (const part of policies[lang].sections) assert.ok(policy.includes(part.body));
+    }
+  }
+});
+
+test('deploy.py stage_site copies every transitive relative Worker module import', async () => {
+  const deploySource = await readFile(join(root, 'scripts/deploy.py'), 'utf8');
+  const parseList = (marker) => {
+    const m = deploySource.match(new RegExp(`${marker}[\\s\\S]*?for name in \\[([^\\]]+)\\]`));
+    assert.ok(m, `Missing file list after ${marker}`);
+    return [...m[1].matchAll(/'([^']+)'/g)].map((x) => x[1]);
+  };
+  const stagedFiles = new Set([
+    ...parseList("work / 'cloudflare'").map((name) => resolve(root, 'cloudflare', name)),
+    ...parseList("work / 'src'").map((name) => resolve(root, 'src', name)),
+  ]);
+
+  const checkGraph = async (entryFile, allowedFiles) => {
+    const seen = new Set();
+    const queue = [entryFile];
+    while (queue.length > 0) {
+      const cur = queue.shift();
+      if (seen.has(cur)) continue;
+      seen.add(cur);
+      const src = await readFile(cur, 'utf8');
+      for (const match of src.matchAll(/\b(?:import|export)\b[^'"]*?\bfrom\s+['"]([^'"]+)['"]/g)) {
+        const spec = match[1];
+        if (!spec.startsWith('.')) continue;
+        const target = resolve(dirname(cur), spec);
+        const info = await stat(target);
+        assert.ok(info.isFile(), `Unresolved import ${spec} from ${cur}`);
+        if (allowedFiles) {
+          assert.ok(allowedFiles.has(target), `deploy.py stage_site missing ${target} (imported by ${cur})`);
+        }
+        queue.push(target);
+      }
+    }
+  };
+
+  await checkGraph(resolve(root, 'cloudflare/_worker.js'), stagedFiles);
+
+  // When python3 is available (e.g. macOS/Linux), run the real stage_site() against a fresh temp work dir.
+  const pyCheck = spawnSync('python3', ['--version'], { encoding: 'utf8' });
+  if (pyCheck.status === 0) {
+    const work = await mkdtemp(join(tmpdir(), 'termove-stage-test-'));
+    try {
+      await build('international');
+      await build('domestic');
+      const res = spawnSync(
+        'python3',
+        [
+          '-c',
+          'import importlib.util, pathlib, sys; spec = importlib.util.spec_from_file_location("deploy", sys.argv[1]); mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod); staged = mod.stage_site(pathlib.Path(sys.argv[2])); print(staged)',
+          join(root, 'scripts/deploy.py'),
+          work,
+        ],
+        { cwd: root, encoding: 'utf8' }
+      );
+      assert.equal(res.status, 0, res.stderr || res.stdout);
+      const stagedEntry = join(work, 'site/_worker.js');
+      await checkGraph(stagedEntry, null);
+    } finally {
+      await rm(work, { recursive: true, force: true });
     }
   }
 });

@@ -147,10 +147,11 @@ fun TermoveScreen(
                         val bodyResources = bodyContext.resources
                         val ws = currentWorkspace
                         val isDrawerVisible = drawer.isOpen || drawer.targetValue == DrawerValue.Open
+                        val openDrawer: () -> Unit = { scope.launch { drawer.open() } }
                         Box(Modifier.fillMaxSize()) {
                             Column(Modifier.fillMaxSize().statusBarsPadding()) {
                                 Row(Modifier.fillMaxWidth().heightIn(min=56.dp).padding(end=8.dp), verticalAlignment=Alignment.CenterVertically) {
-                                    if (!isExpanded) ToolIcon("menu", stringResource(R.string.mobile_open_navigation)) { scope.launch { drawer.open() } }
+                                    if (!isExpanded) ToolIcon("menu", stringResource(R.string.mobile_open_navigation), onClick = openDrawer)
                                     val activeRemoteSsh = if (page == "terminal" && ws?.selected?.remote == true) ws.selected?.gitHost else null
                                     val activeRelayClient = if (page == "remote") ws?.relay?.client else null
                                     when {
@@ -210,6 +211,7 @@ fun TermoveScreen(
                                                 onGit = { gitPath = it.path; navigate("git") },
                                                 onTerminal = { navigate("terminal") },
                                                 navigationEnabled = !isDrawerVisible || isExpanded,
+                                                onEnsureService = currentOnEnsureService,
                                                 onOpenRemoteSsh = { host ->
                                                     ws.clearFileCwds("ssh:")
                                                     remoteFilesSsh = host.copy(sessionId = "")
@@ -270,16 +272,18 @@ fun TermoveScreen(
                                                     onOpenFile={ ws.files.openPath(it) }, onHistory={ ws.agents.restoreHistory(session,it) })
                                             } ?: run { LaunchedEffect(ws) { if(ws != null) navigate("terminal") } }
                                             else -> TerminalScreen(ws,currentOnNewSession,onAiSettings={ if(ws?.agents != null) accounts=true else aiSettings=true },
-                                                onConversation={ ws?.agents?.selected=it; navigate("codex") }, onRemoteList={ navigate("remote") }, runtimeProgress=currentRuntimeProgress)
+                                                onConversation={ ws?.agents?.selected=it; navigate("codex") }, onRemoteList={ navigate("remote") }, runtimeProgress=currentRuntimeProgress,
+                                                onOpenDrawer = if (isExpanded || isDrawerVisible) null else openDrawer,
+                                            )
                                         }
                                     }
                                 }
                             }
-                            if (!isExpanded && !isDrawerVisible) Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().padding(start = WindowInsets.systemGestures.asPaddingValues().calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr)).width(12.dp).pointerInput(drawer) {
+                            if (page != "terminal" && !isExpanded && !isDrawerVisible) Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().padding(start = WindowInsets.systemGestures.asPaddingValues().calculateLeftPadding(androidx.compose.ui.unit.LayoutDirection.Ltr)).width(12.dp).pointerInput(drawer) {
                                 var distance=0f
                                 detectHorizontalDragGestures(onDragStart={ distance=0f }, onHorizontalDrag={ change, amount ->
                                     change.consume(); distance+=amount
-                                    if(distance > 48.dp.toPx()) { distance=Float.NEGATIVE_INFINITY; scope.launch { drawer.open() } }
+                                    if(distance > 48.dp.toPx()) { distance=Float.NEGATIVE_INFINITY; openDrawer() }
                                 })
                             })
                         }

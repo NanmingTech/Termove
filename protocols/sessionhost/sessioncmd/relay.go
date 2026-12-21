@@ -99,7 +99,7 @@ func relayHandler() http.Handler {
 		}
 		device, ok := sh.AuthenticateRelayDevice(auth)
 		if !ok {
-			if revokedID, _, hasDot := strings.Cut(auth, "."); hasDot {
+			if revokedID, _, hasDot := strings.Cut(auth, "."); hasDot && !sh.IsRelayDeviceEnrolled(revokedID) {
 				sh.CleanupRelayDeviceUploads(revokedID)
 			}
 			http.Error(w, "device credential invalid or revoked", 401)
@@ -184,7 +184,13 @@ func relayHandler() http.Handler {
 			return
 		}
 		c.Activate(first.Lease)
+		const relayWSReadTimeout = 75 * time.Second
+		const relayWSPingInterval = 25 * time.Second
 		ws.SetReadLimit(sh.MaxInput * 2)
+		_ = ws.SetReadDeadline(time.Now().Add(relayWSReadTimeout))
+		ws.SetPongHandler(func(string) error {
+			return ws.SetReadDeadline(time.Now().Add(relayWSReadTimeout))
+		})
 		ws.SetWriteDeadline(time.Now().Add(8 * time.Second))
 		if ws.WriteJSON(relayFrame(first)) != nil {
 			return
@@ -203,6 +209,7 @@ func relayHandler() http.Handler {
 				if ws.ReadJSON(&input) != nil {
 					return
 				}
+				_ = ws.SetReadDeadline(time.Now().Add(relayWSReadTimeout))
 				if _, ok := sh.AuthenticateRelayDevice(auth); !ok {
 					closeReason(4001, "Device credential revoked by host")
 					return
@@ -231,11 +238,19 @@ func relayHandler() http.Handler {
 		}()
 		go func() {
 			tick := time.NewTicker(time.Second)
+			pingTick := time.NewTicker(relayWSPingInterval)
 			defer tick.Stop()
+			defer pingTick.Stop()
 			for {
 				select {
 				case <-done.Done():
 					return
+				case <-pingTick.C:
+					if err := ws.WriteControl(websocket.PingMessage, nil, time.Now().Add(5*time.Second)); err != nil {
+						c.Conn.Close()
+						ws.Close()
+						return
+					}
 				case <-tick.C:
 					if _, ok := sh.AuthenticateRelayDevice(auth); !ok {
 						closeReason(4001, "Device credential revoked by host")

@@ -7,7 +7,7 @@ const MaxHistory = 20;
 
 // this needs to be fixed for windows
 function getParentDirectory(path: string): string {
-    if (util.isBlank(path) == null) {
+    if (util.isBlank(path)) {
         // this not great, ideally we'd never be passed a null path
         return "/";
     }

@@ -92,7 +92,7 @@ export function render({ language, distribution, screenshots, installerUrl = sto
     if (platform === 'android') {
       return {
         name: t(label),
-        meta: t(label === 'internationalApk' ? 'internationalApkMeta' : 'domesticApkMeta'),
+        meta: 'ARM64',
       };
     }
     if (label === 'Apple Silicon · DMG') return { name: 'Apple Silicon', meta: 'M1–M4 · DMG' };
@@ -105,7 +105,7 @@ export function render({ language, distribution, screenshots, installerUrl = sto
     return { name: escapeHTML(arch), meta: escapeHTML(format || '') };
   };
 
-  const downloadRows = downloadGroups(domestic).map(([platform, links]) => {
+  const downloadRows = downloadGroups().map(([platform, links]) => {
     const spec = platformSpecs[platform];
     const store = platform === 'Windows' && installerUrl ? storeButtons(installerUrl, t) : '';
     const buttons = links.map(([label, filename], idx) => {

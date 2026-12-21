@@ -87,7 +87,7 @@
         if (!targetPath) return "";
         if (platform === "windows") {
             if (/^[A-Za-z0-9_.:\\/-]+$/.test(targetPath)) return targetPath;
-            return '"' + targetPath.replace(/"/g, '`"') + '"';
+            return "'" + targetPath.replace(/'/g, "''") + "'";
         }
         if (/^[A-Za-z0-9_./:@+-]+$/.test(targetPath)) return targetPath;
         return "'" + targetPath.replace(/'/g, "'\\''") + "'";
@@ -103,6 +103,19 @@
                 const segments = rest ? rest.split(/\\+/).filter(Boolean) : [];
                 const crumbs = [{ label: drive, path: drive + "\\" }];
                 let acc = drive;
+                for (const seg of segments) {
+                    acc += "\\" + seg;
+                    crumbs.push({ label: seg, path: acc });
+                }
+                return crumbs;
+            }
+            const uncMatch = /^\\\\([^\\]+)\\([^\\]+)(.*)$/.exec(norm);
+            if (uncMatch) {
+                const root = `\\\\${uncMatch[1]}\\${uncMatch[2]}`;
+                const rest = (uncMatch[3] || "").replace(/^\\+/, "");
+                const segments = rest ? rest.split(/\\+/).filter(Boolean) : [];
+                const crumbs = [{ label: root, path: root }];
+                let acc = root;
                 for (const seg of segments) {
                     acc += "\\" + seg;
                     crumbs.push({ label: seg, path: acc });
@@ -371,8 +384,9 @@
         }
 
         function hasUnsavedDraft() {
+            if (state.draftText == null || !state.draftPath) return false;
+            if (state.readData?.missingOnHost || state.readData?.readError) return true;
             return (
-                state.draftText != null &&
                 state.selected != null &&
                 state.draftPath === state.selected.path &&
                 state.readData != null &&
@@ -527,7 +541,12 @@
             });
         }
 
+        let listSeq = 0;
+        let readSeq = 0;
+        let initialDraftAttempted = false;
+
         async function loadDirectory(targetPath) {
+            const seq = ++listSeq;
             state.loading = true;
             state.error = "";
             render();
@@ -536,6 +555,7 @@
                 path: targetPath != null ? targetPath : state.path,
                 showHidden: state.showHidden,
             });
+            if (seq !== listSeq) return;
             state.loading = false;
             if (!res || res.error) {
                 state.error = errorMessage(res?.error || "unavailable", zh);
@@ -560,7 +580,22 @@
             options.onTitleChange?.(`${hostLabel} · ${short}`);
             transport({ op: "cwdChanged", path: state.path, shortPath: short }).catch(() => {});
 
-            if (state.draftPath && state.draftText != null && !state.selected) {
+            const isSameDirRefresh = !prevPath || state.path === prevPath;
+            const filePresentInDir = Boolean(
+                state.draftPath && state.entries.some((e) => !e.isDir && e.path === state.draftPath)
+            );
+            const hasUnrecoveredSelectedDraft = Boolean(
+                state.selected &&
+                    state.selected.path === state.draftPath &&
+                    (state.readData?.missingOnHost || state.readData?.readError)
+            );
+            const shouldRestoreDraft =
+                Boolean(state.draftPath && state.draftText != null) &&
+                (!initialDraftAttempted ||
+                    (isSameDirRefresh && hasUnrecoveredSelectedDraft) ||
+                    (!state.selected && filePresentInDir));
+            if (shouldRestoreDraft) {
+                initialDraftAttempted = true;
                 const match = state.entries.find((e) => !e.isDir && e.path === state.draftPath) || {
                     path: state.draftPath,
                     name: state.draftPath.split(/[\\/]/).pop() || state.draftPath,
@@ -574,6 +609,7 @@
 
         async function openEntry(entry, restoreDraft = false) {
             if (entry.isDir) {
+                readSeq++;
                 state.selected = null;
                 state.readData = null;
                 state.viewing = false;
@@ -591,13 +627,35 @@
                 if (!discard) return;
                 syncDraft("", null, "");
             }
+            const seq = ++readSeq;
             state.loading = true;
             state.error = "";
             state.conflict = null;
             render();
             const res = await transport({ op: "read", path: entry.path, preview: true });
+            if (seq !== readSeq) return;
             state.loading = false;
             if (!res || res.error) {
+                if (restoreDraft && state.draftPath === entry.path && state.draftText != null) {
+                    const missingOnHost = res?.error === "notfound";
+                    state.selected = entry;
+                    state.readData = {
+                        entry,
+                        kind: "text",
+                        mimeType: "text/plain",
+                        text: "",
+                        sha256: "",
+                        editable: true,
+                        missingOnHost,
+                        readError: res?.error || "unavailable",
+                    };
+                    state.viewing = true;
+                    state.viewMode = "edit";
+                    state.zoom = 1;
+                    state.error = "";
+                    render();
+                    return;
+                }
                 state.error = errorMessage(res?.error || "unavailable", zh);
                 render();
                 return;
@@ -669,6 +727,72 @@
             state.viewMode = "preview";
             state.notice = zh ? `已保存 ${state.selected.name}` : `Saved ${state.selected.name}`;
             await loadDirectory(state.path);
+        }
+
+        function suggestSaveAsName(fileName) {
+            const base = fileName || "draft.txt";
+            const dot = base.lastIndexOf(".");
+            if (dot > 0 && dot < base.length - 1) {
+                return `${base.slice(0, dot)}-copy${base.slice(dot)}`;
+            }
+            return `${base}-copy`;
+        }
+
+        async function saveDraftAsNewFile() {
+            if (!state.selected || state.draftText == null) return;
+            const newName = await askInputSheet(
+                t("Save draft as new file", "将草稿另存为新文件"),
+                state.path || "~",
+                suggestSaveAsName(state.selected.name),
+                t("Save as", "另存为")
+            );
+            if (!newName) return;
+            const summary = `${hostLabel} · ${newName}`;
+            const { data, error, cancelled } = await callHost(
+                {
+                    op: "save",
+                    path: state.selected.path,
+                    text: state.draftText,
+                    expectedSha256: state.draftExpectedSha || state.readData?.sha256 || "",
+                    conflictPolicy: "copy",
+                    newName,
+                },
+                true,
+                summary
+            );
+            if (cancelled || error || !data) return;
+            if (data.entry) {
+                state.conflict = null;
+                syncDraft("", null, "");
+                state.notice = zh ? `已另存为 ${data.entry.name}` : `Saved as ${data.entry.name}`;
+                await loadDirectory(state.path);
+                await openEntry(data.entry, false);
+            }
+        }
+
+        async function discardCurrentDraft() {
+            if (!state.selected) return;
+            if (hasUnsavedDraft()) {
+                const ok = await askConfirmSheet(
+                    t("Discard unsaved edits?", "放弃未保存的编辑？"),
+                    state.selected.name,
+                    t("Discard", "放弃草稿"),
+                    true
+                );
+                if (!ok) return;
+            }
+            const wasMissing = Boolean(state.readData?.missingOnHost || state.readData?.readError);
+            syncDraft("", null, "");
+            state.conflict = null;
+            if (wasMissing) {
+                state.selected = null;
+                state.readData = null;
+                state.viewing = false;
+                state.viewMode = "preview";
+            } else {
+                state.viewMode = "preview";
+            }
+            render();
         }
 
         async function reloadSelectedFromHost() {
@@ -1063,7 +1187,12 @@
                         true
                     );
                     if (!ok) return;
+                    const wasMissing = Boolean(state.readData?.missingOnHost || state.readData?.readError);
                     syncDraft("", null, "");
+                    if (wasMissing) {
+                        state.selected = null;
+                        state.readData = null;
+                    }
                 }
                 state.viewing = false;
                 render();
@@ -1078,23 +1207,11 @@
             if (state.viewMode === "edit") {
                 const saveBtn = el("button", "xfb-primary", t("Save", "保存"));
                 saveBtn.onclick = () => saveCurrentEdit("");
+                const saveAsBtn = el("button", "xfb-outlined", t("Save as…", "另存为…"));
+                saveAsBtn.onclick = saveDraftAsNewFile;
                 const cancelEditBtn = el("button", "xfb-outlined", t("Cancel", "取消编辑"));
-                cancelEditBtn.onclick = async () => {
-                    if (hasUnsavedDraft()) {
-                        const ok = await askConfirmSheet(
-                            t("Discard unsaved edits?", "放弃未保存的编辑？"),
-                            entry.name,
-                            t("Discard", "放弃"),
-                            true
-                        );
-                        if (!ok) return;
-                    }
-                    syncDraft("", null, "");
-                    state.conflict = null;
-                    state.viewMode = "preview";
-                    render();
-                };
-                bar.append(saveBtn, cancelEditBtn);
+                cancelEditBtn.onclick = discardCurrentDraft;
+                bar.append(saveBtn, saveAsBtn, cancelEditBtn);
             } else {
                 if (rd.kind === "markdown" && !rd.tooLarge && !rd.previewUnsupported) {
                     const toggleRaw = el(
@@ -1141,6 +1258,38 @@
                 bar.appendChild(dlBtn);
             }
             detail.appendChild(bar);
+
+            if (rd.missingOnHost || rd.readError) {
+                const mb = el("div", "xfb-banner is-error");
+                mb.setAttribute("role", "alert");
+                mb.appendChild(
+                    el(
+                        "div",
+                        "xfb-banner-text",
+                        rd.missingOnHost
+                            ? t(
+                                  "The original file was not found on the host. Your unsaved draft is preserved — refresh to retry after restoring the file, save as another file, or discard the draft.",
+                                  "远端原文件当前不存在，未保存的草稿已保留。可在恢复原文件后刷新重试、另存为新文件，或确认放弃草稿。"
+                              )
+                            : t(
+                                  "Could not read the remote file. Your unsaved draft is preserved — refresh to retry, save as another file, or discard the draft.",
+                                  "暂时无法读取远端原文件，未保存的草稿已保留。可刷新重试、另存为新文件，或确认放弃草稿。"
+                              )
+                    )
+                );
+                const mActions = el("div", "xfb-banner-actions");
+                const retryDraftBtn = el("button", "xfb-primary", t("Retry", "刷新重试"));
+                retryDraftBtn.onclick = () => loadDirectory(state.path);
+                const saveAsBannerBtn = el("button", "xfb-outlined", t("Save as…", "另存为…"));
+                saveAsBannerBtn.onclick = saveDraftAsNewFile;
+                const copyRecoveryBtn = el("button", "xfb-outlined", t("Save recovery copy", "另存恢复副本"));
+                copyRecoveryBtn.onclick = () => saveCurrentEdit("copy");
+                const discardBtn = el("button", "xfb-danger", t("Discard draft", "放弃草稿"));
+                discardBtn.onclick = discardCurrentDraft;
+                mActions.append(retryDraftBtn, saveAsBannerBtn, copyRecoveryBtn, discardBtn);
+                mb.appendChild(mActions);
+                detail.appendChild(mb);
+            }
 
             if (state.conflict) {
                 const cb = el("div", "xfb-banner is-error");

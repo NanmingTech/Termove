@@ -37,4 +37,22 @@ final class ViewerTests: XCTestCase {
     XCTAssertEqual(formatDraftPayload("one\ntwo\n", bracketedPaste: false), "one\rtwo\r")
     XCTAssertEqual(formatDraftPayload("one\ntwo\n", bracketedPaste: true), "\u{1b}[200~one\rtwo\u{1b}[201~\r")
   }
+
+  func testTerminalResourcesBundled() throws {
+    for (name, ext) in [("xterm", "js"), ("xterm", "css"), ("addon-fit", "js")] {
+      let url = try XCTUnwrap(Bundle.main.url(forResource: name, withExtension: ext, subdirectory: "TerminalResources"))
+      let data = try Data(contentsOf: url)
+      XCTAssertFalse(data.isEmpty, "TerminalResources/\(name).\(ext) should not be empty")
+    }
+  }
+
+  func testPairingHostValidation() {
+    XCTAssertTrue(isValidPairingHost("macmini.local"))
+    XCTAssertTrue(isValidPairingHost("100.75.238.75"))
+    XCTAssertTrue(isValidPairingHost("[fd7a:115c:a1e0::1]"))
+    XCTAssertFalse(isValidPairingHost("[Tap here](https://evil.example)"))
+    XCTAssertFalse(isValidPairingHost("host/path"))
+    XCTAssertFalse(isValidPairingHost("user@host"))
+    XCTAssertFalse(isValidPairingHost(""))
+  }
 }

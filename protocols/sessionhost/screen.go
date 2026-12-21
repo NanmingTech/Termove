@@ -6,6 +6,7 @@ package sessionhost
 import (
 	"fmt"
 	"net/url"
+	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -47,11 +48,37 @@ func makeScreen(cols, rows int) *screen {
 		raw := strings.TrimPrefix(string(data), "7;")
 		u, err := url.Parse(raw)
 		if err == nil && u.Scheme == "file" && u.User == nil && u.RawQuery == "" && u.Fragment == "" {
+			host := strings.TrimSpace(u.Host)
 			path := u.Path
-			if runtime.GOOS == "windows" && len(path) > 3 && path[0] == '/' && path[2] == ':' {
-				path = path[1:]
+			if runtime.GOOS == "windows" {
+				if host != "" && !strings.EqualFold(host, "localhost") {
+					localHost, _ := os.Hostname()
+					if localHost != "" && strings.EqualFold(host, localHost) {
+						if len(path) > 3 && path[0] == '/' && path[2] == ':' {
+							path = path[1:]
+						}
+						path = filepath.FromSlash(path)
+					} else if strings.HasPrefix(path, "/") && len(path) > 1 {
+						path = `\\` + host + filepath.FromSlash(path)
+					} else {
+						return true
+					}
+				} else {
+					if len(path) > 3 && path[0] == '/' && path[2] == ':' {
+						path = path[1:]
+					}
+					path = filepath.FromSlash(path)
+				}
+			} else {
+				if host != "" && !strings.EqualFold(host, "localhost") {
+					localHost, _ := os.Hostname()
+					if localHost == "" || !strings.EqualFold(host, localHost) {
+						return true
+					}
+				}
+				path = filepath.FromSlash(path)
 			}
-			if path = filepath.FromSlash(path); filepath.IsAbs(path) {
+			if filepath.IsAbs(path) {
 				s.cwd = path
 			}
 		}

@@ -57,10 +57,12 @@ fun FileBrowserScreen(
     onTerminal: () -> Unit,
     onGit: (File) -> Unit,
     navigationEnabled: Boolean = true,
+    onEnsureService: () -> Unit = {},
     onOpenRemoteSsh: ((RemoteConnection) -> Unit)? = null,
     onOpenRemoteRelay: ((String) -> Unit)? = null,
 ) {
     val uiResources = androidx.compose.ui.platform.LocalContext.current.resources
+    val isEnglish = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]?.language == "en"
     val browser = workspace.files
     val context = LocalContext.current
     var pathInput by remember { mutableStateOf<String?>(null) }
@@ -68,7 +70,8 @@ fun FileBrowserScreen(
     var grid by rememberSaveable { mutableStateOf(false) }
     var storageHelp by rememberSaveable { mutableStateOf(false) }
     var search by rememberSaveable { mutableStateOf<String?>(null) }
-    var sort by rememberSaveable { mutableStateOf("名称") }
+    var sort by rememberSaveable { mutableStateOf("name") }
+    val sortByModified = sort == "modified" || sort == "最近修改"
     var edit by remember { mutableStateOf<String?>(null) }
     var editSource by remember { mutableStateOf<FileEntry?>(null) }
     var newName by remember { mutableStateOf("") }
@@ -86,9 +89,10 @@ fun FileBrowserScreen(
     }
     fun terminal(file: File, newSession: Boolean) {
         runCatching {
+            onEnsureService()
             if (newSession || workspace.selected == null) workspace.create(file)
             else workspace.changeDirectory(file).getOrThrow()
-        }.fold(onSuccess = { onTerminal() }, onFailure = { browser.report(it.message ?: "无法打开终端。") })
+        }.fold(onSuccess = { onTerminal() }, onFailure = { browser.report(it.message ?: if (isEnglish) "Unable to open terminal." else "无法打开终端。") })
     }
     fun pathLabel(index: Int, entry: FileEntry): String = when {
         index != 0 -> entry.name
@@ -124,7 +128,9 @@ fun FileBrowserScreen(
                         DropdownMenuItem(text = { Text(stringResource(R.string.mobile_enter_path)) }, onClick = { menu = false; pathInput = shortPath(current?.takeIf { it.local }?.file?.path ?: browser.home.path, browser.home) })
                         if (!browser.showingLocations) {
                             DropdownMenuItem(text = { Text(stringResource(R.string.mobile_search_files)) }, onClick = { menu = false; search = "" })
-                            DropdownMenuItem(text = { Text("排序 · $sort") }, onClick = { menu = false; sort = if (sort == "名称") uiResources.getString(R.string.mobile_last_modified) else uiResources.getString(R.string.mobile_name) })
+                            val sortPrefix = if (isEnglish) "Sort" else "排序"
+                            val sortLabel = if (sortByModified) uiResources.getString(R.string.mobile_last_modified) else uiResources.getString(R.string.mobile_name)
+                            DropdownMenuItem(text = { Text("$sortPrefix · $sortLabel") }, onClick = { menu = false; sort = if (sortByModified) "name" else "modified" })
                             if (current?.local == true && current.file.canWrite()) for (action in listOf("新建文件", "新建文件夹")) {
                                 DropdownMenuItem(text = { Text(action) }, onClick = { menu = false; editSource = null; newName = ""; edit = action })
                             }
@@ -222,7 +228,7 @@ fun FileBrowserScreen(
                         }
                         else -> {
                             val filtered = browser.entries.filter { (browser.showHidden || !it.name.startsWith('.')) && it.name.contains(search.orEmpty(), true) }
-                            val shown = if (sort == "最近修改") filtered.sortedByDescending { it.modified } else filtered
+                            val shown = if (sortByModified) filtered.sortedByDescending { it.modified } else filtered
                             if (shown.isEmpty()) Text(if (!search.isNullOrEmpty()) uiResources.getString(R.string.mobile_no_matching_files) else if (browser.entries.isNotEmpty()) uiResources.getString(R.string.mobile_only_hidden_files_here_show_them_from_the_menu) else uiResources.getString(R.string.mobile_this_folder_is_empty), Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (grid) LazyVerticalGrid(GridCells.Adaptive(148.dp), Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp),
                                 horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

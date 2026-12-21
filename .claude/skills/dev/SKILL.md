@@ -33,7 +33,7 @@ Termove 是手机和电脑上的终端：桌面端（macOS、Windows、Linux）�
 ## 小改动
 
 1. 把用户的话整理成几条，能攒的攒在一起。不写需求文档，不加索引。看不懂用户要什么才问。
-2. 用 `codex` skill 启动一个 Codex，思考强度用 medium（启动脚本末尾加 `-c model_reasoning_effort=medium`），工作目录 `/Users/zhonghua/project/Termove`。提示词：
+2. 用 `codex` skill 启动一个 Codex，思考强度用 medium（启动脚本末尾加 `-c model_reasoning_effort=medium`），工作目录为仓库根目录（Mac mini 或当前本机工作区）。提示词：
 
    ```
    按 AGENTS.md 的「小改动」做：

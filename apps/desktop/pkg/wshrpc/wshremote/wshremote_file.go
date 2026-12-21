@@ -338,29 +338,34 @@ func statToFileInfo(fullPath string, finfo fs.FileInfo, extended bool) *wshrpc.F
 
 // fileInfo might be null
 func checkIsReadOnly(path string, fileInfo fs.FileInfo, exists bool) bool {
-	if !exists || fileInfo.Mode().IsDir() {
-		dirName := filepath.Dir(path)
-		randHexStr, err := utilfn.RandomHexString(12)
-		if err != nil {
-			// we're not sure, just return false
-			return false
-		}
-		tmpFileName := filepath.Join(dirName, "wsh-tmp-"+randHexStr)
-		fd, err := os.Create(tmpFileName)
-		if err != nil {
-			return true
-		}
-		utilfn.GracefulClose(fd, "checkIsReadOnly", tmpFileName)
-		os.Remove(tmpFileName)
-		return false
+	return checkIsReadOnlyPlatform(path, fileInfo, exists)
+}
+
+func replaceFileAtomicLocal(tempPath, targetPath string, perm fs.FileMode) error {
+	if runtime.GOOS != "windows" {
+		_ = os.Chmod(tempPath, perm)
+		return os.Rename(tempPath, targetPath)
 	}
-	// try to open for writing, if this fails then it is read-only
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0666)
+	if err := os.Rename(tempPath, targetPath); err == nil {
+		return nil
+	}
+	randHex, err := utilfn.RandomHexString(10)
 	if err != nil {
-		return true
+		return err
 	}
-	utilfn.GracefulClose(file, "checkIsReadOnly", path)
-	return false
+	backupPath := filepath.Join(filepath.Dir(targetPath), filework.ReplaceBakPrefix+randHex+".bak")
+	if err := os.Rename(targetPath, backupPath); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return os.Rename(tempPath, targetPath)
+		}
+		return err
+	}
+	if err := os.Rename(tempPath, targetPath); err != nil {
+		_ = os.Rename(backupPath, targetPath)
+		return err
+	}
+	_ = os.Remove(backupPath)
+	return nil
 }
 
 func computeDirPart(path string) string {
@@ -584,27 +589,81 @@ func (*ServerImpl) RemoteWriteFileCommand(ctx context.Context, data wshrpc.FileD
 			}
 			_, writeErr := file.Write(dataBytes[:n])
 			closeErr := file.Close()
+			if writeErr != nil || closeErr != nil {
+				_ = os.Remove(path)
+			}
 			return errors.Join(writeErr, closeErr)
 		}
-		file, err := os.OpenFile(path, os.O_RDWR, 0)
+		targetPath := path
+		if linfo, lerr := os.Lstat(path); lerr == nil && linfo.Mode()&os.ModeSymlink != 0 {
+			if resolved, rerr := filepath.EvalSymlinks(path); rerr == nil {
+				targetPath = resolved
+			}
+		}
+		existingInfo, statErr := os.Stat(targetPath)
+		if errors.Is(statErr, fs.ErrNotExist) {
+			return fmt.Errorf("file changed since editing began")
+		}
+		if statErr != nil {
+			return statErr
+		}
+		if existingInfo.IsDir() {
+			return fmt.Errorf("cannot use write file to overwrite a directory %q", path)
+		}
+		if !existingInfo.Mode().IsRegular() {
+			return fmt.Errorf("cannot use write file to overwrite non-regular file %q", path)
+		}
+		if existingInfo.Mode().Perm()&0222 == 0 || checkIsReadOnly(targetPath, existingInfo, true) {
+			return fmt.Errorf("cannot write read-only file %q: %w", path, fs.ErrPermission)
+		}
+		existingPerm := existingInfo.Mode().Perm()
+		if existingPerm == 0 {
+			existingPerm = createMode
+		}
+		file, err := os.Open(targetPath)
 		if errors.Is(err, fs.ErrNotExist) {
 			return fmt.Errorf("file changed since editing began")
 		}
 		if err != nil {
 			return err
 		}
-		defer file.Close()
 		hash := sha256.New()
-		if _, err = io.Copy(hash, io.LimitReader(file, RemoteFileTransferSizeLimit+1)); err != nil {
-			return err
+		copied, copyErr := io.Copy(hash, io.LimitReader(file, RemoteFileTransferSizeLimit+1))
+		closeErr := file.Close()
+		if copyErr != nil {
+			return copyErr
+		}
+		if closeErr != nil {
+			return closeErr
+		}
+		if copied > RemoteFileTransferSizeLimit {
+			return fmt.Errorf("file changed since editing began")
 		}
 		if fmt.Sprintf("%x", hash.Sum(nil)) != opts.ExpectedSHA256 {
 			return fmt.Errorf("file changed since editing began")
 		}
-		if _, err = file.WriteAt(dataBytes[:n], 0); err != nil {
+		randHexStr, err := utilfn.RandomHexString(12)
+		if err != nil {
 			return err
 		}
-		return file.Truncate(int64(n))
+		tempPath := filepath.Join(filepath.Dir(targetPath), filework.EditTempPrefix+randHexStr+".tmp")
+		tmpFile, err := os.OpenFile(tempPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = os.Remove(tempPath) }()
+		if _, err = tmpFile.Write(dataBytes[:n]); err != nil {
+			_ = tmpFile.Close()
+			return err
+		}
+		if err = tmpFile.Sync(); err != nil {
+			_ = tmpFile.Close()
+			return err
+		}
+		if err = tmpFile.Close(); err != nil {
+			return err
+		}
+		return replaceFileAtomicLocal(tempPath, targetPath, existingPerm)
 	}
 	finfo, err := os.Stat(path)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {

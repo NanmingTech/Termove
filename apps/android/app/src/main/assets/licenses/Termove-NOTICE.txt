@@ -1,4 +1,4 @@
-Termove Android 0.4.0
+Termove Android 0.4.2
 Terminal components: Termux, https://github.com/termux/termux-app
 Source revision: 8629e632fcb95da272221be327db653fb24befe9
 GPL-3.0-only, with upstream Apache-2.0 portions; see accompanying license files.

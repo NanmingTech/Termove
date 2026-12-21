@@ -18,7 +18,7 @@ The following are most likely to be accepted:
 
 - **Bug fixes** - especially with clear reproduction steps
 - **Documentation improvements** - typos, clarifications, examples
-- **Discussed features** - after alignment in Discord
+- **Discussed features** - after alignment in a GitHub Issue
 - **Small, focused changes** - easy to review and low risk
 
 If your change is small and obvious (typo fix, narrowly-scoped bug fix, small docs improvement), you are welcome to open a pull request directly.
@@ -51,7 +51,7 @@ This includes:
 - Architectural changes
 - Changes that touch many files or systems
 
-**Where to discuss:** Discord is the preferred place for these conversations -- https://discord.gg/XfvZ334gwU
+**Where to discuss:** Open a GitHub Issue first -- https://github.com/NanmingTech/Termove/issues
 
 Pull requests that introduce larger changes without prior discussion will be closed without detailed review.
 
@@ -75,7 +75,7 @@ Being clear about this helps everyone spend their time effectively.
 A: No, just open a PR for small, obvious fixes.
 
 **Q: I have an idea for a new feature.**  
-A: Great! Come discuss it in Discord first. Do not open a PR without prior discussion.
+A: Great! Open a GitHub Issue to discuss it first. Do not open a PR without prior discussion.
 
 **Q: My PR was closed without detailed feedback.**  
 A: This usually means it didn't align with project direction or required more review bandwidth than available. This is normal for a solo-maintained project.
@@ -104,7 +104,7 @@ To build and run Termove locally, see instructions at [Building Termove](./BUILD
 
 ## Code of Conduct
 
-All contributors are expected to follow the project's [Code of Conduct](./CODE_OF_CONDUCT.md).
+All contributors are expected to follow the project's [Code of Conduct](../../CODE_OF_CONDUCT.md).
 
 ---
 

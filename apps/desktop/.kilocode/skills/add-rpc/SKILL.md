@@ -1,13 +1,13 @@
 ---
 name: add-rpc
-description: Guide for adding new RPC calls to Pengu. Use when implementing new RPC commands, adding server-client communication methods, or extending the RPC interface with new functionality.
+description: Guide for adding new RPC calls to Termove. Use when implementing new RPC commands, adding server-client communication methods, or extending the RPC interface with new functionality.
 ---
 
 # Adding RPC Calls Guide
 
 ## Overview
 
-Pengu uses a WebSocket-based RPC (Remote Procedure Call) system for communication between different components. The RPC system allows the frontend, backend, electron main process, remote servers, and terminal blocks to communicate with each other through well-defined commands.
+Termove uses a WebSocket-based RPC (Remote Procedure Call) system for communication between different components. The RPC system allows the frontend, backend, electron main process, remote servers, and terminal blocks to communicate with each other through well-defined commands.
 
 This guide covers how to add a new RPC command to the system.
 
@@ -22,7 +22,7 @@ This guide covers how to add a new RPC command to the system.
 
 ## RPC Command Structure
 
-RPC commands in Pengu follow these conventions:
+RPC commands in Termove follow these conventions:
 
 - **Method names** must end with `Command`
 - **First parameter** must be `context.Context`
@@ -221,7 +221,7 @@ async handle_yournew(rh: RpcResponseHelper, data: CommandYourNewData): Promise<Y
 - Reading terminal-specific state
 - Interacting with xterm.js
 
-## Complete Example: Adding GetPenguInfo Command
+## Complete Example: Adding GetTermoveInfo Command
 
 ### 1. Define Interface
 
@@ -230,10 +230,10 @@ In `pkg/wshrpc/wshrpctypes.go`:
 ```go
 type WshRpcInterface interface {
     // ... other commands ...
-    PenguInfoCommand(ctx context.Context) (*PenguInfoData, error)
+    TermoveInfoCommand(ctx context.Context) (*TermoveInfoData, error)
 }
 
-type PenguInfoData struct {
+type TermoveInfoData struct {
     Version      string            `json:"version"`
     BuildTime    string            `json:"buildtime"`
     ConfigPath   string            `json:"configpath"`
@@ -252,12 +252,12 @@ task generate
 In `pkg/wshrpc/wshserver/wshserver.go`:
 
 ```go
-func (ws *WshServer) PenguInfoCommand(ctx context.Context) (*wshrpc.PenguInfoData, error) {
-    return &wshrpc.PenguInfoData{
-        Version:    wavebase.PenguVersion,
+func (ws *WshServer) TermoveInfoCommand(ctx context.Context) (*wshrpc.TermoveInfoData, error) {
+    return &wshrpc.TermoveInfoData{
+        Version:    wavebase.TermoveVersion,
         BuildTime:  wavebase.BuildTime,
         ConfigPath: wavebase.GetConfigDir(),
-        DataPath:   wavebase.GetPenguDataDir(),
+        DataPath:   wavebase.GetTermoveDataDir(),
     }, nil
 }
 ```
@@ -268,8 +268,8 @@ func (ws *WshServer) PenguInfoCommand(ctx context.Context) (*wshrpc.PenguInfoDat
 import { RpcApi } from "@/app/store/wshclientapi";
 
 // Call the RPC
-const info = await RpcApi.PenguInfoCommand(TabRpcClient);
-console.log("Pengu Version:", info.version);
+const info = await RpcApi.TermoveInfoCommand(TabRpcClient);
+console.log("Termove Version:", info.version);
 ```
 
 ## Streaming Commands
@@ -395,7 +395,7 @@ func (ws *WshServer) DoActionCommand(ctx context.Context, data wshrpc.CommandAct
     
     // Publish event about the action
     go func() {
-        wps.Broker.Publish(wps.PenguEvent{
+        wps.Broker.Publish(wps.TermoveEvent{
             Event: wps.Event_ActionComplete,
             Data:  result,
         })

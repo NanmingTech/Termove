@@ -39,6 +39,7 @@ const (
 	UploadPartPrefix = ".termove-upload-"
 	UploadPartSuffix = ".part"
 	EditTempPrefix   = ".termove-edit-"
+	ReplaceBakPrefix = ".termove-replace-"
 )
 
 var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
@@ -46,7 +47,7 @@ var recoverySuffixPattern = regexp.MustCompile(`(\.termove-recovery-[0-9a-zA-Z-]
 
 // AbandonedUploadLeaseAge bounds how long an unrenewed staged upload .part file
 // survives if the client disconnects or crashes before upload_commit / upload_cancel.
-var AbandonedUploadLeaseAge = 20 * time.Second
+var AbandonedUploadLeaseAge = 60 * time.Second
 
 type uploadLease struct {
 	partPath string
@@ -57,7 +58,30 @@ type uploadLease struct {
 var (
 	uploadLeaseMu sync.Mutex
 	uploadLeases  = make(map[string]*uploadLease)
+
+	uploadOpMu    sync.Mutex
+	uploadOpLocks = make(map[string]*sync.Mutex)
 )
+
+func lockUploadID(uploadID string) func() {
+	key := strings.ToLower(uploadID)
+	uploadOpMu.Lock()
+	mu, ok := uploadOpLocks[key]
+	if !ok {
+		mu = &sync.Mutex{}
+		uploadOpLocks[key] = mu
+	}
+	uploadOpMu.Unlock()
+	mu.Lock()
+	return mu.Unlock
+}
+
+func deleteUploadLock(uploadID string) {
+	key := strings.ToLower(uploadID)
+	uploadOpMu.Lock()
+	delete(uploadOpLocks, key)
+	uploadOpMu.Unlock()
+}
 
 func touchUploadLease(uploadID, partPath string) {
 	age := AbandonedUploadLeaseAge
@@ -78,6 +102,8 @@ func touchUploadLease(uploadID, partPath string) {
 	lease.seq++
 	seq := lease.seq
 	lease.timer = time.AfterFunc(age, func() {
+		unlock := lockUploadID(key)
+		defer unlock()
 		var reapPath string
 		uploadLeaseMu.Lock()
 		if cur, exists := uploadLeases[key]; exists && cur.seq == seq {
@@ -87,6 +113,7 @@ func touchUploadLease(uploadID, partPath string) {
 		uploadLeaseMu.Unlock()
 		if reapPath != "" {
 			_ = os.Remove(reapPath)
+			deleteUploadLock(key)
 		}
 	})
 }
@@ -302,6 +329,9 @@ func isInternalTempName(name string) bool {
 	if strings.HasPrefix(name, EditTempPrefix) {
 		return true
 	}
+	if strings.HasPrefix(name, ReplaceBakPrefix) && strings.HasSuffix(name, ".bak") {
+		return true
+	}
 	return false
 }
 
@@ -482,13 +512,12 @@ func buildEntry(fullPath string, linfo fs.FileInfo, probeReadOnly bool) Entry {
 	if isDir {
 		size = 0
 	}
-	readOnly := target.Mode().Perm()&0200 == 0
+	readOnly := !target.Mode().IsRegular() && !isDir
+	if !readOnly {
+		readOnly = target.Mode().Perm()&0200 == 0
+	}
 	if probeReadOnly && !isDir && !readOnly {
-		if f, err := os.OpenFile(fullPath, os.O_WRONLY|os.O_APPEND, 0); err != nil {
-			readOnly = true
-		} else {
-			_ = f.Close()
-		}
+		readOnly = !isWritablePath(fullPath, target)
 	}
 	return Entry{
 		Name:     name,
@@ -629,6 +658,23 @@ func readEntry(q Request) (*ReadResult, error) {
 	entry := buildEntry(resolved, linfo, true)
 	if entry.IsDir {
 		return nil, errors.New("directory")
+	}
+	targetInfo := linfo
+	if linfo.Mode()&os.ModeSymlink != 0 || (runtime.GOOS == "windows" && linfo.Mode()&os.ModeIrregular != 0) {
+		if resolvedInfo, statErr := os.Stat(resolved); statErr == nil {
+			targetInfo = resolvedInfo
+		}
+	}
+	if !targetInfo.Mode().IsRegular() {
+		entry.Kind = "binary"
+		entry.MimeType = "application/octet-stream"
+		entry.ReadOnly = true
+		return &ReadResult{
+			Entry:              entry,
+			Kind:               "binary",
+			MimeType:           "application/octet-stream",
+			PreviewUnsupported: true,
+		}, nil
 	}
 
 	// Chunked download mode: bounded range read without loading whole file into memory.
@@ -921,6 +967,9 @@ func saveText(q Request) (*SaveResult, error) {
 
 	perm := fs.FileMode(0644)
 	if currentInfo != nil {
+		if currentInfo.Mode().Perm()&0222 == 0 || !isWritablePath(resolved, currentInfo) {
+			return nil, fs.ErrPermission
+		}
 		perm = currentInfo.Mode().Perm()
 	}
 
@@ -1099,6 +1148,10 @@ func uploadChunk(q Request) (*UploadResult, error) {
 		return nil, errors.New("invalid")
 	}
 
+	unlock := lockUploadID(q.UploadID)
+	defer unlock()
+	touchUploadLease(q.UploadID, partPath)
+
 	info, err := os.Lstat(partPath)
 	if err != nil {
 		return nil, err
@@ -1151,6 +1204,10 @@ func uploadCommit(q Request) (*UploadResult, error) {
 		return nil, err
 	}
 
+	unlock := lockUploadID(q.UploadID)
+	defer unlock()
+	touchUploadLease(q.UploadID, partPath)
+
 	partInfo, err := os.Lstat(partPath)
 	if err != nil {
 		return nil, err
@@ -1193,6 +1250,7 @@ func uploadCommit(q Request) (*UploadResult, error) {
 		touchUploadLease(q.UploadID, partPath)
 		return nil, err
 	}
+	deleteUploadLock(q.UploadID)
 	finalInfo, err := os.Lstat(targetPath)
 	if err != nil {
 		return nil, err
@@ -1214,7 +1272,10 @@ func uploadCancel(q Request) (*UploadResult, error) {
 	if err != nil {
 		return nil, err
 	}
+	unlock := lockUploadID(q.UploadID)
+	defer unlock()
 	clearUploadLease(q.UploadID)
+	deleteUploadLock(q.UploadID)
 	if err := os.Remove(partPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
 	}

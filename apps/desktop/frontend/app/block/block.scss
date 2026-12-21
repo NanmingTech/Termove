@@ -103,7 +103,8 @@
                 &.block-frame-preview-header,
                 &.block-frame-web-header {
                     min-height: var(--preview-header-height);
-                    max-height: var(--preview-header-height);
+                    max-height: none;
+                    height: auto;
                     flex-wrap: wrap;
                     align-content: center;
                     row-gap: 2px;

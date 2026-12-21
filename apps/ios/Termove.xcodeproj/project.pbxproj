@@ -4,6 +4,7 @@ archiveVersion = 1;
 classes = {};
 objectVersion = 56;
 objects = {
+000000000000000000000066 = { isa = PBXShellScriptBuildPhase; buildActionMask = 2147483647; files = (); inputPaths = (); name = "Verify TerminalResources Assets"; outputPaths = (); runOnlyForDeploymentPostprocessing = 0; shellPath = /bin/sh; shellScript = "for f in xterm.js xterm.css addon-fit.js; do\n  if [ ! -s \"$SRCROOT/TerminalResources/$f\" ]; then\n    echo \"error: Missing TerminalResources/$f. Run 'npm ci && npm run prepare:assets' in apps/ios first.\" >&2\n    exit 1\n  fi\ndone\n"; };
 000000000000000000000064 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PrivacyPolicy.swift"; sourceTree = "<group>"; };
 000000000000000000000065 = { isa = PBXBuildFile; fileRef = 000000000000000000000064; };
 000000000000000000000062 = { isa = PBXFileReference; lastKnownFileType = text.json; path = "../../docs/iphone-privacy.json"; sourceTree = "<group>"; };
@@ -53,7 +54,7 @@ objects = {
 000000000000000000000002 = { isa = PBXGroup; children = (000000000000000000000053, 000000000000000000000064, 000000000000000000000062, 000000000000000000000060, 000000000000000000000040, 000000000000000000000044, 000000000000000000000048, 000000000000000000000042, 000000000000000000000046, 000000000000000000000036, 000000000000000000000014, 000000000000000000000015, 000000000000000000000016, 000000000000000000000017, 000000000000000000000003,); sourceTree = "<group>"; };
 000000000000000000000003 = { isa = PBXGroup; children = (000000000000000000000004, 000000000000000000000033, 000000000000000000000051,); name = Products; sourceTree = "<group>"; };
 000000000000000000000004 = { isa = PBXFileReference; explicitFileType = wrapper.application; path = Termove.app; sourceTree = BUILT_PRODUCTS_DIR; };
-000000000000000000000005 = { isa = PBXNativeTarget; buildConfigurationList = 00000000000000000000000C; buildPhases = (000000000000000000000006, 000000000000000000000007, 000000000000000000000008,); buildRules = (); dependencies = (); name = Termove; productName = Termove; productReference = 000000000000000000000004; productType = "com.apple.product-type.application"; };
+000000000000000000000005 = { isa = PBXNativeTarget; buildConfigurationList = 00000000000000000000000C; buildPhases = (000000000000000000000066, 000000000000000000000006, 000000000000000000000007, 000000000000000000000008,); buildRules = (); dependencies = (); name = Termove; productName = Termove; productReference = 000000000000000000000004; productType = "com.apple.product-type.application"; };
 000000000000000000000006 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (00000000000000000000001E, 000000000000000000000065, 000000000000000000000043, 000000000000000000000047, 00000000000000000000001F, 000000000000000000000020,); runOnlyForDeploymentPostprocessing = 0; };
 000000000000000000000007 = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 000000000000000000000008 = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (000000000000000000000041, 000000000000000000000063, 000000000000000000000061, 000000000000000000000021, 000000000000000000000045, 000000000000000000000049,); runOnlyForDeploymentPostprocessing = 0; };

@@ -392,6 +392,10 @@ func (s *Server) query(op string) (Event, error) {
 		}
 		return Event{Generation: s.generation, Type: "info", Info: &info}, nil
 	}
+	if op == "end" || op == "legacyterminate" {
+		s.ioLock.Lock()
+		defer s.ioLock.Unlock()
+	}
 	s.lock.Lock()
 	defer s.lock.Unlock()
 	switch op {
@@ -442,7 +446,10 @@ func (s *Server) attach(conn net.Conn, req Request) (*viewer, Event, error) {
 		return nil, Event{}, fmt.Errorf("session ended during resize")
 	}
 	if !s.info.Claimed && s.callbacks.Takeover != nil {
-		s.callbacks.Takeover()
+		_ = s.withoutScreenLock(func() error { s.callbacks.Takeover(); return nil })
+		if !s.info.Running {
+			return nil, Event{}, fmt.Errorf("session ended during takeover")
+		}
 	}
 	if s.owner != nil {
 		s.owner.close()

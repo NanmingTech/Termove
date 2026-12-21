@@ -1,4 +1,5 @@
 import { DeliveryError } from './delivery-error.js';
+import { normalizeClientSource } from './client-source.js';
 import { feedbackLimit, feedbackPage, platforms } from '../src/feedback.mjs';
 import { sendLark } from './lark.js';
 import { deviceOf, sourceOf } from './visit.js';
@@ -82,6 +83,7 @@ export function createFeedbackHandler(deliver = sendEmail, now = Date.now) {
     if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/x-www-form-urlencoded') return page(415, 'retry');
 
     let stage = 'form_read';
+    let reservedKey = '';
     try {
       const fields = await readFields(request);
       if (!fields) return page(413, 'long');
@@ -93,14 +95,15 @@ export function createFeedbackHandler(deliver = sendEmail, now = Date.now) {
       if (error) return page(422, error);
 
       const ip = request.headers.get('cf-connecting-ip');
+      const sourceId = normalizeClientSource(ip);
       const signingKey = env.FEEDBACK_LARK_APP_PASSWORD;
-      if (!ip) throw new DeliveryError('source_ip', 'missing');
+      if (!sourceId) throw new DeliveryError('source_ip', 'missing');
       if (!signingKey) throw new DeliveryError('mail_credentials', 'missing');
       stage = 'rate_limit';
       const timestamp = now();
       const slot = Math.floor(timestamp / windowMs);
       const secret = await crypto.subtle.importKey('raw', encoder.encode(signingKey), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-      const signature = await crypto.subtle.sign('HMAC', secret, encoder.encode(`termove-feedback/${slot}/${ip}`));
+      const signature = await crypto.subtle.sign('HMAC', secret, encoder.encode(`termove-feedback/${slot}/${sourceId}`));
       const key = Array.from(new Uint8Array(signature), byte => byte.toString(16).padStart(2, '0')).join('');
       if (slot !== currentWindow) {
         seen = new Set();
@@ -108,6 +111,7 @@ export function createFeedbackHandler(deliver = sendEmail, now = Date.now) {
       }
       if (seen.has(key) || seen.size >= 10000) return page(429, 'retry');
       seen.add(key);
+      reservedKey = key;
 
       stage = 'compose';
       const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Singapore', dateStyle: 'medium', timeStyle: 'medium' }).format(timestamp);
@@ -130,6 +134,12 @@ export function createFeedbackHandler(deliver = sendEmail, now = Date.now) {
       return new Response(null, { status: 303, headers: { ...headers, Location: url.pathname + '/received' } });
     } catch (error) {
       const diagnostic = error instanceof DeliveryError ? error.diagnostic : { stage, reason: 'error' };
+      if (diagnostic.stage === 'cache' && diagnostic.reason === 'already attempted') {
+        return page(429, 'retry');
+      }
+      if (reservedKey && diagnostic.stage !== 'smtp_message' && diagnostic.stage !== 'cache') {
+        seen.delete(reservedKey);
+      }
       console.error(JSON.stringify({ event: 'feedback_failure', ...diagnostic }));
       return page(503, 'retry');
     }

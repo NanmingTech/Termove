@@ -1,6 +1,6 @@
 # Termove for Android
 
-Termove 0.8.0 is an Android **AI terminal**. The international APK includes Bash, Git, ripgrep, curl, Python 3.14.10, pip 26.3, Codex 0.170.0 and their native dependencies. The domestic APK includes the same Python toolchain and excludes overseas agents. Both keep built-in model settings and work as terminals without AI credentials. No Termux app or computer service is needed. Only stage 1 (Codex) is implemented; Claude Code and Antigravity are not bundled yet.
+Termove is an Android **AI terminal**. The public ARM64 APK includes Bash, Git, ripgrep, curl, Python 3.14.10, pip 26.3, Codex 0.170.0 and their native dependencies. The optional local domestic build includes the same Python toolchain and excludes overseas agents. Both keep built-in model settings and work as terminals without AI credentials. No Termux app or computer service is needed. Only stage 1 (Codex) is implemented; Claude Code and Antigravity are not bundled yet.
 
 Cross-device terminals are available from the drawer's **远程连接** page: direct SSH, SSH through a Mac jump host, or SSH to a Mac-hosted task. Choose a saved connection to continue. Add a host only once; targets and jump hosts can reuse saved settings, while ports and identity paths live under advanced options. Install SSH under the connection help section, then use the remote session menu. The page also opens the user's own official Tailscale app. See [cross-device setup and limitations](../../docs/cross-device-sessions.md) and [session v1](../../protocols/session-v1.md).
 
@@ -47,7 +47,9 @@ The new application ID is `dev.termove.mobile`. Its first installation starts wi
 
 ## Terminal and files
 
-- The drawer lists files and up to eight independent terminal sessions. Sessions live in a foreground service and survive Activity recreation and brief backgrounding; process death/reboot ends running shells.
+- Swipe right in the terminal or tap the menu to open the drawer. Swipe left or press Back to close it. On wide screens the navigation panel stays open.
+- The drawer lists files and up to eight independent terminal sessions. Sessions live in a foreground service and survive Activity recreation and brief backgrounding. Process death or reboot ends running shells.
+- Open **设置与运行环境 → 关于** to check the version, review usage statistics settings, or open the privacy policy and open source licenses.
 - The prompt and title show the current directory. Long-press copies selected text; two fingers resize text. Ctrl affects the next key, `^C` interrupts, Paste previews clipboard contents, Keys opens the keyboard. Unsolicited OSC 52 clipboard writes are disabled.
 - Files offers **手机存储**, **Termove 文件**, and **其他来源**. Browsing does not change a shell's cwd. **打开终端** and a folder's **目录操作** create a new shell in that folder; **文件选项（⋮）→ 切换当前终端到此目录** explicitly changes the existing idle shell.
 - Android 11+ phone storage uses user-granted all-files access to edit original files. Other apps' private data and Android/data remain restricted. Document-only/cloud sources require an explicit **复制到 Termove…** operation, then open the local copy; changes do not sync back. Android 8–10 retain private files and document-provider access.

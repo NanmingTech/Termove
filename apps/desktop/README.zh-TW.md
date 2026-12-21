@@ -37,7 +37,6 @@ Termove AI 不只是一個聊天機器人——它能直接讀取你的終端機
 - **CLI 整合**：透過 `wsh ai` 命令，直接在命令列中將輸出導入 AI 或附加檔案
 - **BYOK（自帶金鑰）**：支援 OpenAI、Claude、Gemini、Azure 等多家供應商的 API 金鑰
 - **本地模型**：透過 Ollama、LM Studio 及其他 OpenAI 相容供應商執行本地模型，資料完全不離開你的電腦
-- **免費 Beta**：體驗優化期間提供免費 AI 額度
 - **即將推出**：命令執行功能（需使用者核准）
 
 詳細說明請參閱 [Termove AI 文件](https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/waveai.mdx) 與 [Termove AI Modes 文件](https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/waveai-modes.mdx)。
@@ -131,14 +130,14 @@ WSH 輔助程式支援以下平台：
 
 Termove 持續進化中！發展藍圖會隨每次發行版本持續更新，請至[此處](./ROADMAP.md)查閱。
 
-想為未來版本提供建議？歡迎加入 [Discord](https://discord.gg/XfvZ334gwU) 社群，或提交 [Feature Request](https://github.com/NanmingTech/Termove/issues/new/choose)！
+想為未來版本提供建議？歡迎提交 [Feature Request](https://github.com/NanmingTech/Termove/issues/new/choose) 或透過[官網意見回饋](https://termove.nanmingtech.com/zh#feedback)聯絡我們。
 
 ## 連結
 
 - 官方網站 &mdash; https://termove.nanmingtech.com
 - 下載頁面 &mdash; https://termove.nanmingtech.com/#downloads
 - 技術文件 &mdash; https://github.com/NanmingTech/Termove/blob/main/apps/desktop/docs/docs/index.mdx
-- Discord 社群 &mdash; https://discord.gg/XfvZ334gwU
+- 問題與建議 &mdash; https://github.com/NanmingTech/Termove/issues
 
 ## 從原始碼建置
 
@@ -151,7 +150,7 @@ Termove 使用 GitHub Issues 進行問題追蹤。
 更多資訊請參閱[貢獻指南](CONTRIBUTING.md)，其中包含：
 
 - [貢獻方式](CONTRIBUTING.md#contributing-to-termove)
-- [貢獻規範](CONTRIBUTING.md#before-you-start)
+- [貢獻規範](CONTRIBUTING.md#high-level-expectations)
 
 ## 授權條款
 

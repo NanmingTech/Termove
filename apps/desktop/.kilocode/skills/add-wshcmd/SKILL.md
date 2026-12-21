@@ -1,19 +1,19 @@
 ---
 name: add-wshcmd
-description: Guide for adding new wsh commands to Pengu. Use when implementing new CLI commands, adding command-line functionality, or extending the wsh command interface.
+description: Guide for adding new wsh commands to Termove. Use when implementing new CLI commands, adding command-line functionality, or extending the wsh command interface.
 ---
 
-# Adding a New wsh Command to Pengu
+# Adding a New wsh Command to Termove
 
 This guide explains how to add a new command to the `wsh` CLI tool.
 
 ## wsh Command System Overview
 
-Pengu's `wsh` command provides CLI access to Pengu features. The system uses:
+Termove's `wsh` command provides CLI access to Termove features. The system uses:
 
 1. **Cobra Framework** - CLI command structure and parsing
 2. **Command Files** - Individual command implementations in `cmd/wsh/cmd/wshcmd-*.go`
-3. **RPC Client** - Communication with Pengu backend via `RpcClient`
+3. **RPC Client** - Communication with Termove backend via `RpcClient`
 4. **Activity Tracking** - Telemetry for command usage analytics
 5. **Documentation** - User-facing docs in `docs/docs/wsh-reference.mdx`
 
@@ -35,8 +35,8 @@ import (
     "fmt"
 
     "github.com/spf13/cobra"
-    "github.com/pengudev/pengu/pkg/wshrpc"
-    "github.com/pengudev/pengu/pkg/wshrpc/wshclient"
+    "github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
+    "github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc/wshclient"
 )
 
 var myCommandCmd = &cobra.Command{
@@ -127,9 +127,9 @@ var myCommandCmd = &cobra.Command{
 #### When to Use PreRunE
 
 Include `PreRunE: preRunSetupRpcClient` if your command:
-- Communicates with the Pengu backend
+- Communicates with the Termove backend
 - Needs access to `RpcClient` 
-- Requires JWT authentication (PENGU_JWT env var)
+- Requires JWT authentication (TERMOVE_JWT env var)
 - Makes RPC calls via `wshclient.*Command()` functions
 
 **Don't include PreRunE** for commands that:
@@ -287,9 +287,9 @@ func myCommandRun(cmd *cobra.Command, args []string) (rtnErr error) {
 
 ```go
 // Get tab ID from environment
-tabId := os.Getenv("PENGU_TABID")
+tabId := os.Getenv("TERMOVE_TABID")
 if tabId == "" {
-    return fmt.Errorf("PENGU_TABID not set")
+    return fmt.Errorf("TERMOVE_TABID not set")
 }
 
 // Create route for tab-level operations
@@ -308,8 +308,8 @@ Use the `wshclient` package to make RPC calls:
 
 ```go
 import (
-    "github.com/pengudev/pengu/pkg/wshrpc"
-    "github.com/pengudev/pengu/pkg/wshrpc/wshclient"
+    "github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
+    "github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc/wshclient"
 )
 
 // Simple RPC call
@@ -417,7 +417,7 @@ task build
 
 ### Example 1: Simple Command with No RPC
 
-**Use case:** A command that prints Pengu version info
+**Use case:** A command that prints Termove version info
 
 #### Command File (`cmd/wsh/cmd/wshcmd-version.go`)
 
@@ -429,12 +429,12 @@ package cmd
 
 import (
     "github.com/spf13/cobra"
-    "github.com/pengudev/pengu/pkg/wavebase"
+    "github.com/NanmingTech/Termove/apps/desktop/pkg/wavebase"
 )
 
 var versionCmd = &cobra.Command{
     Use:   "version",
-    Short: "Print Pengu version",
+    Short: "Print Termove version",
     RunE:  versionRun,
 }
 
@@ -447,7 +447,7 @@ func versionRun(cmd *cobra.Command, args []string) (rtnErr error) {
         sendActivity("version", rtnErr == nil)
     }()
     
-    fmt.Printf("Pengu %s\n", wavebase.PenguVersion)
+    fmt.Printf("Termove %s\n", wavebase.TermoveVersion)
     return nil
 }
 ```
@@ -457,7 +457,7 @@ func versionRun(cmd *cobra.Command, args []string) (rtnErr error) {
 ````markdown
 ## version
 
-Print the current Pengu version.
+Print the current Termove version.
 
 ```sh
 wsh version
@@ -487,8 +487,8 @@ import (
     "fmt"
 
     "github.com/spf13/cobra"
-    "github.com/pengudev/pengu/pkg/wshrpc"
-    "github.com/pengudev/pengu/pkg/wshrpc/wshclient"
+    "github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
+    "github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc/wshclient"
 )
 
 var setTitleCmd = &cobra.Command{
@@ -589,8 +589,8 @@ import (
     "fmt"
 
     "github.com/spf13/cobra"
-    "github.com/pengudev/pengu/pkg/wshrpc"
-    "github.com/pengudev/pengu/pkg/wshrpc/wshclient"
+    "github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc"
+    "github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc/wshclient"
 )
 
 var myGroupCmd = &cobra.Command{
@@ -776,15 +776,15 @@ func myCommandRun(cmd *cobra.Command, args []string) (rtnErr error) {
     }()
     
     // Get block ID from environment
-    blockId := os.Getenv("PENGU_BLOCKID")
+    blockId := os.Getenv("TERMOVE_BLOCKID")
     if blockId == "" {
-        return fmt.Errorf("PENGU_BLOCKID not set")
+        return fmt.Errorf("TERMOVE_BLOCKID not set")
     }
     
     // Get tab ID from environment
-    tabId := os.Getenv("PENGU_TABID")
+    tabId := os.Getenv("TERMOVE_TABID")
     if tabId == "" {
-        return fmt.Errorf("PENGU_TABID not set")
+        return fmt.Errorf("TERMOVE_TABID not set")
     }
     
     fmt.Printf("Block: %s, Tab: %s\n", blockId, tabId)

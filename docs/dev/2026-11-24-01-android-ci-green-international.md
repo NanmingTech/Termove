@@ -1,6 +1,6 @@
 # GitHub 上国际版设备测试也要全部通过（23-01、23-02 没做到的部分）
 
-- 状态：待实现
+- 状态：已取消（GitHub Actions 已停用，被 [2026-12-08-03](2026-12-08-03-local-tests-only.md) 本地检查取代）
 - 日期：2026-11-24
 - 上一份：[2026-11-23-01-android-ci-green](2026-11-23-01-android-ci-green.md)、[2026-11-23-02-product-ui-redesign](2026-11-23-02-product-ui-redesign.md)（都是验收不通过）
 - 涉及：安卓

@@ -108,7 +108,7 @@ export async function report(days, bots, token, request = fetch) {
   });
   if (!release.ok) throw new Error(`GitHub release lookup failed (HTTP ${release.status}).`);
   const counts = new Map((await release.json()).assets.map(asset => [asset.name, asset.download_count]));
-  const rows = downloadGroups(false).flatMap(([, links]) =>
+  const rows = downloadGroups().flatMap(([, links]) =>
     links.map(([, filename]) => [releaseFilename(filename), counts.get(releaseFilename(filename)) ?? '(asset missing)']));
   table(`GitHub · ${tag} · lifetime, all sources`, ['package', 'downloads'], rows);
 }

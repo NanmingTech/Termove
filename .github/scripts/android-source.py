@@ -1,4 +1,4 @@
-"""Archive the tagged Android build inputs alongside the two ARM64 release APKs."""
+"""Archive the tagged Android build inputs alongside the ARM64 release APK."""
 import argparse
 import hashlib
 import json
@@ -10,7 +10,7 @@ import zipfile
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('ref')
 parser.add_argument('output', type=Path)
-parser.add_argument('apks', nargs=2, type=Path)
+parser.add_argument('apk', type=Path)
 args = parser.parse_args()
 commit = subprocess.check_output(['git', 'rev-parse', '--verify', args.ref + '^{commit}'], text=True).strip()
 
@@ -34,41 +34,42 @@ if has_helper:
 
 locked = json.loads(tagged(android + 'runtime/packages.lock.json'))
 sources = json.loads(tagged(android + 'runtime/sources.json'))
-rows = []
-editions = set()
-for apk in args.apks:
-    with zipfile.ZipFile(apk) as archive:
-        manifest = json.loads(archive.read('assets/runtime/manifest.json'))
-        edition = manifest['distribution']
-        expected = [p for p in locked['packages'] if edition == 'international' or p['Package'] != 'codex']
-        if json.loads(archive.read('assets/runtime/packages.lock.json'))['packages'] != expected:
-            raise ValueError(f'{apk.name} has different build inputs from {args.ref}')
-        if manifest['abi'] != 'arm64-v8a' or not apk.name.endswith(f'-{edition}-debug.apk'):
-            raise ValueError(f'Unexpected edition or ABI in {apk.name}')
-        editions.add(edition)
-        rows.append(f'- {apk.name}  SHA-256 {hashlib.sha256(apk.read_bytes()).hexdigest()}')
-if editions != {'domestic', 'international'}:
-    raise ValueError('Both Android editions are required')
+apk = args.apk
+with zipfile.ZipFile(apk) as archive:
+    manifest = json.loads(archive.read('assets/runtime/manifest.json'))
+    if manifest['distribution'] != 'international' or manifest['abi'] != 'arm64-v8a':
+        raise ValueError(f'Unexpected distribution or ABI in {apk.name}')
+    if json.loads(archive.read('assets/runtime/packages.lock.json'))['packages'] != locked['packages']:
+        raise ValueError(f'{apk.name} has different build inputs from {args.ref}')
+    codex = 'lib/arm64-v8a/libtermove_codex.so'
+    if apk.name != 'Termove-Android-arm64.apk' or codex not in archive.namelist() or not archive.getinfo(codex).file_size:
+        raise ValueError(f'Expected the public ARM64 APK with Codex, got {apk.name}')
 
 guide = f"""# Termove Android corresponding source
 
-Release {args.ref}, source commit {commit}. The ARM64 APKs built from this version are
+Release {args.ref}, source commit {commit}. The ARM64 release APK built from this version is
 
-{chr(10).join(rows)}
+- {apk.name}  SHA-256 {hashlib.sha256(apk.read_bytes()).hexdigest()}
 
 ## Build
 
 Install JDK 17, Python 3.9+, Android SDK platform 36, build-tools 36.0.0 and NDK
 28.2.13676358. Set JAVA_HOME and ANDROID_HOME. Start at the extracted archive root.
-Follow both build commands in apps/android/README.md under Build, copying the
-international app/build/outputs/apk/debug/app-debug.apk before building domestic.
-Gradle downloads its declared dependencies on the first build. Your local debug
+In apps/android, build the default configuration with Codex:
+
+```sh
+python3 tools/prepare-runtime.py --distribution international --ndk "$ANDROID_HOME/ndk/28.2.13676358"
+./gradlew assembleRelease -PtermoveDistribution=international -PtermoveAbi=arm64-v8a -PtermovePublication=true
+```
+
+The result is app/build/outputs/apk/release/app-release.apk.
+Gradle downloads its declared dependencies on the first build. Your local
 signature can differ from the distributed APK.
 """
 if has_helper:
     guide += """
 Install Go as specified in protocols/sessionhost/go.mod, then run
-(cd protocols/sessionhost && go mod download) before preparing either runtime.
+(cd protocols/sessionhost && go mod download) before preparing the runtime.
 go.mod and go.sum identify the public modules and replacement forks for the
 bundled helper. go mod download -json gives their local source directories.
 """

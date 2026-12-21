@@ -61,14 +61,17 @@ internal class DeviceSecrets(context: Context, namespace: String, private val al
     fun read(origin: String): String? {
         val value = prefs.getString(origin, null) ?: return null
         val parts = value.split(':')
-        val aes = Cipher.getInstance("AES/GCM/NoPadding")
-        aes.init(
-            Cipher.DECRYPT_MODE,
-            key(),
-            GCMParameterSpec(128, Base64.decode(parts[0], Base64.NO_WRAP)),
-        )
-        aes.updateAAD(origin.toByteArray(Charsets.UTF_8))
-        return aes.doFinal(Base64.decode(parts[1], Base64.NO_WRAP)).toString(Charsets.UTF_8)
+        if (parts.size != 2) return null
+        return runCatching {
+            val aes = Cipher.getInstance("AES/GCM/NoPadding")
+            aes.init(
+                Cipher.DECRYPT_MODE,
+                key(),
+                GCMParameterSpec(128, Base64.decode(parts[0], Base64.NO_WRAP)),
+            )
+            aes.updateAAD(origin.toByteArray(Charsets.UTF_8))
+            aes.doFinal(Base64.decode(parts[1], Base64.NO_WRAP)).toString(Charsets.UTF_8)
+        }.getOrNull()
     }
 
     fun forget(address: String) {

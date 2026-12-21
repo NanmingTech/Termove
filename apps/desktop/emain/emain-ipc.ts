@@ -27,7 +27,7 @@ import { registerCodexPanel } from "./codex-panel";
 import { registerDesktopDiagnostics } from "./desktop-diagnostics";
 import { registerRemoteTools } from "./remote-tools";
 import { registerSessionWatches } from "./session-watches";
-import { handleCtrlShiftState } from "./emain-util";
+import { handleCtrlShiftState, isSafeExternalUrl } from "./emain-util";
 import { getTermoveVersion } from "./emain-wavesrv";
 import { createNewTermoveWindow, getTermoveWindowByWebContentsId, getTermoveWindowById } from "./emain-window";
 import { ElectronWshClient } from "./emain-wsh";
@@ -281,8 +281,70 @@ export function initIpcHandlers() {
             );
         }
     });
+const approvedDownloadPaths = new Set<string>();
+
+const DangerousNativeOpenExtensions = new Set([
+    ".exe",
+    ".msi",
+    ".bat",
+    ".cmd",
+    ".ps1",
+    ".vbs",
+    ".vbe",
+    ".js",
+    ".jse",
+    ".wsf",
+    ".wsh",
+    ".scr",
+    ".hta",
+    ".com",
+    ".lnk",
+    ".url",
+    ".app",
+    ".command",
+]);
+
+const AllowedEnvPrefixes = ["TERMOVE_", "WAVETERM_", "WAVE_", "WCLOUD_"];
+const AllowedEnvKeys = new Set(["NODE_ENV"]);
+
+function isTrustedMainFrame(event: electron.IpcMainEvent | electron.IpcMainInvokeEvent): boolean {
+    if (!event?.sender || event.sender.isDestroyed() || event.sender.getType() === "webview") {
+        return false;
+    }
+    if (event.senderFrame !== event.sender.mainFrame) {
+        return false;
+    }
+    return (
+        getTermoveTabViewByWebContentsId(event.sender.id) != null ||
+        getBuilderWindowByWebContentsId(event.sender.id) != null
+    );
+}
+
+function isAllowedEnvVarName(varName: unknown): varName is string {
+    if (typeof varName !== "string" || !varName) {
+        return false;
+    }
+    if (AllowedEnvKeys.has(varName)) {
+        return true;
+    }
+    return AllowedEnvPrefixes.some((prefix) => varName.startsWith(prefix));
+}
+
+function expandLeadingHomePath(rawPath: string): string {
+    if (rawPath === "~") {
+        return electronApp.getPath("home");
+    }
+    if (rawPath.startsWith("~/") || rawPath.startsWith("~\\")) {
+        return path.join(electronApp.getPath("home"), rawPath.slice(2));
+    }
+    return rawPath;
+}
+
     electron.ipcMain.on("open-external", (event, url) => {
-        if (url && typeof url === "string") {
+        if (!isTrustedMainFrame(event)) {
+            return;
+        }
+        if (url && typeof url === "string" && isSafeExternalUrl(url)) {
             fireAndForget(() =>
                 callWithOriginalXdgCurrentDesktopAsync(() =>
                     electron.shell.openExternal(url).catch((err) => {
@@ -291,7 +353,7 @@ export function initIpcHandlers() {
                 )
             );
         } else {
-            console.error("Invalid URL received in open-external event:", url);
+            console.error("Invalid or disallowed URL received in open-external event:", url);
         }
     });
 
@@ -333,6 +395,9 @@ export function initIpcHandlers() {
     });
 
     electron.ipcMain.on("download", (event, payload) => {
+        if (!isTrustedMainFrame(event) || typeof payload?.filePath !== "string" || !payload.filePath) {
+            return;
+        }
         const baseName = encodeURIComponent(path.basename(payload.filePath));
         const streamingUrl =
             getWebServerEndpoint() + "/wave/stream-file/" + baseName + "?path=" + encodeURIComponent(payload.filePath);
@@ -376,6 +441,9 @@ export function initIpcHandlers() {
     });
 
     electron.ipcMain.handle("show-save-file-dialog", async (event, defaultPath: string) => {
+        if (!isTrustedMainFrame(event)) {
+            return null;
+        }
         const ww = electron.BrowserWindow.fromWebContents(event.sender);
         if (ww == null) {
             return null;
@@ -387,17 +455,25 @@ export function initIpcHandlers() {
         if (result.canceled || !result.filePath) {
             return null;
         }
+        approvedDownloadPaths.add(path.resolve(result.filePath));
         return result.filePath;
     });
 
-    electron.ipcMain.handle("write-local-file-chunk", async (_event, data: LocalFileChunkData) => {
+    electron.ipcMain.handle("write-local-file-chunk", async (event, data: LocalFileChunkData) => {
+        if (!isTrustedMainFrame(event)) {
+            throw new Error("unauthorized ipc sender");
+        }
         if (data?.path == null || data.path === "") {
             throw new Error("file path is required");
         }
+        const resolvedPath = path.resolve(data.path);
+        if (!approvedDownloadPaths.has(resolvedPath)) {
+            throw new Error("file path was not approved by save dialog");
+        }
         const offset = data.offset ?? 0;
         const buffer = Buffer.from(data.data64 ?? "", "base64");
-        await fs.promises.mkdir(path.dirname(data.path), { recursive: true });
-        const handle = await fs.promises.open(data.path, data.truncate ? "w" : "r+");
+        await fs.promises.mkdir(path.dirname(resolvedPath), { recursive: true });
+        const handle = await fs.promises.open(resolvedPath, data.truncate ? "w" : "r+");
         try {
             await handle.write(buffer, 0, buffer.length, offset);
         } finally {
@@ -405,27 +481,44 @@ export function initIpcHandlers() {
         }
     });
 
-    electron.ipcMain.handle("delete-local-path", async (_event, filePath: string) => {
+    electron.ipcMain.handle("delete-local-path", async (event, filePath: string) => {
+        if (!isTrustedMainFrame(event)) {
+            return;
+        }
         if (filePath == null || filePath === "") {
             return;
         }
-        await fs.promises.rm(filePath, { force: true });
+        const resolvedPath = path.resolve(filePath);
+        if (!approvedDownloadPaths.has(resolvedPath)) {
+            return;
+        }
+        await fs.promises.rm(resolvedPath, { force: true });
     });
 
     electron.ipcMain.on("sync-active-transfers", (event, state: ActiveTransfersSyncState) => {
+        if (!isTrustedMainFrame(event)) {
+            return;
+        }
         const tabView = getTermoveTabViewByWebContentsId(event.sender.id);
         if (!tabView) {
             return;
         }
+        const isApprovedPath = (p: unknown): p is string =>
+            typeof p === "string" && p.length > 0 && approvedDownloadPaths.has(path.resolve(p));
         tabView.activeTransferCount = Math.max(0, Number(state?.count) || 0);
         tabView.activeDownloadPaths = new Set(
-            Array.isArray(state?.localDownloadPaths) ? state.localDownloadPaths.filter(Boolean) : []
+            Array.isArray(state?.localDownloadPaths)
+                ? state.localDownloadPaths.filter(isApprovedPath).map((p) => path.resolve(p))
+                : []
         );
         tabView.activeTabDownloadPaths.clear();
         if (state?.tabDownloadPaths && typeof state.tabDownloadPaths === "object") {
             for (const [tabId, paths] of Object.entries(state.tabDownloadPaths)) {
                 if (tabId && Array.isArray(paths)) {
-                    tabView.activeTabDownloadPaths.set(tabId, paths.filter(Boolean));
+                    tabView.activeTabDownloadPaths.set(
+                        tabId,
+                        paths.filter(isApprovedPath).map((p) => path.resolve(p))
+                    );
                 }
             }
         }
@@ -456,6 +549,9 @@ export function initIpcHandlers() {
     });
 
     electron.ipcMain.handle("capture-screenshot", async (event, rect) => {
+        if (!isTrustedMainFrame(event)) {
+            throw new Error("unauthorized ipc sender");
+        }
         const tabView = getTermoveTabViewByWebContentsId(event.sender.id);
         if (!tabView) {
             throw new Error("No tab view found for the given webContents id");
@@ -466,6 +562,10 @@ export function initIpcHandlers() {
     });
 
     electron.ipcMain.on("get-env", (event, varName) => {
+        if (!isTrustedMainFrame(event) || !isAllowedEnvVarName(varName)) {
+            event.returnValue = null;
+            return;
+        }
         event.returnValue = process.env[varName] ?? null;
     });
 
@@ -561,6 +661,7 @@ export function initIpcHandlers() {
     });
 
     electron.ipcMain.on("quicklook", (event, filePath: string) => {
+        if (!isTrustedMainFrame(event) || typeof filePath !== "string" || !filePath) return;
         if (unamePlatform !== "darwin") return;
         child_process.execFile("/usr/bin/qlmanage", ["-p", filePath], (error, stdout, stderr) => {
             if (error) {
@@ -570,9 +671,19 @@ export function initIpcHandlers() {
     });
 
     electron.ipcMain.handle("clear-webview-storage", async (event, webContentsId: number) => {
+        if (!isTrustedMainFrame(event)) {
+            throw new Error("unauthorized ipc sender");
+        }
         try {
             const wc = electron.webContents.fromId(webContentsId);
-            if (wc && wc.session) {
+            if (
+                wc &&
+                !wc.isDestroyed() &&
+                wc.getType() === "webview" &&
+                wc.hostWebContents?.id === event.sender.id &&
+                wc.session &&
+                wc.session !== electron.session.defaultSession
+            ) {
                 await wc.session.clearStorageData();
                 console.log("Cleared cookies and storage for webContentsId:", webContentsId);
             }
@@ -583,12 +694,25 @@ export function initIpcHandlers() {
     });
 
     electron.ipcMain.on("open-native-path", (event, filePath: string) => {
-        console.log("open-native-path", filePath);
-        filePath = filePath.replace("~", electronApp.getPath("home"));
+        if (!isTrustedMainFrame(event) || typeof filePath !== "string" || !filePath.trim()) {
+            return;
+        }
+        const trimmed = filePath.trim();
+        if (/^(\\\\|\/\/)/.test(trimmed)) {
+            console.error("Blocked UNC network path in open-native-path:", trimmed);
+            return;
+        }
+        const resolvedPath = path.resolve(expandLeadingHomePath(trimmed));
+        console.log("open-native-path", resolvedPath);
+        const ext = path.extname(resolvedPath).toLowerCase();
+        if (DangerousNativeOpenExtensions.has(ext)) {
+            electron.shell.showItemInFolder(resolvedPath);
+            return;
+        }
         fireAndForget(() =>
             callWithOriginalXdgCurrentDesktopAsync(() =>
-                electron.shell.openPath(filePath).then((excuse) => {
-                    if (excuse) console.error(`Failed to open ${filePath} in native application: ${excuse}`);
+                electron.shell.openPath(resolvedPath).then((excuse) => {
+                    if (excuse) console.error(`Failed to open ${resolvedPath} in native application: ${excuse}`);
                 })
             )
         );

@@ -1,5 +1,39 @@
+import Darwin
 import SwiftUI
 import UIKit
+
+func isValidPairingHost(_ raw: String) -> Bool {
+  guard !raw.isEmpty, raw.count <= 255 else { return false }
+  if raw.hasPrefix("[") || raw.hasSuffix("]") {
+    guard raw.hasPrefix("["), raw.hasSuffix("]"), raw.count > 2 else { return false }
+    let inner = String(raw.dropFirst().dropLast())
+    guard inner.contains(":") else { return false }
+    var addr6 = in6_addr()
+    return inner.withCString { inet_pton(AF_INET6, $0, &addr6) == 1 }
+  }
+  if raw.contains(":") {
+    var addr6 = in6_addr()
+    return raw.withCString { inet_pton(AF_INET6, $0, &addr6) == 1 }
+  }
+  guard !raw.hasPrefix("."), !raw.hasSuffix("."), !raw.contains("..") else { return false }
+  let labels = raw.split(separator: ".", omittingEmptySubsequences: false)
+  guard !labels.isEmpty else { return false }
+  for label in labels {
+    guard !label.isEmpty, label.count <= 63 else { return false }
+    guard label.first != "-", label.last != "-" else { return false }
+    for scalar in label.unicodeScalars {
+      let v = scalar.value
+      let isAlphaNum = (v >= 0x30 && v <= 0x39) || (v >= 0x41 && v <= 0x5A) || (v >= 0x61 && v <= 0x7A)
+      if !isAlphaNum && v != 0x2D { return false }
+    }
+  }
+  return true
+}
+
+func pairingLinkAlertText(_ link: URL) -> String {
+  let note = String(localized: "Review the host and authenticate independently before taking control.")
+  return "\(link.absoluteString)\n\(note)"
+}
 
 @MainActor func runWhenPresentationIdle(retries: Int = 15, _ action: @escaping @MainActor () -> Void) {
   let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
@@ -104,7 +138,7 @@ struct HostScreen: View {
       if remember {
         do { try DeviceKey.save(endpoint, client.token) } catch {
           remember = false
-          self.error = "Connected for this visit. Keychain could not save this credential."
+          self.error = String(localized: "Connected for this visit. Keychain could not save this credential.")
         }
       } else {
         try DeviceKey.forget(endpoint)
@@ -136,7 +170,7 @@ struct HostScreen: View {
     if let item = sessions.first(where: { $0.id.caseInsensitiveCompare(pendingID) == .orderedSame }) {
       selected = item
     } else {
-      error = "The linked session was not found on this relay."
+      error = String(localized: "The linked session was not found on this relay.")
     }
     self.pendingID = nil
     pairingHost = nil
@@ -169,7 +203,7 @@ struct HostScreen: View {
     {
       let requested = q.first(where: { $0.name == "id" })?.value
       if let requested, UUID(uuidString: requested) == nil {
-        error = "Invalid task in the pairing link."
+        error = String(localized: "Invalid task in the pairing link.")
         return
       }
       selected = nil
@@ -189,10 +223,14 @@ struct HostScreen: View {
       let q = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
       Set(q.map(\.name)).count == q.count
     else {
-      error = "This pairing link is invalid. Open a personal relay link from the host."
+      error = String(localized: "This pairing link is invalid. Open a personal relay link from the host.")
       return
     }
     let sshHost = q.first(where: { $0.name == "host" })?.value?.trimmingCharacters(in: .whitespacesAndNewlines)
+    if let sshHost, !sshHost.isEmpty, !isValidPairingHost(sshHost) {
+      error = String(localized: "This pairing link is invalid. Open a personal relay link from the host.")
+      return
+    }
     guard let id = q.first(where: { $0.name == "id" })?.value else {
       if let sshHost, !sshHost.isEmpty {
         selected = nil
@@ -200,12 +238,12 @@ struct HostScreen: View {
         pairingHost = sshHost
         error = String(localized: "This is an SSH host link for \(sshHost). On iPhone and iPad, open Manage relay devices on that host to pair via HTTPS relay.")
       } else {
-        error = "This pairing link is invalid. Open a personal relay link from the host."
+        error = String(localized: "This pairing link is invalid. Open a personal relay link from the host.")
       }
       return
     }
     guard UUID(uuidString: id) != nil else {
-      error = "Invalid task in the pairing link."
+      error = String(localized: "Invalid task in the pairing link.")
       return
     }
     pendingID = id.lowercased()
@@ -286,8 +324,8 @@ struct HostScreen: View {
       Button("Cancel", role: .cancel) { prompt = nil }.accessibilityIdentifier("cancel-host-prompt")
     } message: { choice in
       switch choice {
-      case .open:
-        Text("Review the host and authenticate independently before taking control.")
+      case .open(let link):
+        Text(verbatim: pairingLinkAlertText(link))
       case .leave:
         Text("Running tasks stay on \(relay?.origin.absoluteString ?? address).")
       case .forgetHost(let endpoint), .removeKey(let endpoint):
@@ -374,7 +412,7 @@ struct HostScreen: View {
               .autocorrectionDisabled()
               .submitLabel(.next)
               .onSubmit {
-                if origin.isEmpty { error = "Invalid relay address." }
+                if origin.isEmpty { error = String(localized: "Invalid relay address.") }
                 else { credentialFocused = true }
               }
               .onChange(of: origin) { newOrigin in
@@ -426,7 +464,7 @@ struct HostScreen: View {
             TextField("termove://…", text: $linkText).textInputAutocapitalization(.never).autocorrectionDisabled()
             Button("Review link") {
               if let url = URL(string: linkText.trimmingCharacters(in: .whitespacesAndNewlines)) { prompt = .open(url) }
-              else { error = "Invalid pairing link." }
+              else { error = String(localized: "Invalid pairing link.") }
             }
           }
           if let pairingHost {
@@ -436,7 +474,7 @@ struct HostScreen: View {
         }
         if !error.isEmpty {
           Section {
-            Text(LocalizedStringKey(error)).foregroundStyle(.red)
+            Text(verbatim: error).foregroundStyle(.red)
           }
         }
       }
@@ -545,7 +583,7 @@ struct HostScreen: View {
           drafts.removeValue(forKey: endpoint)
           if credentialOrigin == endpoint { credential = "" }
           if origin == endpoint { hasSavedKey = false }
-          error = "Saved credential removed from this device."
+          error = String(localized: "Saved credential removed from this device.")
         } catch { self.error = error.localizedDescription }
       }.accessibilityIdentifier("confirm-remove-credential")
     }
@@ -692,8 +730,8 @@ struct PreviewScreen: View {
           onConfirmLink?(link)
         }.accessibilityIdentifier("confirm-open-link")
         Button("Cancel", role: .cancel) { incomingLink = nil }.accessibilityIdentifier("cancel-host-prompt")
-      } message: { _ in
-        Text("Review the host and authenticate independently before taking control.")
+      } message: { link in
+        Text(verbatim: pairingLinkAlertText(link))
       }
       .onChange(of: activeCover) { terminalPresented = ($0 == .terminal) }
       .onDisappear {

@@ -32,7 +32,7 @@ func formatDraftPayload(_ text: String, bracketedPaste: Bool) -> String {
 }
 
 @MainActor final class TerminalConnection: ObservableObject {
-  @Published var status = "Connecting…"
+  @Published var status = String(localized: "Connecting…")
   @Published var connected = false
   @Published var pendingPaste: String?
   @Published private(set) var applicationCursorKeys = false
@@ -126,7 +126,7 @@ func formatDraftPayload(_ text: String, bracketedPaste: Bool) -> String {
   func open(_ relay: Relay, session: String, cols: Int, rows: Int) {
     guard !attempted else { return }
     attempted = true
-    status = "Connecting…"
+    status = String(localized: "Connecting…")
     dimensions = (cols, rows)
     do {
       let ws = try relay.socket(session, cols: cols, rows: rows)
@@ -173,7 +173,7 @@ func formatDraftPayload(_ text: String, bracketedPaste: Bool) -> String {
               return
             }
             if !self.connected {
-              self.status = "Connected"
+              self.status = String(localized: "Connected")
               self.connected = true
               self.resize(cols: self.dimensions.cols, rows: self.dimensions.rows)
             }
@@ -498,7 +498,7 @@ struct TerminalScreen: View {
       if compose {
         Text("\(draft.utf8.count) bytes · \(draft.components(separatedBy: "\n").count) lines. Newlines may execute commands.")
           .font(.footnote).foregroundStyle(.secondary).padding(6)
-        if !connection.connected { Text(LocalizedStringKey(connection.status)).foregroundStyle(.red) }
+        if !connection.connected { Text(verbatim: connection.status).foregroundStyle(.red) }
       } else {
         ScrollView(.horizontal) {
           HStack {
@@ -509,7 +509,7 @@ struct TerminalScreen: View {
             }
           }.padding(4)
         }
-        if !connection.connected && connection.status != "Connecting…" {
+        if !connection.connected && connection.status != String(localized: "Connecting…") {
           Button("Review and reconnect") {
             Task {
               do {
@@ -518,7 +518,7 @@ struct TerminalScreen: View {
                     $0.id.caseInsensitiveCompare(session.id) == .orderedSame && $0.running
                   })
                 else {
-                  connection.status = "Task ended"
+                  connection.status = String(localized: "Task ended")
                   return
                 }
                 reconnectPrompt = String(localized: "Current controller: \(item.controller)")
@@ -526,7 +526,7 @@ struct TerminalScreen: View {
             }
           }
         }
-        Text(LocalizedStringKey(connection.status)).font(.footnote).foregroundStyle(.secondary)
+        Text(verbatim: connection.status).font(.footnote).foregroundStyle(.secondary)
           .accessibilityIdentifier(connection.connected ? "terminal-connected" : "terminal-status")
       }
     }
@@ -593,8 +593,8 @@ struct TerminalScreen: View {
         onConfirmLink?(link)
       }.accessibilityIdentifier("confirm-open-link")
       Button("Cancel", role: .cancel) { incomingLink = nil }.accessibilityIdentifier("cancel-host-prompt")
-    } message: { _ in
-      Text("Review the host and authenticate independently before taking control.")
+    } message: { link in
+      Text(verbatim: pairingLinkAlertText(link))
     }
     .onAppear {
       connection.fontSize = min(26, max(10, fontSize))

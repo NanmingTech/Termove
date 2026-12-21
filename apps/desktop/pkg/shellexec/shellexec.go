@@ -6,6 +6,7 @@ package shellexec
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -31,6 +32,7 @@ import (
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshutil"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wslconn"
 	"github.com/creack/pty"
+	"golang.org/x/crypto/ssh"
 )
 
 const DefaultGracefulKillWait = 400 * time.Millisecond
@@ -97,13 +99,18 @@ func ExitCodeFromWaitErr(err error) int {
 	if err == nil {
 		return 0
 	}
-	if exitErr, ok := err.(*exec.ExitError); ok {
+	var sshExitErr *ssh.ExitError
+	if errors.As(err, &sshExitErr) {
+		return sshExitErr.ExitStatus()
+	}
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
 		if status, ok := exitErr.Sys().(syscall.WaitStatus); ok {
 			return status.ExitStatus()
 		}
+		return exitErr.ExitCode()
 	}
 	return -1
-
 }
 
 func checkCwd(cwd string) error {
@@ -117,8 +124,12 @@ func checkCwd(cwd string) error {
 }
 
 type PipePty struct {
-	remoteStdinWrite *os.File
-	remoteStdoutRead *os.File
+	remoteStdinRead   *os.File
+	remoteStdinWrite  *os.File
+	remoteStdoutRead  *os.File
+	remoteStdoutWrite *os.File
+	closeRemoteOnce   sync.Once
+	closeLocalOnce    sync.Once
 }
 
 func (pp *PipePty) Fd() uintptr {
@@ -137,10 +148,28 @@ func (pp *PipePty) Write(p []byte) (n int, err error) {
 	return pp.remoteStdinWrite.Write(p)
 }
 
-func (pp *PipePty) Close() error {
-	err1 := pp.remoteStdinWrite.Close()
-	err2 := pp.remoteStdoutRead.Close()
+func (pp *PipePty) CloseRemoteEnds() {
+	pp.closeRemoteOnce.Do(func() {
+		if pp.remoteStdoutWrite != nil {
+			_ = pp.remoteStdoutWrite.Close()
+		}
+		if pp.remoteStdinRead != nil {
+			_ = pp.remoteStdinRead.Close()
+		}
+	})
+}
 
+func (pp *PipePty) Close() error {
+	pp.CloseRemoteEnds()
+	var err1, err2 error
+	pp.closeLocalOnce.Do(func() {
+		if pp.remoteStdinWrite != nil {
+			err1 = pp.remoteStdinWrite.Close()
+		}
+		if pp.remoteStdoutRead != nil {
+			err2 = pp.remoteStdoutRead.Close()
+		}
+	})
 	if err1 != nil {
 		return err1
 	}
@@ -307,23 +336,31 @@ func StartRemoteShellProcNoWsh(ctx context.Context, termSize waveobj.TermSize, c
 
 	remoteStdinRead, remoteStdinWriteOurs, err := os.Pipe()
 	if err != nil {
+		_ = session.Close()
 		return nil, err
 	}
 
 	remoteStdoutReadOurs, remoteStdoutWrite, err := os.Pipe()
 	if err != nil {
+		_ = remoteStdinRead.Close()
+		_ = remoteStdinWriteOurs.Close()
+		_ = session.Close()
 		return nil, err
 	}
 
 	pipePty := &PipePty{
-		remoteStdinWrite: remoteStdinWriteOurs,
-		remoteStdoutRead: remoteStdoutReadOurs,
+		remoteStdinRead:   remoteStdinRead,
+		remoteStdinWrite:  remoteStdinWriteOurs,
+		remoteStdoutRead:  remoteStdoutReadOurs,
+		remoteStdoutWrite: remoteStdoutWrite,
 	}
 	if termSize.Rows == 0 || termSize.Cols == 0 {
 		termSize.Rows = shellutil.DefaultTermRows
 		termSize.Cols = shellutil.DefaultTermCols
 	}
 	if termSize.Rows <= 0 || termSize.Cols <= 0 {
+		pipePty.Close()
+		_ = session.Close()
 		return nil, fmt.Errorf("invalid term size: %v", termSize)
 	}
 	session.Stdin = remoteStdinRead
@@ -335,6 +372,7 @@ func StartRemoteShellProcNoWsh(ctx context.Context, termSize waveobj.TermSize, c
 	err = session.Shell()
 	if err != nil {
 		pipePty.Close()
+		_ = session.Close()
 		return nil, err
 	}
 	return &ShellProc{Cmd: sessionWrap, ConnName: conn.GetName(), CloseOnce: &sync.Once{}, DoneCh: make(chan any)}, nil
@@ -432,23 +470,31 @@ func StartRemoteShellProc(ctx context.Context, logCtx context.Context, termSize 
 	}
 	remoteStdinRead, remoteStdinWriteOurs, err := os.Pipe()
 	if err != nil {
+		_ = session.Close()
 		return nil, err
 	}
 
 	remoteStdoutReadOurs, remoteStdoutWrite, err := os.Pipe()
 	if err != nil {
+		_ = remoteStdinRead.Close()
+		_ = remoteStdinWriteOurs.Close()
+		_ = session.Close()
 		return nil, err
 	}
 
 	pipePty := &PipePty{
-		remoteStdinWrite: remoteStdinWriteOurs,
-		remoteStdoutRead: remoteStdoutReadOurs,
+		remoteStdinRead:   remoteStdinRead,
+		remoteStdinWrite:  remoteStdinWriteOurs,
+		remoteStdoutRead:  remoteStdoutReadOurs,
+		remoteStdoutWrite: remoteStdoutWrite,
 	}
 	if termSize.Rows == 0 || termSize.Cols == 0 {
 		termSize.Rows = shellutil.DefaultTermRows
 		termSize.Cols = shellutil.DefaultTermCols
 	}
 	if termSize.Rows <= 0 || termSize.Cols <= 0 {
+		pipePty.Close()
+		_ = session.Close()
 		return nil, fmt.Errorf("invalid term size: %v", termSize)
 	}
 	session.Stdin = remoteStdinRead
@@ -477,6 +523,7 @@ func StartRemoteShellProc(ctx context.Context, logCtx context.Context, termSize 
 	err = sessionWrap.Start()
 	if err != nil {
 		pipePty.Close()
+		_ = session.Close()
 		return nil, err
 	}
 	return &ShellProc{Cmd: sessionWrap, ConnName: conn.GetName(), CloseOnce: &sync.Once{}, DoneCh: make(chan any)}, nil

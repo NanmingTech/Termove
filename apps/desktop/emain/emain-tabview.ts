@@ -14,10 +14,12 @@ import { getGlobalIsQuitting, setWasActive } from "./emain-activity";
 import { emainText } from "./emain-i18n";
 import { getElectronAppBasePath, isDevVite, unamePlatform } from "./emain-platform";
 import {
+    attachWebviewSecurityHandler,
     decreaseZoomLevel,
     handleCtrlShiftFocus,
     handleCtrlShiftState,
     increaseZoomLevel,
+    isSafeExternalUrl,
     resetZoomLevel,
     shFrameNavHandler,
     shNavHandler,
@@ -389,6 +391,10 @@ function createConfiguredTabView(fullConfig: FullConfigType): TermoveTabView {
     });
     tabView.webContents.on("will-navigate", shNavHandler);
     tabView.webContents.on("will-frame-navigate", shFrameNavHandler);
+    attachWebviewSecurityHandler(
+        tabView.webContents,
+        path.join(getElectronAppBasePath(), "preload", "preload-webview.cjs")
+    );
     tabView.webContents.on("did-attach-webview", (_event, wc) => {
         wc.setWindowOpenHandler((details) => {
             if (wc == null || wc.isDestroyed() || tabView.webContents == null || tabView.webContents.isDestroyed()) {
@@ -421,7 +427,7 @@ function createConfiguredTabView(fullConfig: FullConfigType): TermoveTabView {
         }
     });
     tabView.webContents.setWindowOpenHandler(({ url }) => {
-        if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("file://")) {
+        if (isSafeExternalUrl(url)) {
             console.log("openExternal fallback", url);
             shell.openExternal(url);
         }

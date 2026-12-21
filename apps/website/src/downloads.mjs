@@ -14,16 +14,17 @@ export const releases = `https://github.com/${repository}/releases`;
 export const sourceArchive = `${releases}/download/${tag}/Termove-Android-source.tar.gz`;
 export const desktopNotices = `${releases}/download/${tag}/Termove-desktop-notices.zip`;
 const legacyTag = 'v0.14.17';
+// Published assets are immutable. Future releases ship one APK.
+const dualApkTags = new Set([legacyTag, 'v0.1.0', 'v0.1.1', 'v0.2.0', 'v0.3.0', 'v0.4.0', 'v0.4.1']);
+const androidApk = 'Termove-Android-arm64.apk';
 
-export function downloadGroups(domestic, release = tag) {
+export function downloadGroups(release = tag) {
   const version = release.slice(1);
-  const android = [['domesticApk', 'Termove-domestic-debug.apk']];
-  if (!domestic) android.unshift(['internationalApk', 'Termove-international-debug.apk']);
   const windows = [['x64 · EXE', `Termove-win32-x64-${version}.exe`]];
   const msi = `Termove-win32-x64-${version}.msi`;
   if (release === tag || windowsChecksums[msi]) windows.push(['x64 · MSI', msi]);
   return [
-    ['android', android],
+    ['android', [['androidApk', androidApk]]],
     ['macOS', [['Apple Silicon · DMG', `Termove-darwin-arm64-${version}.dmg`], ['Intel · DMG', `Termove-darwin-x64-${version}.dmg`]]],
     ['Windows', windows],
     ['Linux', [['x86_64 · AppImage', `termove-linux-x86_64-${version}.AppImage`], ['amd64 · DEB', `termove-linux-amd64-${version}.deb`]]],
@@ -36,22 +37,28 @@ export function downloadPath(domestic, language, filename, release = tag) {
 
 // v0.14.17 is immutable. Pages advertise stable routes while GitHub keeps the published filenames.
 export function releaseFilename(name, release = tag) {
+  if (name === androidApk && dualApkTags.has(release)) name = 'Termove-international-debug.apk';
   if (release !== legacyTag) return name;
   return name.replace(/^Termove-/, 'TermBay-').replace(/^termove-/, 'termbay-');
 }
 
 export const routes = new Map();
-for (const release of [legacyTag, 'v0.1.0', ...Array.from(statisticsVersions, version => 'v' + version)]) {
+for (const release of new Set([...dualApkTags, ...Array.from(statisticsVersions, version => 'v' + version)])) {
   for (const domestic of [false, true]) {
+    const names = downloadGroups(release).flatMap(([, links]) => links.map(([, filename]) => filename));
+    if (dualApkTags.has(release)) {
+      names.push('Termove-domestic-debug.apk');
+      if (!domestic) names.push('Termove-international-debug.apk');
+    }
     for (const language of ['en', 'zh']) {
-      for (const [, links] of downloadGroups(domestic, release)) {
-        for (const [, filename] of links) {
-          const asset = releaseFilename(filename, release);
-          const route = {
-            site: domestic ? 'termove-cn' : 'termove',
-            destination: `${releases}/download/${release}/${asset}`,
-          };
-          routes.set(downloadPath(domestic, language, filename, release), route);
+      for (const filename of names) {
+        const asset = releaseFilename(filename, release);
+        const route = {
+          site: domestic ? 'termove-cn' : 'termove',
+          destination: `${releases}/download/${release}/${asset}`,
+        };
+        routes.set(downloadPath(domestic, language, filename, release), route);
+        if (release === legacyTag && filename !== androidApk) {
           routes.set(downloadPath(domestic, language, asset, release), route);
         }
       }

@@ -26,10 +26,10 @@ internal fun RuntimeLicenses(close: () -> Unit) {
     LaunchedEffect(Unit) {
         paths = withContext(Dispatchers.IO) {
             fun collect(path: String): List<String> {
-                val children = assets.list(path).orEmpty()
+                val children = assets.list(path).orEmpty().sorted()
                 return if (children.isEmpty()) listOf(path) else children.flatMap { collect("$path/$it") }
             }
-            collect("runtime/licenses")
+            (collect("licenses") + collect("runtime/licenses")).filter { it != "licenses" && it != "runtime/licenses" }
         }
     }
     LaunchedEffect(selected) {
@@ -41,7 +41,7 @@ internal fun RuntimeLicenses(close: () -> Unit) {
     val back = { if (selected != null) selected = null else close() }
     FullPage(selected?.substringAfterLast('/') ?: uiResources.getString(R.string.mobile_open_source_licenses), back) {
         if (selected == null) LazyColumn { items(paths) { path ->
-            TextButton(onClick = { selected = path }) { Text(path.removePrefix("runtime/licenses/")) }
+            TextButton(onClick = { selected = path }) { Text(path.removePrefix("runtime/licenses/").removePrefix("licenses/")) }
         } } else SelectionContainer { Text(body, Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) }
     }
 }

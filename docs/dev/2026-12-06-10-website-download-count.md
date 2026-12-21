@@ -60,7 +60,7 @@
 
 1. 在 `apps/website` 运行 `npm test`，再运行 `npm run preview`。打开 `http://127.0.0.1:4173/` 或 `http://127.0.0.1:4173/zh?utm_source=x`。另一个终端在同一目录运行 `npm run preview:domestic`，打开 `http://127.0.0.1:4174/domestic/` 或 `/domestic/zh`。
 2. 点击下载可开始获取 GitHub 上的安装包。只查目标时可运行 `curl -I http://127.0.0.1:4173/download/en/v0.14.17/TermBay-international-debug.apk`，检查 302 和 Location。改成不存在的文件名应返回 404。本地预览不写线上统计。
-3. 从仓库根目录执行 `node apps/website/scripts/downloads.mjs --days 7` 查人的点击，加 `--bots` 查看爬虫。命令复用 `tools/visits.py` 的只读令牌，按 UTC 日期、安装包、来源、国家展示，再列出当前 GitHub Release 的累计数。两种口径与推广链接用法见 [官网 README](../../apps/website/README.md#下载点击报表)。
+3. 从仓库根目录执行 `node apps/website/scripts/downloads.mjs --days 7` 查人的点击，加 `--bots` 查看爬虫。命令复用 `tools/visits.py` 的只读令牌，按 UTC 日期、安装包、来源、国家展示，再列出当前 GitHub Release 的累计数。两种口径与推广链接用法见 [官网 README](../../apps/website/README.md#页面、发现文件与下载报表)。
 
 ### 已验证与待验项
 

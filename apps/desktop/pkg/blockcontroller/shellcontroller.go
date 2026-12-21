@@ -65,8 +65,9 @@ type ShellController struct {
 	VersionTs      utilds.VersionTs
 
 	// for shell/cmd
-	ShellProc    *shellexec.ShellProc
-	ShellInputCh chan *BlockInputUnion
+	ShellProc       *shellexec.ShellProc
+	ShellInputCh    chan *BlockInputUnion
+	PendingTermSize *waveobj.TermSize
 }
 
 const ShellInputBufferSize = 64
@@ -88,6 +89,12 @@ func MakeShellController(tabId string, blockId string, controllerType string, co
 // Implement Controller interface methods
 
 func (sc *ShellController) Start(ctx context.Context, blockMeta waveobj.MetaMapType, rtOpts *waveobj.RuntimeOpts, force bool) error {
+	if rtOpts != nil && rtOpts.TermSize.Rows > 0 && rtOpts.TermSize.Cols > 0 {
+		sizeCopy := rtOpts.TermSize
+		sc.WithLock(func() {
+			sc.PendingTermSize = &sizeCopy
+		})
+	}
 	// Get the block data
 	blockData, err := wstore.DBMustGet[*waveobj.Block](ctx, sc.BlockId)
 	if err != nil {
@@ -566,11 +573,17 @@ func (bc *ShellController) setupAndStartShellProcess(logCtx context.Context, rc 
 	} else {
 		return nil, fmt.Errorf("unknown connection type for conn %q: %s", remoteName, connUnion.ConnType)
 	}
+	var pendingSize *waveobj.TermSize
 	bc.UpdateControllerAndSendUpdate(func() bool {
 		bc.ShellProc = shellProc
 		bc.ProcStatus = Status_Running
+		pendingSize = bc.PendingTermSize
+		bc.PendingTermSize = nil
 		return true
 	})
+	if pendingSize != nil && (pendingSize.Rows != rc.TermSize.Rows || pendingSize.Cols != rc.TermSize.Cols) {
+		_ = shellProc.Cmd.SetSize(pendingSize.Rows, pendingSize.Cols)
+	}
 	return shellProc, nil
 }
 

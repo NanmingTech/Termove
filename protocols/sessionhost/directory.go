@@ -43,7 +43,9 @@ func (s *Server) workspaceDirectory() string {
 	cachedAt := s.cachedCwdAt
 	s.lock.Unlock()
 	if path != "" {
-		return path
+		if info, err := os.Stat(path); err == nil && info.IsDir() {
+			return path
+		}
 	}
 	if s.callbacks.Directory == nil {
 		return ""

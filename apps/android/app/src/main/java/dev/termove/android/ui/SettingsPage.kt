@@ -3,12 +3,17 @@ package dev.termove.android.ui
 import androidx.compose.ui.res.stringResource
 import dev.termove.android.R
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
+import dev.termove.android.BuildConfig
 import dev.termove.android.UsageStats
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -17,15 +22,17 @@ import dev.termove.android.terminal.TerminalWorkspace
 @Composable
 internal fun SettingsPage(workspace: TerminalWorkspace, onAccounts: () -> Unit, onModels: () -> Unit, onClose: () -> Unit) {
     val uiResources = androidx.compose.ui.platform.LocalContext.current.resources
-    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     val ctx = LocalContext.current
-    var usageEnabled by remember { mutableStateOf(UsageStats.enabled(ctx)) }
     var languages by remember { mutableStateOf(false) }
     val language = dev.termove.android.AppLanguage.selection(ctx)
-    var licenses by remember { mutableStateOf(false) }
-    if (licenses) { RuntimeLicenses { licenses = false }; return }
+    val scroll = rememberScrollState()
+    var about by rememberSaveable { mutableStateOf(false) }
+    if (about) {
+        AboutPage { about = false }
+        return
+    }
     FullPage(stringResource(R.string.mobile_settings_and_runtime), onClose) {
-        Column(Modifier.verticalScroll(rememberScrollState())) {
+        Column(Modifier.verticalScroll(scroll)) {
             Box {
                 QuietButton(onClick = { languages = true }) { Text("Language · 语言 · " + when (language) { "en" -> "English"; "system" -> stringResource(R.string.mobile_system_language); else -> "简体中文" }) }
                 DropdownMenu(languages, { languages = false }) {
@@ -51,14 +58,70 @@ internal fun SettingsPage(workspace: TerminalWorkspace, onAccounts: () -> Unit, 
             ListItem(headlineContent={ Text(stringResource(R.string.mobile_runtime_environment)) }, supportingContent={ Text("Bash · Git · ripgrep · curl · Python 3.14 · pip") }, leadingContent={ TermoveIcon("terminal") })
             ListItem(headlineContent={ Text(stringResource(R.string.mobile_installed_packages)) }, supportingContent={ Text(workspace.runtime.installedPackages() + "\n终端输入 pkg search 查看可装工具；pkg reset --yes 全部清掉") }, leadingContent={ TermoveIcon("terminal") })
             ListItem(headlineContent={ Text(stringResource(R.string.mobile_local_files)) }, supportingContent={ Text("~") }, leadingContent={ TermoveIcon("folder") })
-            Text("剩余空间 ${android.text.format.Formatter.formatShortFileSize(ctx, workspace.runtime.home.usableSpace)}。可选工具仅支持 Android 用户 0；下载中断后重新执行同一条 pkg install 命令。")
-            SectionLabel(stringResource(R.string.mobile_about))
-            Text(if (dev.termove.android.BuildConfig.PUBLISHED_BUILD) uiResources.getString(R.string.mobile_on_first_open_the_published_app_sends_its_version_platform) else uiResources.getString(R.string.mobile_development_builds_do_not_send_first_open_or_usage_statistics))
-            ListItem(headlineContent={ Text(stringResource(R.string.mobile_usage_statistics)) }, supportingContent={ Text(stringResource(R.string.mobile_send_feature_counts_and_usage_time_to_nanming_tech)) },
-                trailingContent={ Switch(enabled=dev.termove.android.BuildConfig.PUBLISHED_BUILD, checked=usageEnabled, onCheckedChange={ UsageStats.enable(ctx, it); usageEnabled=it }) })
-            QuietButton(onClick = { uriHandler.openUri("https://termove.nanmingtech.com/zh#privacy") }) { Text(stringResource(R.string.mobile_privacy_policy)) }
-            ListItem(headlineContent={ Text("Termove ${dev.termove.android.BuildConfig.VERSION_NAME} · " + if (dev.termove.android.BuildConfig.BUNDLED_AGENTS) uiResources.getString(R.string.mobile_international) else uiResources.getString(R.string.mobile_mainland_china)) }, supportingContent={ Text(stringResource(R.string.mobile_nanming_tech)) })
-            ServiceRow(stringResource(R.string.mobile_open_source_licenses), uiResources.getString(R.string.mobile_termux_terminal_components_and_runtime_software), uiResources.getString(R.string.mobile_view_licenses), onClick={ licenses = true })
+            Text("剩余空间 ${android.text.format.Formatter.formatShortFileSize(ctx, workspace.runtime.home.usableSpace)}。可选工具仅支持 Android 用户 0；下载中断后重新执行同一条 pkg install 命令。",
+                Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            HorizontalDivider()
+            ListItem(
+                modifier = Modifier.clickable { about = true },
+                headlineContent = { Text(stringResource(R.string.mobile_about)) },
+                leadingContent = { TermoveIcon("help") },
+                trailingContent = { TermoveIcon("up", modifier = Modifier.rotate(90f)) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun AboutPage(onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    val uriHandler = LocalUriHandler.current
+    val scroll = rememberScrollState()
+    var usageEnabled by remember { mutableStateOf(UsageStats.enabled(ctx)) }
+    var licenses by rememberSaveable { mutableStateOf(false) }
+    if (licenses) {
+        RuntimeLicenses { licenses = false }
+        return
+    }
+    FullPage(stringResource(R.string.mobile_about), onClose) {
+        Column(Modifier.verticalScroll(scroll)) {
+            ListItem(
+                headlineContent = { Text("Termove ${BuildConfig.VERSION_NAME}") },
+                supportingContent = { Text(stringResource(R.string.mobile_nanming_tech)) },
+            )
+            Text(
+                stringResource(if (BuildConfig.PUBLISHED_BUILD) R.string.mobile_on_first_open_the_published_app_sends_its_version_platform
+                    else R.string.mobile_development_builds_do_not_send_first_open_or_usage_statistics),
+                Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.mobile_usage_statistics)) },
+                supportingContent = { Text(stringResource(R.string.mobile_send_feature_counts_and_usage_time_to_nanming_tech)) },
+                trailingContent = {
+                    Switch(enabled = BuildConfig.PUBLISHED_BUILD, checked = usageEnabled, onCheckedChange = {
+                        UsageStats.enable(ctx, it)
+                        usageEnabled = it
+                    })
+                },
+            )
+            val isEn = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]?.language == "en"
+            val privacyUrl = buildString {
+                append("https://termove.nanmingtech.com")
+                if (!BuildConfig.BUNDLED_AGENTS) append("/domestic")
+                append(if (isEn) "/#privacy" else "/zh#privacy")
+            }
+            ListItem(
+                modifier = Modifier.clickable { uriHandler.openUri(privacyUrl) },
+                headlineContent = { Text(stringResource(R.string.mobile_privacy_policy)) },
+                trailingContent = { TermoveIcon("up", modifier = Modifier.rotate(90f)) },
+            )
+            HorizontalDivider()
+            ServiceRow(
+                stringResource(R.string.mobile_open_source_licenses),
+                stringResource(R.string.mobile_termux_terminal_components_and_runtime_software),
+                stringResource(R.string.mobile_view_licenses),
+                icon = "file",
+                onClick = { licenses = true },
+            )
         }
     }
 }

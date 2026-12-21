@@ -5,7 +5,7 @@ const fields = ['install', 'day', 'platform', 'version', 'edition', 'metric', 'v
 
 export async function receiveUsage(request, env) {
   if (request.method !== 'POST') return new Response(null, {status:405, headers:{Allow:'POST'}});
-  if (request.headers.get('Content-Type')?.split(';')[0] !== 'application/json') return new Response(null, {status:415});
+  if (request.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase() !== 'application/json') return new Response(null, {status:415});
   const reader = request.body?.getReader();
   if (!reader) return new Response(null, {status:400});
   const buffer = new Uint8Array(512);

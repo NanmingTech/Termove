@@ -4,13 +4,13 @@
 import { migrateEncryptedSettings } from "./keyringmigration";
 import { RpcApi } from "@/app/store/wshclientapi";
 import * as electron from "electron";
-import { focusedBuilderWindow, getAllBuilderWindows } from "emain/emain-builder";
+import { focusedBuilderWindow, getAllBuilderWindows, getBuilderWindowByWebContentsId } from "emain/emain-builder";
 import { globalEvents } from "emain/emain-events";
 import { sprintf } from "sprintf-js";
 import * as services from "../frontend/app/store/services";
 import { initElectronWshrpc, shutdownWshrpc } from "../frontend/app/store/wshrpcutil-base";
 import { fireAndForget } from "../frontend/util/util";
-import { AuthKey, configureAuthKeyRequestInjection } from "./authkey";
+import { AuthKey, configureAuthKeyRequestInjection, setTrustedRendererWebContentsChecker } from "./authkey";
 import {
     getActivityState,
     getAndClearTermCommandsDurable,
@@ -41,7 +41,12 @@ import {
     unameArch,
     unamePlatform,
 } from "./emain-platform";
-import { disposeUnusedPrewarmedTabView, prewarmPrimaryTabView, setMaxTabCacheSize } from "./emain-tabview";
+import {
+    disposeUnusedPrewarmedTabView,
+    getTermoveTabViewByWebContentsId,
+    prewarmPrimaryTabView,
+    setMaxTabCacheSize,
+} from "./emain-tabview";
 import { getIsTermoveSrvDead, getTermoveSrvProc, getTermoveSrvReady, runTermoveSrv } from "./emain-wavesrv";
 import {
     anyTermoveWindowHasActiveTransfersSync,
@@ -443,6 +448,9 @@ async function appMain() {
         console.log("second-instance event, argv:", argv, "workingDirectory:", workingDirectory);
         fireAndForget(createNewTermoveWindow);
     });
+    setTrustedRendererWebContentsChecker(
+        (wcId) => getTermoveTabViewByWebContentsId(wcId) != null || getBuilderWindowByWebContentsId(wcId) != null
+    );
     let ipcInitialized = false;
     const ensureIpcReady = () => {
         if (!ipcInitialized) {

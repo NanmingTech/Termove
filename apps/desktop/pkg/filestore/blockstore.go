@@ -262,12 +262,19 @@ func (s *FileStore) WriteAt(ctx context.Context, zoneId string, name string, off
 }
 
 func (s *FileStore) AppendData(ctx context.Context, zoneId string, name string, data []byte) error {
-	return withLock(s, zoneId, name, func(entry *CacheEntry) error {
+	_, err := s.AppendDataWithOffset(ctx, zoneId, name, data)
+	return err
+}
+
+func (s *FileStore) AppendDataWithOffset(ctx context.Context, zoneId string, name string, data []byte) (int64, error) {
+	var startOffset int64
+	err := withLock(s, zoneId, name, func(entry *CacheEntry) error {
 		err := entry.loadFileIntoCache(ctx)
 		if err != nil {
 			return err
 		}
-		partMap := entry.File.computePartMap(entry.File.Size, int64(len(data)))
+		startOffset = entry.File.Size
+		partMap := entry.File.computePartMap(startOffset, int64(len(data)))
 		incompleteParts := incompletePartsFromMap(partMap)
 		if len(incompleteParts) > 0 {
 			err = entry.loadDataPartsIntoCache(ctx, incompleteParts)
@@ -275,9 +282,10 @@ func (s *FileStore) AppendData(ctx context.Context, zoneId string, name string, 
 				return err
 			}
 		}
-		entry.writeAt(entry.File.Size, data, false)
+		entry.writeAt(startOffset, data, false)
 		return nil
 	})
+	return startOffset, err
 }
 
 func metaIncrement(file *TermoveFile, key string, amount int) int {

@@ -4,6 +4,7 @@
 const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
+const zlib = require("node:zlib");
 
 function packageVersion(version) {
     // Store reserves the fourth field and rejects a zero major. Offset every major to preserve ordering.
@@ -42,6 +43,14 @@ async function build() {
         `resources/app.asar.unpacked/dist/bin/wsh-${version}-windows.x64.exe`,
     ]) {
         if (!fs.statSync(path.join(dir, file)).size) throw new Error("Empty " + file);
+    }
+    const unpackedBinDir = path.join(dir, "resources/app.asar.unpacked/dist/bin");
+    for (const name of fs.readdirSync(unpackedBinDir)) {
+        if (/^wsh-.*-windows\..+\.exe$/i.test(name) && !name.toLowerCase().endsWith("-windows.x64.exe")) {
+            const rawPath = path.join(unpackedBinDir, name);
+            fs.writeFileSync(rawPath + ".gz", zlib.gzipSync(fs.readFileSync(rawPath), { level: 9 }));
+            fs.rmSync(rawPath, { force: true });
+        }
     }
     fs.rmSync(path.join(dir, "resources/app-update.yml"), { force: true });
     fs.writeFileSync(path.join(dir, "AppxManifest.xml"), template.replace("@VERSION@", identity));

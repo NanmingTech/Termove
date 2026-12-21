@@ -61,13 +61,19 @@ var WebSocketUpgrader = websocket.Upgrader{
 	ReadBufferSize:   4 * 1024,
 	WriteBufferSize:  32 * 1024,
 	HandshakeTimeout: 1 * time.Second,
-	CheckOrigin:      func(r *http.Request) bool { return true },
+	CheckOrigin: func(r *http.Request) bool {
+		return isAllowedLocalOrigin(r.Header.Get("Origin"))
+	},
 }
 
 func HandleWs(w http.ResponseWriter, r *http.Request) {
+	if !isAllowedLocalOrigin(r.Header.Get("Origin")) {
+		http.Error(w, "disallowed origin", http.StatusForbidden)
+		return
+	}
 	err := HandleWsInternal(w, r)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		log.Printf("[websocket] connection error: %v\n", err)
 	}
 }
 
@@ -253,6 +259,7 @@ func unregisterConn(wsConnId string, stableId string) {
 func HandleWsInternal(w http.ResponseWriter, r *http.Request) error {
 	stableId := r.URL.Query().Get("stableid")
 	if stableId == "" {
+		http.Error(w, "stableid is required", http.StatusBadRequest)
 		return fmt.Errorf("stableid is required")
 	}
 	err := authkey.ValidateIncomingRequest(r)

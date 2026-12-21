@@ -21,11 +21,18 @@ class RelaySessionController(
     context: Context,
     private val onClearFilesState: () -> Unit = {},
 ) {
-    private val profiles = RelayProfiles(context.applicationContext)
+    private val appContext = context.applicationContext
+    private val profiles = RelayProfiles(appContext)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val epoch = AtomicLong()
     private val main = Handler(Looper.getMainLooper())
     private var lastAppliedSeedNonce = 0
+
+    private fun tr(en: String, zh: String): String {
+        val lang = dev.termove.android.AppLanguage.selection(appContext)
+        val useEn = lang == "en" || (lang == "system" && appContext.resources.configuration.locales[0]?.language == "en")
+        return if (useEn) en else zh
+    }
 
     var addresses by mutableStateOf(profiles.addresses())
     var address by mutableStateOf("")
@@ -59,7 +66,7 @@ class RelaySessionController(
         lastAppliedSeedNonce = seedNonce
         runCatching { RelayAddress.parse(seed) }
             .onSuccess { reset(it.origin, it.task) }
-            .onFailure { message = it.message ?: "无效的中继链接" }
+            .onFailure { message = it.message ?: tr("Invalid relay link", "无效的中继链接") }
     }
 
     fun openPastePreview(value: String) {
@@ -185,7 +192,7 @@ class RelaySessionController(
         val version = epoch.incrementAndGet()
         var attached = false
         busy = true
-        message = "正在接管…"
+        message = tr("Taking control…", "正在接管…")
         val listener =
             object : WebSocketListener() {
                 override fun onMessage(webSocket: WebSocket, text: String) {
@@ -202,11 +209,11 @@ class RelaySessionController(
                                 attached = true
                                 busy = false
                                 frame = event.optString("data")
-                                message = "已接管"
+                                message = tr("In control", "已接管")
                             }
                             "ended" -> {
                                 detach()
-                                message = "任务已结束。"
+                                message = tr("Session ended.", "任务已结束。")
                             }
                         }
                     }
@@ -218,8 +225,9 @@ class RelaySessionController(
                             detach()
                             preview = null
                             message =
-                                if (response?.code == 401) "设备凭据无效或已撤销"
-                                else if (attached) "连接已断开，请刷新核对网络和授权。" else "无法接管，请检查主机连接及设备授权。"
+                                if (response?.code == 401) tr("Device credential invalid or revoked", "设备凭据无效或已撤销")
+                                else if (attached) tr("Disconnected. Refresh to check network and authorization.", "连接已断开，请刷新核对网络和授权。")
+                                else tr("Unable to take control. Check host connection and device authorization.", "无法接管，请检查主机连接及设备授权。")
                         }
                     }
                 }
@@ -229,7 +237,11 @@ class RelaySessionController(
                         if (epoch.get() == version) {
                             detach()
                             preview = null
-                            message = "已断开，请刷新核对当前控制设备和授权。"
+                            message = when (code) {
+                                4001 -> tr("Device credential revoked by host.", "设备凭据已被主机撤销。")
+                                4002 -> tr("Another device took over this session.", "另一台设备已接管该会话。")
+                                else -> tr("Disconnected. Refresh to check the current controller and authorization.", "已断开，请刷新核对当前控制设备和授权。")
+                            }
                         }
                     }
                 }
@@ -249,11 +261,11 @@ class RelaySessionController(
 
     fun send(value: String) {
         if (value.toByteArray(Charsets.UTF_8).size > 32768) {
-            message = "输入过长"
+            message = tr("Input is too long", "输入过长")
             return
         }
         if (socket?.send(JSONObject().put("op", "input").put("data", value).toString()) != true) {
-            message = "未能发送输入。"
+            message = tr("Failed to send input.", "未能发送输入。")
         }
     }
 

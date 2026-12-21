@@ -61,22 +61,26 @@ class NavigationIntegrationTest {
         return value!!
     }
     private fun openDrawer() { click("打开导航抽屉"); await("Drawer not open") { visible("会话") } }
-    private fun swipeOpenDrawer() {
+    private fun swipe(fromX: Float, toX: Float, fromY: Float = 0.4f, toY: Float = fromY) {
         val display = instrumentation.targetContext.resources.displayMetrics
         val start = SystemClock.uptimeMillis()
-        val y = display.heightPixels * 0.4f // Includes the horizontally scrolling breadcrumb area.
-        fun touch(action: Int, x: Float) {
-            val event = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, x, y, 0)
-            event.source = InputDevice.SOURCE_TOUCHSCREEN
+        fun touch(action: Int, fraction: Float) {
+            val x = display.widthPixels * (fromX + (toX - fromX) * fraction)
+            val y = display.heightPixels * (fromY + (toY - fromY) * fraction)
+            // The short obtain() overload reports TOOL_TYPE_UNKNOWN even for a touchscreen.
+            val finger = MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_FINGER }
+            val point = MotionEvent.PointerCoords().apply { this.x = x; this.y = y; pressure = 1f; size = 1f }
+            val event = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, 1, arrayOf(finger),
+                arrayOf(point), 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0)
             try { assertTrue(instrumentation.uiAutomation.injectInputEvent(event, true)) } finally { event.recycle() }
         }
-        touch(MotionEvent.ACTION_DOWN, 3 * display.density)
+        touch(MotionEvent.ACTION_DOWN, 0f)
         for (step in 1..12) {
             SystemClock.sleep(20)
-            touch(MotionEvent.ACTION_MOVE, 3 * display.density + display.widthPixels * 0.65f * step / 12)
+            touch(MotionEvent.ACTION_MOVE, step / 12f)
         }
-        touch(MotionEvent.ACTION_UP, display.widthPixels * 0.7f)
-        await("Left edge did not open drawer") { visible("会话") }
+        touch(MotionEvent.ACTION_UP, 1f)
+        settleUi()
     }
     private fun settleUi() {
         instrumentation.waitForIdleSync()
@@ -251,6 +255,55 @@ class NavigationIntegrationTest {
         }
     }
 
+    @Test fun terminalSwipeOpensDrawerAwayFromEdgeAndPreservesSession() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            val workspace = workspace(scenario)
+            val previous = main { workspace.selected }
+            val session = main { workspace.create() }
+            try {
+                await("Shell not ready") { main { session.promptReady } && visible("打开导航抽屉") }
+                swipe(0.25f, 0.48f, 0.25f, 0.60f)
+                assertFalse("Vertical scroll opened drawer", visible("会话"))
+                swipe(0.42f, 0.47f)
+                assertFalse("Short drag opened drawer", visible("会话"))
+                swipe(0.42f, 0.85f, 0.38f, 0.41f)
+                await("Swipe in terminal did not open drawer") { visible("会话") }
+                swipe(0.68f, 0.05f)
+                await("Swipe left did not close drawer") { !visible("会话") }
+                swipe(0.12f, 0.64f)
+                await("Swipe from left did not open drawer") { visible("会话") }
+                closeDrawer(scenario)
+                assertSame(session, main { workspace.selected })
+            } finally {
+                main { workspace.close(session); previous?.let(workspace::select) }
+            }
+        }
+    }
+
+    @Test fun aboutGroupsPrivacyVersionAndLicensesUnderSettings() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            workspace(scenario)
+            openDrawer()
+            click("设置与运行环境")
+            await("Settings missing") { visible("账号") }
+            scrollDownTo("关于", ::nodes)
+            assertFalse(visible("隐私政策") || visible("使用统计") || visible("查看许可证"))
+            click("关于")
+            await("Missing plain app version") { visible("Termove ${BuildConfig.VERSION_NAME}") }
+            assertTrue(visible("南溟科技 · Nanming Tech"))
+            assertFalse(nodes().any { it.text?.contains("国际版") == true || it.text?.contains("国内版") == true })
+            assertTrue(visible("使用统计") && visible("隐私政策"))
+            scrollDownTo("查看许可证", ::nodes)
+            click("查看许可证")
+            await("Licenses missing") { visible("开源许可") && !visible("查看许可证") }
+            click("返回上一级")
+            await("Did not return to About") { visible("查看许可证") && visible("关于") }
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+            await("Did not return to Settings") { visible("设置与运行环境") && visible("关于") }
+            click("完成")
+        }
+    }
+
     @Test fun fileFirstNavigationPreservesShellsAndCloseConfirmation() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             val workspace = workspace(scenario)
@@ -267,7 +320,9 @@ class NavigationIntegrationTest {
                 main { workspace.files.openLocal(fixture) }
                 await("Directory missing") { main { !workspace.files.loading && workspace.files.current?.file == fixture.canonicalFile } }
                 assertEquals(cwd, main { session.cwd })
-                swipeOpenDrawer()
+                val display = instrumentation.targetContext.resources.displayMetrics
+                swipe(3 * display.density / display.widthPixels, 0.7f)
+                await("Left edge did not open drawer") { visible("会话") }
                 val texts = nodes().mapNotNull { it.text?.toString() }
                 assertTrue(texts.indexOf("文件") < texts.indexOf("会话"))
                 closeDrawer(scenario)

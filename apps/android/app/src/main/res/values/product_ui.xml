@@ -152,7 +152,7 @@
     <string name="mobile_python_and_optional_tools">Python 与可选工具</string>
     <string name="mobile_run_python3_script_py_or_pip_install_requests_use">运行 python3 script.py 或 pip install requests。用 pkg search 查找、pkg list 列出、pkg install ssh 安装、pkg uninstall ssh 移除。NumPy 用 pkg install numpy；下载失败可重试同一条命令。</string>
     <string name="mobile_keyboard_and_gestures">键盘与手势</string>
-    <string name="mobile_long_press_to_copy_pinch_to_change_text_size">长按复制，双指调整字号。Ctrl 作用于下一个按键，^C 中断命令，Paste 预览粘贴，Keys 打开键盘。左边缘滑动打开导航。</string>
+    <string name="mobile_long_press_to_copy_pinch_to_change_text_size">长按复制，双指调整字号。Ctrl 作用于下一个按键，^C 中断命令，Paste 预览粘贴，Keys 打开键盘。在终端向右滑动或点左上角菜单打开导航。</string>
     <string name="mobile_ask_ai">问 AI</string>
     <string name="mobile_configure_your_model_in_accounts_ask_ai_from_the">在账号页配置模型。终端底部打开“问 AI，写命令”；报错后点“让 AI 看看”。可先检查发送的上下文，生成命令可编辑，确认后只在原终端执行一次。</string>
     <string name="mobile_preview_and_save">预览与保存</string>
@@ -289,8 +289,6 @@
     <string name="mobile_no_trailing_newline">末尾无换行</string>
     <string name="mobile_on_first_open_the_published_app_sends_its_version_platform">首次新安装会向南溟科技发送版本、平台和发行版，以统计首次打开次数。下方开关仅控制日常使用统计。</string>
     <string name="mobile_development_builds_do_not_send_first_open_or_usage_statistics">开发版不会发送首开计数或日常使用统计。</string>
-    <string name="mobile_international">国际版</string>
-    <string name="mobile_mainland_china">国内版</string>
     <string name="mobile_termux_terminal_components_and_runtime_software">Termux 终端组件与运行时软件</string>
     <string name="mobile_using_termove">使用 Termove</string>
     <string name="mobile_unable_to_open_license">无法打开许可证</string>

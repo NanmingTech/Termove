@@ -887,7 +887,7 @@ export async function cancelAndCleanupAllWindowsTransfers(): Promise<void> {
 export async function createWindowForWorkspace(workspaceId: string) {
     const newWin = await WindowService.CreateWindow(null, workspaceId);
     if (!newWin) {
-        console.log("error creating new window", this.waveWindowId);
+        console.log("error creating new window for workspace", workspaceId);
     }
     const newBwin = await createBrowserWindow(newWin, await RpcApi.GetFullConfigCommand(ElectronWshClient), {
         unamePlatform,
@@ -1034,7 +1034,7 @@ ipcMain.on("delete-workspace", (event, workspaceId) => {
 
         const _workspaceHasWindow = !!workspaceList.find((wse) => wse.workspaceid === workspaceId)?.windowid;
 
-        const choice = dialog.showMessageBoxSync(this, {
+        const choice = dialog.showMessageBoxSync(ww, {
             type: "question",
             buttons: [emainText("Cancel", "取消"), emainText("Delete Workspace", "删除工作区")],
             title: emainText("Confirm", "确认"),

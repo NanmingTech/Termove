@@ -1,6 +1,6 @@
 # 测试和发布加上 Windows：Alienware 本地跑 Windows 检查，和 Mac mini 互相接管会话，发布同时覆盖 macOS 和 Windows
 
-- 状态：待实现
+- 状态：已取消（被 [2026-12-09-01](2026-12-09-01-local-release-packaging.md) 本地发布流程取代）
 - 日期：2026-12-08
 - 上一份：无（在 [2026-12-08-03](2026-12-08-03-local-tests-only.md) 验收之后做，改的是同一批说明）
 - 涉及：开发流程说明、需求模板、发布说明、桌面端（macOS、Windows）；不改安卓和官网

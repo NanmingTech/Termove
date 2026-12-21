@@ -450,4 +450,164 @@ class FilesIntegrationTest {
             hostRoot.deleteRecursively()
         }
     }
+
+    @Test
+    fun missingRemoteFilePreservesDraftForRetrySaveAsAndExplicitDiscard() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val originalLanguage = AppLanguage.selection(context)
+        val root = File(context.cacheDir, "files-missing-draft-" + UUID.randomUUID().toString()).apply { mkdirs() }
+        val notesFile = File(root, "notes.txt")
+        val savedDraftText = "Preserved draft across notfound"
+        val draftJson =
+            JSONObject()
+                .put("dir", root.path)
+                .put("showHidden", false)
+                .put("path", notesFile.path)
+                .put("text", savedDraftText)
+                .put("expectedSha256", "")
+                .toString()
+        val stateKey = "local||true|${root.path}"
+
+        try {
+            AppLanguage.select(context, "zh")
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                var ws: TerminalWorkspace? = null
+                val wsDeadline = SystemClock.elapsedRealtime() + 30_000
+                while (ws == null && SystemClock.elapsedRealtime() < wsDeadline) {
+                    scenario.onActivity { ws = it.workspace }
+                    if (ws == null) SystemClock.sleep(100)
+                }
+                val activeWs = checkNotNull(ws) { "Workspace did not initialize" }
+                activeWs.fileDrafts[stateKey] = draftJson
+
+                scenario.onActivity { activity ->
+                    activity.setContent {
+                        androidx.compose.runtime.key(1) {
+                            Box(Modifier.safeDrawingPadding()) {
+                                FilesWorkspace(activeWs, root.path)
+                            }
+                        }
+                    }
+                }
+
+                // 1. notes.txt does not exist yet: initial read gets notfound, draft must remain in WebView & workspace.
+                awaitScript(
+                    scenario,
+                    "document.querySelector('textarea.xfb-editor')?.value === '$savedDraftText' && document.body.textContent.includes('远端原文件当前不存在')"
+                )
+                assertTrue("Expected workspace.fileDrafts to preserve draft on notfound", activeWs.fileDrafts[stateKey]?.contains(savedDraftText) == true)
+
+                // 2. Restore original file and tap Refresh: recovers host file without losing draft, Save clears draft.
+                notesFile.writeText("restored original\n")
+                awaitScript(
+                    scenario,
+                    "(document.querySelector('button[aria-label=\"刷新\"]').click(), true)"
+                )
+                awaitScript(
+                    scenario,
+                    "document.querySelector('textarea.xfb-editor')?.value === '$savedDraftText' && !document.body.textContent.includes('远端原文件当前不存在')"
+                )
+                awaitScript(
+                    scenario,
+                    "(Array.from(document.querySelectorAll('.xfb-detailbar button')).find(b => b.textContent.trim() === '保存').click(), true)"
+                )
+                awaitScript(
+                    scenario,
+                    "document.querySelector('.xfb-code')?.textContent?.includes('$savedDraftText') === true"
+                )
+                assertEquals(savedDraftText, notesFile.readText())
+                assertNull("Draft should be cleared after successful save", activeWs.fileDrafts[stateKey])
+
+                // 3. When missing again, Save as saves under a new file name and clears draft.
+                notesFile.delete()
+                val secondDraft = "Saved via save-as"
+                activeWs.fileDrafts[stateKey] =
+                    JSONObject()
+                        .put("dir", root.path)
+                        .put("showHidden", false)
+                        .put("path", notesFile.path)
+                        .put("text", secondDraft)
+                        .put("expectedSha256", "")
+                        .toString()
+                scenario.onActivity { activity ->
+                    activity.setContent {
+                        androidx.compose.runtime.key(2) {
+                            Box(Modifier.safeDrawingPadding()) {
+                                FilesWorkspace(activeWs, root.path)
+                            }
+                        }
+                    }
+                }
+                awaitScript(
+                    scenario,
+                    "document.querySelector('textarea.xfb-editor')?.value === '$secondDraft' && document.body.textContent.includes('远端原文件当前不存在')"
+                )
+                awaitScript(
+                    scenario,
+                    "(Array.from(document.querySelectorAll('.xfb-banner button')).find(b => b.textContent.trim() === '另存为…').click(), true)"
+                )
+                awaitScript(
+                    scenario,
+                    """
+                    (() => {
+                      const input = document.querySelector('.xfb-sheet input')
+                      if (!input) return false
+                      input.value = 'notes-rescued.txt'
+                      input.dispatchEvent(new Event('input', { bubbles: true }))
+                      const ok = Array.from(document.querySelectorAll('.xfb-sheet button')).find(b => b.textContent.trim() === '另存为')
+                      if (!ok) return false
+                      ok.click()
+                      return true
+                    })()
+                    """.trimIndent()
+                )
+                awaitScript(
+                    scenario,
+                    "document.querySelector('.xfb-code')?.textContent?.includes('$secondDraft') === true"
+                )
+                assertEquals(secondDraft, File(root, "notes-rescued.txt").readText())
+                assertNull("Draft should be cleared after Save as succeeds", activeWs.fileDrafts[stateKey])
+
+                // 4. Explicit Discard confirmation clears draft; before confirmation draft remains.
+                val thirdDraft = "Discard after confirm"
+                activeWs.fileDrafts[stateKey] =
+                    JSONObject()
+                        .put("dir", root.path)
+                        .put("showHidden", false)
+                        .put("path", notesFile.path)
+                        .put("text", thirdDraft)
+                        .put("expectedSha256", "")
+                        .toString()
+                scenario.onActivity { activity ->
+                    activity.setContent {
+                        androidx.compose.runtime.key(3) {
+                            Box(Modifier.safeDrawingPadding()) {
+                                FilesWorkspace(activeWs, root.path)
+                            }
+                        }
+                    }
+                }
+                awaitScript(
+                    scenario,
+                    "document.querySelector('textarea.xfb-editor')?.value === '$thirdDraft' && document.body.textContent.includes('远端原文件当前不存在')"
+                )
+                awaitScript(
+                    scenario,
+                    "(Array.from(document.querySelectorAll('.xfb-banner button')).find(b => b.textContent.trim() === '放弃草稿').click(), true)"
+                )
+                awaitScript(
+                    scenario,
+                    "(Array.from(document.querySelectorAll('.xfb-sheet button')).find(b => b.textContent.trim() === '放弃草稿').click(), true)"
+                )
+                awaitScript(
+                    scenario,
+                    "!document.querySelector('textarea.xfb-editor')"
+                )
+                assertNull("Draft should be cleared after explicit discard confirmation", activeWs.fileDrafts[stateKey])
+            }
+        } finally {
+            AppLanguage.select(context, originalLanguage)
+            root.deleteRecursively()
+        }
+    }
 }

@@ -35,9 +35,9 @@ internal fun HostArchivePanel(hosts: List<RemoteConnection>, imported: List<Remo
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var exporting by rememberSaveable { mutableStateOf(imported.isEmpty()) }
-    var password by rememberSaveable { mutableStateOf("") }
+    var password by remember { mutableStateOf("") }
     var pickedList by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
-    var confirmation by rememberSaveable { mutableStateOf("") }
+    var confirmation by remember { mutableStateOf("") }
     var message by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val validIds = hosts.map { it.id }.toSet()

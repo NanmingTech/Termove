@@ -189,8 +189,10 @@ internal fun RemoteConnectionsPage(
                         Text(if (connection.sessionId.isBlank()) uiResources.getString(R.string.mobile_connect_and_list_sessions) else uiResources.getString(R.string.mobile_connect_and_preview_task))
                     }
                     if (connection.sessionId.isNotBlank()) Text(stringResource(R.string.mobile_task) + connection.sessionId, style = MaterialTheme.typography.bodySmall)
-                    Text(stringResource(R.string.mobile_codex_history_and_sign_in_belong_to_the_target), style = MaterialTheme.typography.bodySmall)
-                    QuietButton(onClick = { connect(connection, false, codexHistory = true) }, enabled = workspace.sessions.size < 8) { Text(stringResource(R.string.mobile_continue_a_codex_chat_on_this_host)) }
+                    if (dev.termove.android.BuildConfig.BUNDLED_AGENTS) {
+                        Text(stringResource(R.string.mobile_codex_history_and_sign_in_belong_to_the_target), style = MaterialTheme.typography.bodySmall)
+                        QuietButton(onClick = { connect(connection, false, codexHistory = true) }, enabled = workspace.sessions.size < 8) { Text(stringResource(R.string.mobile_continue_a_codex_chat_on_this_host)) }
+                    }
                     QuietButton(onClick = {
                         val share = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, SessionLink.encode(connection))
                         context.startActivity(Intent.createChooser(share, "分享 SSH 连接地址"))

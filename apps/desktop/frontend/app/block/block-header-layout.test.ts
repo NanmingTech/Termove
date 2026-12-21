@@ -29,7 +29,8 @@ describe("preview block header layout", () => {
         expect(css).toContain(".block.block-frame-default.block-view-preview");
         expect(css).toContain(".block-frame-default-header.block-frame-preview-header");
         expect(css).toContain("min-height: var(--preview-header-height)");
-        expect(css).toContain("max-height: var(--preview-header-height)");
+        expect(css).toContain("max-height: none");
+        expect(css).toContain("height: auto");
         expect(css).toContain("flex-wrap: wrap");
         expect(css).toContain("flex-basis: 100%");
         expect(css).toContain("order: 2");

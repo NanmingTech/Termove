@@ -104,8 +104,15 @@ func NormalizeWindowsPath(raw, home string) (string, error) {
 		}
 		return cleanWindowsDrivePath(baseDrive, strings.ReplaceAll(trimmed, "/", `\`)), nil
 	}
+	cleanedRel := cleanWindowsRel(strings.ReplaceAll(trimmed, "/", `\`))
+	if cleanedRel == ".." || strings.HasPrefix(cleanedRel, `..\`) {
+		return "", errors.New("invalid")
+	}
 	base := cleanWindowsAbs(home)
-	return cleanWindowsAbs(base + `\` + strings.ReplaceAll(trimmed, "/", `\`)), nil
+	if cleanedRel == "" {
+		return base, nil
+	}
+	return cleanWindowsAbs(base + `\` + cleanedRel), nil
 }
 
 func cleanWindowsRel(rel string) string {
@@ -211,9 +218,31 @@ func ResolvePathForOS(raw, home, goos string) (string, error) {
 		return path.Join(home, rel), nil
 	}
 	if !strings.HasPrefix(trimmed, "/") {
-		return path.Clean(path.Join(home, trimmed)), nil
+		rel := path.Clean(trimmed)
+		if rel == ".." || strings.HasPrefix(rel, "../") {
+			return "", errors.New("invalid")
+		}
+		if rel == "." {
+			return path.Clean(home), nil
+		}
+		return path.Join(home, rel), nil
 	}
 	return path.Clean(trimmed), nil
+}
+
+func isProtectedInternalPath(resolved, home, goos string) bool {
+	if home == "" || resolved == "" {
+		return false
+	}
+	var protected string
+	if goos == "windows" {
+		protected = strings.ToLower(cleanWindowsAbs(cleanWindowsAbs(home) + `\.termove\sessions-v1`))
+		cand := strings.ToLower(cleanWindowsAbs(resolved))
+		return cand == protected || strings.HasPrefix(cand, protected+`\`)
+	}
+	protected = path.Join(path.Clean(home), ".termove", "sessions-v1")
+	cand := path.Clean(resolved)
+	return cand == protected || strings.HasPrefix(cand, protected+"/")
 }
 
 func ResolvePath(raw string) (string, string, error) {
@@ -229,6 +258,12 @@ func ResolvePath(raw string) (string, string, error) {
 	resolved, err := ResolvePathForOS(raw, home, runtime.GOOS)
 	if err != nil {
 		return "", home, err
+	}
+	if isProtectedInternalPath(resolved, home, runtime.GOOS) {
+		return "", home, errors.New("permission")
+	}
+	if realPath, evalErr := filepath.EvalSymlinks(resolved); evalErr == nil && isProtectedInternalPath(realPath, home, runtime.GOOS) {
+		return "", home, errors.New("permission")
 	}
 	return resolved, home, nil
 }
@@ -305,8 +340,21 @@ func ValidateSingleName(name string) error {
 		}
 	}
 	if runtime.GOOS == "windows" {
+		if strings.ContainsAny(name, `<>"|?*`) {
+			return errors.New("invalid")
+		}
 		trimmed := strings.TrimRight(name, ". ")
-		if trimmed == "" {
+		if trimmed == "" || trimmed != name {
+			return errors.New("invalid")
+		}
+		stem := strings.ToUpper(trimmed)
+		if dot := strings.IndexByte(stem, '.'); dot >= 0 {
+			stem = stem[:dot]
+		}
+		switch stem {
+		case "CON", "PRN", "AUX", "NUL",
+			"COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+			"LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9":
 			return errors.New("invalid")
 		}
 	}

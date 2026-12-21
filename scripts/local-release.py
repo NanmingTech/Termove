@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DESKTOP = ROOT / "apps/desktop"
 ANDROID = ROOT / "apps/android"
 PLATFORMS = ("mac", "windows", "linux", "android")
+ANDROID_APK = "Termove-Android-arm64.apk"
 # Public signing certificate from both original v0.14.17 APKs.
 ANDROID_CERT = "4de420490f49cd660a52fe7373c918d0b4ac0fe7dea21c9628d8ef30b1f2e27f"
 
@@ -38,7 +39,7 @@ def filenames(target, version):
     channel = version.partition("-")[2].split(".")[0] or "latest"
     channels = {"latest": ["latest", "beta", "alpha"], "beta": ["beta", "alpha"]}.get(channel, [channel])
     if target == "android":
-        return ["Termove-international-debug.apk", "Termove-domestic-debug.apk", "Termove-Android-source.tar.gz"]
+        return [ANDROID_APK, "Termove-Android-source.tar.gz"]
     suffix = {"mac": "-mac", "linux": "-linux", "windows": ""}[target]
     names = [c + suffix + ".yml" for c in channels]
     if target == "mac":
@@ -63,26 +64,31 @@ def android(directory, env, commit, version):
                 "protocols/sessionhost", "protocols/git-ui", "protocols/files-ui", ":(exclude)**/*.md")
     if dirty:
         raise ValueError("Android source inputs differ from the source archive commit:\n" + dirty)
-    apks = []
-    for edition in ("international", "domestic"):
-        subprocess.run([sys.executable, "tools/prepare-runtime.py", "--distribution", edition,
-                        "--ndk", sdk / "ndk/28.2.13676358"], cwd=ANDROID, env=env, check=True)
-        subprocess.run(["./gradlew", "assembleDebug", "-PtermoveDistribution=" + edition, "-PtermoveAbi=arm64-v8a",
-                        "-PtermovePublication=true"],
-                       cwd=ANDROID, env=env, check=True)
-        apk = directory / f"Termove-{edition}-debug.apk"
-        shutil.copyfile(ANDROID / "app/build/outputs/apk/debug/app-debug.apk", apk)
-        cert = subprocess.check_output([sdk / "build-tools/36.0.0/apksigner", "verify", "--print-certs", apk],
-                                       env=env, text=True)
-        if re.findall(r"^Signer #\d+ certificate SHA-256 digest: (\w+)$", cert, re.M) != [ANDROID_CERT]:
-            raise ValueError(f"{edition} signing certificate differs from the released APK")
-        package = subprocess.check_output([sdk / "build-tools/36.0.0/aapt2", "dump", "badging", apk],
-                                          env=env, text=True)
-        if re.findall(r"^package: .*\bversionName='([^']+)'", package, re.M) != [version]:
-            raise ValueError(f"{edition} APK version does not match release {version}")
-        apks.append(apk)
+    subprocess.run([sys.executable, "tools/prepare-runtime.py", "--distribution", "international",
+                    "--ndk", sdk / "ndk/28.2.13676358"], cwd=ANDROID, env=env, check=True)
+    subprocess.run(["./gradlew", "assembleRelease", "-PtermoveDistribution=international", "-PtermoveAbi=arm64-v8a",
+                    "-PtermovePublication=true"],
+                   cwd=ANDROID, env=env, check=True)
+    apk = directory / ANDROID_APK
+    shutil.copyfile(ANDROID / "app/build/outputs/apk/release/app-release.apk", apk)
+    cert = subprocess.check_output([sdk / "build-tools/36.0.0/apksigner", "verify", "--print-certs", apk],
+                                   env=env, text=True)
+    if re.findall(r"^Signer #\d+ certificate SHA-256 digest: (\w+)$", cert, re.M) != [ANDROID_CERT]:
+        raise ValueError("Android signing certificate differs from the released APK")
+    package = subprocess.check_output([sdk / "build-tools/36.0.0/aapt2", "dump", "badging", apk],
+                                      env=env, text=True)
+    if re.findall(r"^package: .*\bversionName='([^']+)'", package, re.M) != [version]:
+        raise ValueError(f"Android APK version does not match release {version}")
+    if re.search(r"^application-debuggable\b", package, re.M):
+        raise ValueError("Android release APK must not be debuggable")
+    manifest_tree = subprocess.check_output(
+        [sdk / "build-tools/36.0.0/aapt2", "dump", "xmltree", apk, "--file", "AndroidManifest.xml"],
+        env=env, text=True,
+    )
+    if "PreviewActivity" in manifest_tree:
+        raise ValueError("Android release APK must not export Compose PreviewActivity")
     subprocess.run([sys.executable, ROOT / ".github/scripts/android-source.py", commit,
-                    directory / "Termove-Android-source.tar.gz", *apks], cwd=ROOT, check=True)
+                    directory / "Termove-Android-source.tar.gz", apk], cwd=ROOT, check=True)
 
 
 def build(target, bundle, version, commit):

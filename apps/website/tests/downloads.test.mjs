@@ -3,10 +3,26 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import worker from '../cloudflare/_worker.js';
+import { downloadGroups, releaseFilename, routes } from '../src/downloads.mjs';
 import { report } from '../scripts/downloads.mjs';
 
 const origin = 'https://termove.nanmingtech.com';
 const path = '/download/en/v0.14.17/Termove-domestic-debug.apk';
+test('single APK uses the Codex asset on existing tags and the public name on new tags', () => {
+  const name = 'Termove-Android-arm64.apk';
+  const old = 'Termove-international-debug.apk';
+  for (const base of ['', '/domestic']) {
+    for (const language of ['en', 'zh']) {
+      const prefix = `${base}/download/${language}/v0.4.1/`;
+      assert.ok(routes.get(prefix + name).destination.endsWith('/v0.4.1/' + old));
+      assert.ok(routes.get(prefix + 'Termove-domestic-debug.apk').destination.endsWith('/v0.4.1/Termove-domestic-debug.apk'));
+    }
+  }
+  assert.equal(releaseFilename(name, 'v0.4.1'), old);
+  assert.equal(releaseFilename(name, 'v0.4.2'), name);
+  assert.deepEqual(downloadGroups('v0.4.2').find(([platform]) => platform === 'android')[1], [['androidApk', name]]);
+});
+
 test('first open records only the published build dimensions on the production origin', async () => {
   const points = [];
   const env = { VISITS: { writeDataPoint: point => points.push(point) }, ASSETS: { fetch: () => new Response(null, { status: 404 }) } };
@@ -136,7 +152,7 @@ test('report filters both sites and time window, combines package counts and con
       calls.push(url);
       if (url.startsWith('https://api.github.com/')) {
         assert.equal(options.headers.Authorization, undefined);
-        return Response.json({ assets: [{ name: 'Termove-domestic-debug.apk', download_count: 31 }] });
+        return Response.json({ assets: [{ name: 'Termove-international-debug.apk', download_count: 31 }] });
       }
       assert.equal(options.redirect, 'error');
       assert.equal(options.headers.Authorization, 'Bearer test-only');
@@ -150,7 +166,7 @@ test('report filters both sites and time window, combines package counts and con
   }
   const output = log.mock.calls.map(call => call.arguments[0]).join('\n');
   for (const part of ['people', 'crawlers', 'By day', 'By package', 'By source', 'By country',
-    'v0.14.17/TermBay-domestic-debug.apk\t6', 'Termove-domestic-debug.apk\t31']) assert.ok(output.includes(part));
+    'v0.14.17/TermBay-domestic-debug.apk\t6', 'Termove-international-debug.apk\t31']) assert.ok(output.includes(part));
   assert.ok(!output.includes('test-only'));
 });
 

@@ -4,10 +4,11 @@
 import { ClientService } from "@/app/store/services";
 import { RpcApi } from "@/app/store/wshclientapi";
 import { randomUUID } from "crypto";
-import { BrowserWindow, webContents } from "electron";
+import { BrowserWindow, shell, webContents } from "electron";
 import { globalEvents } from "emain/emain-events";
 import path from "path";
 import { getElectronAppBasePath, isDevVite, unamePlatform } from "./emain-platform";
+import { attachWebviewSecurityHandler, isSafeExternalUrl, shFrameNavHandler, shNavHandler } from "./emain-util";
 import { calculateWindowBounds, MinWindowHeight, MinWindowWidth } from "./emain-window";
 import { ElectronWshClient } from "./emain-wsh";
 
@@ -70,12 +71,6 @@ export async function createBuilderWindow(appId: string): Promise<BuilderWindowT
         },
     });
 
-    if (isDevVite) {
-        await builderWindow.loadURL(`${process.env.ELECTRON_RENDERER_URL}/index.html`);
-    } else {
-        await builderWindow.loadFile(path.join(getElectronAppBasePath(), "frontend", "index.html"));
-    }
-
     const initOpts: BuilderInitOpts = {
         builderId,
         clientId,
@@ -86,6 +81,26 @@ export async function createBuilderWindow(appId: string): Promise<BuilderWindowT
     typedBuilderWindow.builderId = builderId;
     typedBuilderWindow.builderAppId = appId;
     typedBuilderWindow.savedInitOpts = initOpts;
+    builderWindows.push(typedBuilderWindow);
+
+    typedBuilderWindow.webContents.on("will-navigate", shNavHandler);
+    typedBuilderWindow.webContents.on("will-frame-navigate", shFrameNavHandler);
+    attachWebviewSecurityHandler(
+        typedBuilderWindow.webContents,
+        path.join(getElectronAppBasePath(), "preload", "preload-webview.cjs")
+    );
+    typedBuilderWindow.webContents.setWindowOpenHandler(({ url }) => {
+        if (isSafeExternalUrl(url)) {
+            shell.openExternal(url);
+        }
+        return { action: "deny" };
+    });
+
+    if (isDevVite) {
+        await builderWindow.loadURL(`${process.env.ELECTRON_RENDERER_URL}/index.html`);
+    } else {
+        await builderWindow.loadFile(path.join(getElectronAppBasePath(), "frontend", "index.html"));
+    }
 
     typedBuilderWindow.on("close", () => {
         const wc = typedBuilderWindow.webContents;
@@ -127,7 +142,6 @@ export async function createBuilderWindow(appId: string): Promise<BuilderWindowT
         setTimeout(() => globalEvents.emit("windows-updated"), 50);
     });
 
-    builderWindows.push(typedBuilderWindow);
     typedBuilderWindow.show();
 
     console.log("created builder window", builderId, appId);

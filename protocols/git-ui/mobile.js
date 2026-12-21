@@ -2,7 +2,7 @@
 (function () {
     const android = globalThis.TermoveGit;
     if (android) document.documentElement.classList.add("android");
-    const ios = globalThis.webkit?.messageHandlers.git;
+    const ios = globalThis.webkit?.messageHandlers?.git;
     const pending = new Map();
     let next = 0;
     globalThis.receiveGit = (id, response) => {
@@ -11,6 +11,7 @@
     };
     async function request(input) {
         if (ios) return JSON.parse(await ios.postMessage(JSON.stringify(input)));
+        if (!android) return { error: "unavailable" };
         return new Promise((resolve) => {
             const id = ++next;
             pending.set(id, resolve);
@@ -18,7 +19,8 @@
         });
     }
     request({ op: "settings" }).then((options) => {
-        options.onDraft = (value) => request({ op: "draft", value });
-        globalThis.mountGitWorkspace(document.querySelector("main"), options, request);
+        const opts = options && typeof options === "object" ? options : {};
+        opts.onDraft = (value) => request({ op: "draft", value });
+        globalThis.mountGitWorkspace(document.querySelector("main"), opts, request);
     });
 })();

@@ -1,6 +1,6 @@
 # 官网改版：先讲清两个卖点（会话跨设备接着用、安卓手机接管电脑上的会话），下载区重做
 
-- 状态：待实现
+- 状态：已取消（被 [2026-12-07-02](2026-12-07-02-website-seo-geo-termove.md) 与 [2026-12-11-01](2026-12-11-01-terminal-workflows.md) 后续官网更新取代）
 - 日期：2026-12-06
 - 上一份：无（在 [2026-12-06-10-website-download-count](2026-12-06-10-website-download-count.md) 之后做：沿用它做好的「先经过官网再跳 GitHub」的下载地址和统计说明；卖点依据 [2026-12-06-04-cross-device-sessions](2026-12-06-04-cross-device-sessions.md)，已随 v0.14.17 发布）
 - 涉及：官网（`apps/website`，国际版英文 / 中文，`/domestic/` 国内版）

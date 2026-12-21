@@ -1,13 +1,13 @@
 ---
 name: wps-events
-description: Guide for working with Pengu's WPS (Pengu PubSub) event system. Use when implementing new event types, publishing events, subscribing to events, or adding asynchronous communication between components.
+description: Guide for working with Termove's WPS (Termove PubSub) event system. Use when implementing new event types, publishing events, subscribing to events, or adding asynchronous communication between components.
 ---
 
 # WPS Events Guide
 
 ## Overview
 
-WPS (Pengu PubSub) is Pengu's publish-subscribe event system that enables different parts of the application to communicate asynchronously. The system uses a broker pattern to route events from publishers to subscribers based on event types and scopes.
+WPS (Termove PubSub) is Termove's publish-subscribe event system that enables different parts of the application to communicate asynchronously. The system uses a broker pattern to route events from publishers to subscribers based on event types and scopes.
 
 ## Key Files
 
@@ -20,7 +20,7 @@ WPS (Pengu PubSub) is Pengu's publish-subscribe event system that enables differ
 Events in WPS have the following structure:
 
 ```go
-type PenguEvent struct {
+type TermoveEvent struct {
     Event   string   `json:"event"`      // Event type constant
     Scopes  []string `json:"scopes,omitempty"` // Optional scopes for targeted delivery
     Sender  string   `json:"sender,omitempty"` // Optional sender identifier
@@ -62,12 +62,12 @@ var AllEvents []string = []string{
 }
 ```
 
-### Step 3: Register in PenguEventDataTypes (REQUIRED)
+### Step 3: Register in TermoveEventDataTypes (REQUIRED)
 
-You **must** add an entry to `PenguEventDataTypes` in `pkg/tsgen/tsgenevent.go`. This drives TypeScript type generation for the event's `data` field:
+You **must** add an entry to `TermoveEventDataTypes` in `pkg/tsgen/tsgenevent.go`. This drives TypeScript type generation for the event's `data` field:
 
 ```go
-var PenguEventDataTypes = map[string]reflect.Type{
+var TermoveEventDataTypes = map[string]reflect.Type{
     // ... existing entries ...
     wps.Event_YourNewEvent: reflect.TypeOf(YourEventData{}),        // value type
     // wps.Event_YourNewEvent: reflect.TypeOf((*YourEventData)(nil)), // pointer type
@@ -119,9 +119,9 @@ This will update `frontend/types/gotypes.d.ts` with TypeScript definitions for y
 To publish an event, use the global broker:
 
 ```go
-import "github.com/pengudev/pengu/pkg/wps"
+import "github.com/NanmingTech/Termove/apps/desktop/pkg/wps"
 
-wps.Broker.Publish(wps.PenguEvent{
+wps.Broker.Publish(wps.TermoveEvent{
     Event: wps.Event_YourNewEvent,
     Data:  yourData,
 })
@@ -132,8 +132,8 @@ wps.Broker.Publish(wps.PenguEvent{
 Scopes allow targeted event delivery. Subscribers can filter events by scope:
 
 ```go
-wps.Broker.Publish(wps.PenguEvent{
-    Event:  wps.Event_PenguObjUpdate,
+wps.Broker.Publish(wps.TermoveEvent{
+    Event:  wps.Event_TermoveObjUpdate,
     Scopes: []string{oref.String()},  // Target specific object
     Data:   updateData,
 })
@@ -145,7 +145,7 @@ To avoid blocking the caller, publish events asynchronously:
 
 ```go
 go func() {
-    wps.Broker.Publish(wps.PenguEvent{
+    wps.Broker.Publish(wps.TermoveEvent{
         Event: wps.Event_YourNewEvent,
         Data:  data,
     })
@@ -163,7 +163,7 @@ go func() {
 Events can be persisted in memory for late subscribers:
 
 ```go
-wps.Broker.Publish(wps.PenguEvent{
+wps.Broker.Publish(wps.TermoveEvent{
     Event:   wps.Event_YourNewEvent,
     Persist: 100,  // Keep last 100 events
     Data:    data,
@@ -181,7 +181,7 @@ In `pkg/wps/wpstypes.go`:
 ```go
 const (
     // ... other events ...
-    Event_PenguAIRateLimit  = "waveai:ratelimit"
+    Event_TermoveAIRateLimit  = "waveai:ratelimit"
 )
 ```
 
@@ -190,7 +190,7 @@ const (
 In `pkg/aiusechat/usechat.go`:
 
 ```go
-import "github.com/pengudev/pengu/pkg/wps"
+import "github.com/NanmingTech/Termove/apps/desktop/pkg/wps"
 
 func updateRateLimit(info *uctypes.RateLimitInfo) {
     if info == nil {
@@ -202,8 +202,8 @@ func updateRateLimit(info *uctypes.RateLimitInfo) {
 
     // Publish event in goroutine to avoid blocking
     go func() {
-        wps.Broker.Publish(wps.PenguEvent{
-            Event: wps.Event_PenguAIRateLimit,
+        wps.Broker.Publish(wps.TermoveEvent{
+            Event: wps.Event_TermoveAIRateLimit,
             Data:  info,  // RateLimitInfo struct
         })
     }()
@@ -235,7 +235,7 @@ wps.Broker.Subscribe(routeId, wps.SubscriptionRequest{
 
 // Subscribe to specific scopes
 wps.Broker.Subscribe(routeId, wps.SubscriptionRequest{
-    Event:  wps.Event_PenguObjUpdate,
+    Event:  wps.Event_TermoveObjUpdate,
     Scopes: []string{"workspace:123"},
 })
 
@@ -253,7 +253,7 @@ Scopes support wildcard matching:
 ```go
 // Subscribe to all workspace events
 wps.Broker.Subscribe(routeId, wps.SubscriptionRequest{
-    Event:  wps.Event_PenguObjUpdate,
+    Event:  wps.Event_TermoveObjUpdate,
     Scopes: []string{"workspace:*"},
 })
 ```
@@ -277,7 +277,7 @@ wps.Broker.Subscribe(routeId, wps.SubscriptionRequest{
 ### Status Updates
 
 ```go
-wps.Broker.Publish(wps.PenguEvent{
+wps.Broker.Publish(wps.TermoveEvent{
     Event:   wps.Event_ControllerStatus,
     Scopes:  []string{blockId},
     Persist: 1,  // Keep only latest status
@@ -288,10 +288,10 @@ wps.Broker.Publish(wps.PenguEvent{
 ### Object Updates
 
 ```go
-wps.Broker.Publish(wps.PenguEvent{
-    Event:  wps.Event_PenguObjUpdate,
+wps.Broker.Publish(wps.TermoveEvent{
+    Event:  wps.Event_TermoveObjUpdate,
     Scopes: []string{oref.String()},
-    Data: waveobj.PenguObjUpdate{
+    Data: waveobj.TermoveObjUpdate{
         UpdateType: waveobj.UpdateType_Update,
         OType:      obj.GetOType(),
         OID:        waveobj.GetOID(obj),
@@ -306,8 +306,8 @@ wps.Broker.Publish(wps.PenguEvent{
 // Helper function for multiple updates
 func (b *BrokerType) SendUpdateEvents(updates waveobj.UpdatesRtnType) {
     for _, update := range updates {
-        b.Publish(PenguEvent{
-            Event:  Event_PenguObjUpdate,
+        b.Publish(TermoveEvent{
+            Event:  Event_TermoveObjUpdate,
             Scopes: []string{waveobj.MakeORef(update.OType, update.OID).String()},
             Data:   update,
         })
@@ -330,7 +330,7 @@ When adding a new event:
 
 - [ ] Add event constant to [`pkg/wps/wpstypes.go`](pkg/wps/wpstypes.go) with a `// type: <TypeName>` comment (use `none` if no data)
 - [ ] Add the constant to `AllEvents` in [`pkg/wps/wpstypes.go`](pkg/wps/wpstypes.go)
-- [ ] **REQUIRED**: Add an entry to `PenguEventDataTypes` in [`pkg/tsgen/tsgenevent.go`](pkg/tsgen/tsgenevent.go) — use `nil` for events with no data
+- [ ] **REQUIRED**: Add an entry to `TermoveEventDataTypes` in [`pkg/tsgen/tsgenevent.go`](pkg/tsgen/tsgenevent.go) — use `nil` for events with no data
 - [ ] Define event data structure (if needed)
 - [ ] Add data type to `pkg/tsgen/tsgen.go` for frontend use (if not already exposed via RPC)
 - [ ] Run `task generate` to update TypeScript types
