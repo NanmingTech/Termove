@@ -7,10 +7,8 @@ import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import worker from '../cloudflare/_worker.js';
 import { build, distributionFromArgs, root } from '../scripts/build.mjs';
-import { render, storeInstallerUrl } from '../src/render.mjs';
 
 const direct = 'https://get.microsoft.com/installer/download/9NNKQWKQX5Z7';
-const listing = 'https://apps.microsoft.com/detail/9NNKQWKQX5Z7';
 
 const temp = await mkdtemp(join(tmpdir(), 'termove-website-test-'));
 const international = await build('international', temp);
@@ -71,7 +69,7 @@ test('each language has real local navigation, complete images, and platform-spe
         } else if (link.startsWith('https://termove.nanmingtech.com/')) {
           assert.match(new URL(link).pathname, /^\/(?:domestic\/)?(?:zh|download\/.+)?$/);
         } else if (link.startsWith('https:')) {
-          if (storeInstallerUrl && [storeInstallerUrl, listing].includes(link)) continue;
+          if (link === direct) continue;
           assert.ok(link.startsWith('https://github.com/NanmingTech/Termove-Releases/releases') || link === 'https://github.com/NanmingTech/Termove' || link === 'https://nanmingtech.com/');
         } else if (link !== './' && link !== './zh') {
           assert.ok((await stat(join(dir, /^\.\/iphone-privacy(-zh)?$/.test(link) ? link + '.html' : link))).isFile(), `Missing resource ${link}`);
@@ -89,7 +87,7 @@ test('each language has real local navigation, complete images, and platform-spe
       const prefix = `${dir === domestic ? '/domestic' : ''}/download/${file === 'index.html' ? 'en' : 'zh'}/v0.4.2/`;
       const files = [];
       for (const [, href] of downloads.matchAll(/href="([^"]+)"/g)) {
-        if (storeInstallerUrl && [storeInstallerUrl, listing].includes(href)) continue;
+        if (href === direct) continue;
         if (href === 'https://github.com/NanmingTech/Termove-Releases/releases/tag/v0.4.2') continue;
         const { origin, pathname: path } = new URL(href);
         assert.equal(origin, 'https://termove.nanmingtech.com');
@@ -115,7 +113,6 @@ test('each language has real local navigation, complete images, and platform-spe
       assert.deepEqual(files, [
         'Termove-Android-arm64.apk',
         'Termove-darwin-arm64-0.4.2.dmg', 'Termove-darwin-x64-0.4.2.dmg',
-        'Termove-win32-x64-0.4.2.exe', 'Termove-win32-x64-0.4.2.msi',
         'termove-linux-x86_64-0.4.2.AppImage', 'termove-linux-amd64-0.4.2.deb',
       ]);
       assert.equal([...downloads.matchAll(/class="download-row"/g)].length, 4);
@@ -127,27 +124,32 @@ test('each language has real local navigation, complete images, and platform-spe
   }
 });
 
-test('Windows keeps verifiable EXE and MSI downloads before and after Store approval', async () => {
-  const screenshots = JSON.parse(await readFile(join(root, 'assets/screenshots.json'), 'utf8'));
-  for (const distribution of ['international', 'domestic']) {
+test('Windows offers only the Microsoft installer and distinguishes the Store version from GitHub', async () => {
+  for (const dir of [international, domestic]) {
+    for (const file of ['index.html', 'zh.html']) {
+      const html = await readFile(join(dir, file), 'utf8');
+      const card = html.split('<strong>Windows</strong>')[1].split('<div class="download-row">')[0];
+      assert.deepEqual([...card.matchAll(/<a [^>]*href="([^"]+)"/g)].map(match => match[1]), [direct]);
+      assert.ok(card.includes(`class="download-btn download-btn-primary" href="${direct}"`));
+      assert.ok(card.includes('Microsoft Store · v0.4.1'));
+      assert.ok(card.includes(file === 'zh.html' ? '下载 Windows 安装包' : 'Download for Windows'));
+      assert.equal(html.split(direct).length, 2);
+      assert.doesNotMatch(html, /Termove-win32-|SmartScreen|Get-FileHash|apps\.microsoft\.com/);
+      assert.match(html, /<dt>[^<]+<\/dt><dd>[^<]*v0\.4\.1[^<]*v0\.4\.2/);
+    }
+  }
+});
+
+test('bookmarked Windows EXE and MSI downloads still redirect to their original packages', async () => {
+  for (const base of ['', '/domestic']) {
     for (const language of ['en', 'zh']) {
-      const options = { distribution, language, screenshots };
-      for (const installerUrl of [null, direct]) {
-        const html = render({ ...options, installerUrl });
-        const card = html.split('<strong>Windows</strong>')[1].split('<div class="download-row">')[0];
-        const links = [...card.matchAll(/<a class="download-btn( download-btn-primary)?" href="([^"]+)"/g)];
-        assert.equal(links.filter(link => link[1]).length, 1);
-        assert.ok(links[0][1]);
-        const prefix = `https://termove.nanmingtech.com${distribution === 'domestic' ? '/domestic' : ''}/download/${language}/v0.4.2/Termove-win32-x64-0.4.2`;
-        assert.deepEqual(links.map(link => link[2]), [
-          ...(installerUrl ? [direct, listing] : []), prefix + '.exe', prefix + '.msi',
-        ]);
-        if (!installerUrl) assert.doesNotMatch(html, /microsoft\.com|9NNKQWKQX5Z7/i);
-        assert.match(card, language === 'en' ? /unsigned.*SmartScreen.*More info.*Run anyway/ : /无代码签名.*SmartScreen.*更多信息.*仍要运行/);
-        assert.match(card, /Get-FileHash -Algorithm SHA256 .*0\.4\.2\.exe<\/code><samp>fc245c19e374ea9dcd6f965318473e7ffd8629ed7e6b56b75523f928cf7d29cf<\/samp>/);
-        assert.match(card, /Get-FileHash -Algorithm SHA256 .*0\.4\.2\.msi<\/code><samp>f70fc927ad3587190214d2164911741823b04be2b3800930d0fce90d480f15d5<\/samp>/);
+      for (const ext of ['exe', 'msi']) {
+        const file = `Termove-win32-x64-0.4.2.${ext}`;
+        const url = `https://termove.nanmingtech.com${base}/download/${language}/v0.4.2/${file}`;
+        const response = await worker.fetch(new Request(url, { method: 'HEAD' }), {});
+        assert.equal(response.status, 302);
+        assert.equal(response.headers.get('Location'), `https://github.com/NanmingTech/Termove-Releases/releases/download/v0.4.2/${file}`);
       }
-      assert.throws(() => render({ ...options, installerUrl: listing }), /Web Installer/);
     }
   }
 });

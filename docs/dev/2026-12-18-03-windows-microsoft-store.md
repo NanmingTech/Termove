@@ -1,6 +1,6 @@
 # Windows 版上架 Microsoft Store，装的时候不再弹 SmartScreen 拦截
 
-- 状态：验收不通过
+- 状态：已实现（阶段二）
 - 日期：2026-12-18
 - 上一份：[Termove 0.4.1 发行：macOS 包签名并通过 Apple 公证](2026-12-17-01-release-0-4-1.md)
 - 涉及：桌面端 Windows、官网；macOS、Linux、安卓、iOS 照常能用
@@ -69,6 +69,12 @@
 ---
 
 ## 实现说明（实现者填写）
+
+### 阶段二 · 2026-12-21
+
+- Microsoft Store 首次提交已上架，应用版本为 0.4.1，包版本为 1.4.1.0。按用户最终确认的方案，两个站点的中英文 Windows 下载区只显示微软安装器和当前商店版本。独立 EXE 和 MSI 可通过「版本发布说明」获取，原下载地址仍然有效。
+- 打开[官网下载区](https://termove.nanmingtech.com/zh#downloads)，点击「下载 Windows 安装包」即可下载微软签名的 `Termove Installer.exe`。运行时需要联网。商店版与独立版使用不同的工作区和设置。
+- Mac mini 官网检查 40 项通过。Alienware 已核对安装器的 Microsoft Corporation 签名。尚未在未装过 Termove 的 Windows 电脑上验证完整安装和 SmartScreen 提示。商店更新上架后单独更新 `apps/website/src/downloads.mjs` 中的 `windowsStore.version`。
 
 ### 阶段一 · 2026-12-18
 

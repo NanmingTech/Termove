@@ -3,6 +3,11 @@ export const siteOrigin = 'https://termove.nanmingtech.com';
 export const repository = 'NanmingTech/Termove-Releases';
 export const sourceRepository = 'https://github.com/NanmingTech/Termove';
 export const tag = 'v0.4.2';
+// Store certification is independent of GitHub releases. Update only after publication.
+export const windowsStore = {
+  version: '0.4.1',
+  installer: 'https://get.microsoft.com/installer/download/9NNKQWKQX5Z7',
+};
 // Keep the full filenames so a release bump cannot reuse another build's digest.
 export const windowsChecksums = {
   'Termove-win32-x64-0.4.2.exe': 'fc245c19e374ea9dcd6f965318473e7ffd8629ed7e6b56b75523f928cf7d29cf',

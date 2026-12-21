@@ -1,4 +1,4 @@
-import { downloadGroups, downloadPath, siteOrigin, releases, sourceRepository, sourceArchive, desktopNotices, tag, windowsChecksums } from './downloads.mjs';
+import { downloadGroups, downloadPath, siteOrigin, releases, sourceRepository, sourceArchive, desktopNotices, tag, windowsStore } from './downloads.mjs';
 import { copy, editions } from './content.mjs';
 import { escapeHTML, feedbackForm, feedbackPrivacy } from './feedback.mjs';
 import { definition, guide, metadata, questions } from './discovery.mjs';
@@ -24,36 +24,7 @@ const windowBar = title => `<div class="window-bar" aria-hidden="true"><span cla
 const prompt = '<span class="prompt" aria-hidden="true">&gt;</span> ';
 const icon = (name, cls = '') => `<svg${cls ? ` class="${cls}"` : ''} viewBox="0 0 24 24" aria-hidden="true">${paths[name]}</svg>`;
 
-// Set only after approval and verification of Microsoft's Direct download.
-export const storeInstallerUrl = null;
-const storeId = '9NNKQWKQX5Z7';
-
-function storeButtons(url, t) {
-  const installer = new URL(url);
-  if (installer.origin !== 'https://get.microsoft.com' || installer.pathname !== `/installer/download/${storeId}`) {
-    throw new Error('Expected the Termove Microsoft Store Web Installer URL');
-  }
-  return `<div class="download-links">
-    <a class="download-btn download-btn-primary" href="${escapeHTML(installer.href)}"><span class="download-btn-main">${icon('download', 'icon-sm')}${t('storeInstaller')}</span><span class="pkg-meta">Microsoft Store</span></a>
-    <a class="download-btn" href="https://apps.microsoft.com/detail/${storeId}"><span class="download-btn-main">${icon('external', 'icon-sm')}${t('storeListing')}</span></a>
-  </div>
-  <strong class="windows-fallback">${t('windowsFallback')}</strong>`;
-}
-
-function windowsVerification(links, t) {
-  const commands = links.map(([, filename]) => {
-    const hash = windowsChecksums[filename];
-    if (!/^[a-f0-9]{64}$/.test(hash)) throw new Error(`Missing or invalid SHA-256 for ${filename}`);
-    return `<code>Get-FileHash -Algorithm SHA256 .\\${filename}</code><samp>${hash}</samp>`;
-  });
-  return `<details class="windows-verify">
-    <summary>${t('windowsVerify')}</summary>
-    <p>${t('windowsVerifySteps')}</p>
-    ${commands.join('')}
-  </details>`;
-}
-
-export function render({ language, distribution, screenshots, installerUrl = storeInstallerUrl }) {
+export function render({ language, distribution, screenshots }) {
   const t = key => {
     if (!copy[key]?.[language]) throw new Error(`Missing ${language} copy: ${key}`);
     return escapeHTML(copy[key][language]);
@@ -97,8 +68,6 @@ export function render({ language, distribution, screenshots, installerUrl = sto
     }
     if (label === 'Apple Silicon · DMG') return { name: 'Apple Silicon', meta: 'M1–M4 · DMG' };
     if (label === 'Intel · DMG') return { name: 'Intel Mac', meta: 'x86_64 · DMG' };
-    if (label === 'x64 · EXE') return { name: language === 'zh' ? 'EXE 安装程序' : 'EXE installer', meta: 'x64' };
-    if (label === 'x64 · MSI') return { name: language === 'zh' ? 'MSI 安装包' : 'MSI package', meta: 'x64' };
     if (label === 'x86_64 · AppImage') return { name: 'AppImage', meta: 'x86_64' };
     if (label === 'amd64 · DEB') return { name: 'Debian / Ubuntu', meta: 'DEB' };
     const [arch, format] = label.split(' · ');
@@ -107,12 +76,15 @@ export function render({ language, distribution, screenshots, installerUrl = sto
 
   const downloadRows = downloadGroups().map(([platform, links]) => {
     const spec = platformSpecs[platform];
-    const store = platform === 'Windows' && installerUrl ? storeButtons(installerUrl, t) : '';
-    const buttons = links.map(([label, filename], idx) => {
-      const href = siteOrigin + downloadPath(domestic, language, filename);
-      const pkg = describePackage(platform, label);
-      const btnClass = idx === 0 && !store ? 'download-btn download-btn-primary' : 'download-btn';
-      return `<a class="${btnClass}" href="${href}"><span class="download-btn-main">${icon('download', 'icon-sm')}<span>${pkg.name}</span></span><span class="pkg-meta">${pkg.meta}</span></a>`;
+    const packages = platform === 'Windows'
+      ? [{ href: windowsStore.installer, name: t('storeInstaller'), meta: `Microsoft Store · v${windowsStore.version}` }]
+      : links.map(([label, filename]) => ({
+          href: siteOrigin + downloadPath(domestic, language, filename),
+          ...describePackage(platform, label),
+        }));
+    const buttons = packages.map(({ href, name, meta }, idx) => {
+      const btnClass = idx === 0 ? 'download-btn download-btn-primary' : 'download-btn';
+      return `<a class="${btnClass}" href="${escapeHTML(href)}"><span class="download-btn-main">${icon('download', 'icon-sm')}<span>${name}</span></span><span class="pkg-meta">${meta}</span></a>`;
     });
     return `<div class="download-row">
       <div class="download-card-top">
@@ -123,12 +95,10 @@ export function render({ language, distribution, screenshots, installerUrl = sto
             <span>${spec.req}</span>
           </div>
         </div>
-        ${store}
         <div class="download-links">${buttons.join('')}</div>
       </div>
       <div class="download-hint">
         <p>${spec.hint}</p>
-        ${platform === 'Windows' ? windowsVerification(links, t) : ''}
       </div>
     </div>`;
   });

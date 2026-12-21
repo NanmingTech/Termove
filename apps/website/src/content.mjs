@@ -61,7 +61,7 @@ export const copy = {
   heroBadge: { en: `${tag} Stable Release`, zh: `${tag} 正式版` },
   hero: { en: 'Start on your computer. Continue on your phone.', zh: '电脑开任务，手机接着用。' },
   platforms: { en: 'macOS · Windows · Linux · Android', zh: 'macOS · Windows · Linux · 安卓' },
-  downloadAction: { en: `Download ${tag}`, zh: `下载 ${tag}` },
+  downloadAction: { en: 'Download Termove', zh: '下载 Termove' },
   handoffAction: { en: 'How session handoff works', zh: '了解跨设备接管' },
 
   pillar1Title: { en: 'Self-hosted SSH sessions', zh: '自有主机会话' },
@@ -170,12 +170,12 @@ export const copy = {
   downloadsEyebrow: { en: 'GET TERMOVE', zh: '获取安装包' },
   downloads: { en: 'Downloads', zh: '下载 Termove' },
   downloadNotice: {
-    en: `Termove ${tag} unified stable release for desktop and Android. Free to use, no account required.`,
-    zh: `Termove ${tag} 桌面端与安卓统一正式版本。免费下载使用，无需注册账号。`,
+    en: 'Choose your platform. Termove is free to use, with no Termove account required.',
+    zh: '选择你的设备，免费下载使用，无需注册 Termove 账号。',
   },
   downloadMetaShort: {
-    en: 'SHA-256 checksums and open source notices on GitHub · Server counts package downloads without storing IP addresses or using cookies.',
-    zh: 'GitHub 发布页提供完整 SHA-256 校验值与开源说明 · 下载仅按安装包做匿名计数，不保存 IP 地址，不使用 cookie。',
+    en: 'GitHub lists SHA-256 checksums for release assets. We count downloads through this site without storing IP addresses or using cookies.',
+    zh: 'GitHub 发布页提供附件的 SHA-256 校验值。本站统计下载次数，不保存 IP 地址，不使用 cookie。',
   },
   downloadPrivacy: {
     en: 'We count page visits, reads of discovery files and download clicks on the server, by referring site and campaign tags (UTM), country, region and city, browser or recognized crawler, operating system, device category, preferred language and, for downloads, package, without storing IP addresses or using cookies.',
@@ -196,19 +196,12 @@ export const copy = {
     en: 'Signed disk images (.dmg) for M1–M4 Macs and Intel Macs. Check “About This Mac” if unsure which chip you have. To upgrade from 0.4.0, quit Termove, download the DMG for your Mac and replace Termove in Applications.',
     zh: '提供 Apple 芯片（M1–M4）与 Intel 双架构签名镜像，可在系统左上角「关于本机」确认芯片类型。从 0.4.0 升级时，请退出 Termove，下载对应的 DMG，打开后将 Termove 拖入「应用程序」并选择「替换」。',
   },
-  windowsReq: { en: 'Windows 10 / 11 · 64-bit', zh: 'Windows 10 / 11 · 64 位系统' },
+  windowsReq: { en: 'Windows 10 (2004+) / 11 · x64', zh: 'Windows 10（2004 及以上）/ 11 · x64' },
   windowsHint: {
-    en: 'The EXE and MSI are unsigned. If Microsoft Defender SmartScreen warns you, choose “More info” → “Run anyway” only if you trust the source and the SHA-256 matches.',
-    zh: 'EXE 和 MSI 均无代码签名，安装时可能弹出 SmartScreen「Windows 已保护你的电脑」。确认来源可信且 SHA-256 一致后，才可点击「更多信息」→「仍要运行」。',
+    en: 'Run the Microsoft-signed installer while online. Microsoft Store handles updates. The Store edition keeps workspaces and settings separate from the standalone edition.',
+    zh: '双击微软签名的安装器，联网完成安装。后续更新由 Microsoft Store 提供。商店版与独立版的工作区和设置相互独立。',
   },
-  windowsVerify: { en: 'Verify your download with SHA-256', zh: '用 SHA-256 校验下载的文件' },
-  windowsVerifySteps: {
-    en: 'Open PowerShell in the download folder. Run the command for your file and compare the entire Hash value below, ignoring case. If it differs, do not run the file.',
-    zh: '在下载目录打开 PowerShell，运行对应命令，逐位核对输出中的 Hash 与下方校验值（不区分大小写）。不一致时请勿运行安装包。',
-  },
-  storeInstaller: { en: 'Web Installer', zh: '下载网页安装器' },
-  storeListing: { en: 'View in Store', zh: '查看商店页面' },
-  windowsFallback: { en: 'Other downloads', zh: '备用下载' },
+  storeInstaller: { en: 'Download for Windows', zh: '下载 Windows 安装包' },
   linuxReq: { en: '64-bit Linux · AppImage & DEB', zh: '64 位 Linux · AppImage 与 DEB' },
   linuxHint: {
     en: 'Choose portable AppImage for any x86_64 distro, or DEB package for Ubuntu and Debian.',
@@ -237,7 +230,7 @@ export const copy = {
   },
   company: { en: 'Nanming Tech', zh: '南溟科技' },
   releases: { en: 'Releases', zh: '版本发布' },
-  releaseNotes: { en: 'Release notes', zh: '版本更新说明' },
+  releaseNotes: { en: 'Release notes', zh: '版本发布说明' },
   androidLicense: { en: 'Android source · GPL-3.0', zh: '安卓对应源码 · GPL-3.0' },
   desktopLicense: { en: 'Desktop third-party licenses and NOTICE', zh: '桌面端第三方许可证与 NOTICE' },
 };
