@@ -672,13 +672,6 @@ pre {
   font-weight: var(--weight-regular);
   white-space: nowrap;
 }
-.download-hint {
-  padding-top: var(--space-compact);
-  border-top: var(--line) solid var(--divider-subtle);
-  color: var(--muted);
-  font-size: .8125rem;
-  line-height: 1.55;
-}
 .downloads-trust {
   display: flex;
   align-items: center;

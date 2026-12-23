@@ -113,9 +113,11 @@ test('each language has real local navigation, complete images, and platform-spe
       assert.deepEqual(files, [
         'Termove-Android-arm64.apk',
         'Termove-darwin-arm64-0.4.2.dmg', 'Termove-darwin-x64-0.4.2.dmg',
+        'Termove-win32-x64-0.4.2.exe',
         'termove-linux-x86_64-0.4.2.AppImage', 'termove-linux-amd64-0.4.2.deb',
       ]);
       assert.equal([...downloads.matchAll(/class="download-row"/g)].length, 4);
+      assert.doesNotMatch(downloads, /download-hint/);
       assert.doesNotMatch(html, /<script\b(?! type="application\/ld\+json">)|<iframe\b/);
       for (const [, resource] of html.matchAll(/(?:src|<link[^>]+?href)="([^"]+)"/g)) {
         assert.ok(resource.startsWith('./') || resource.startsWith('https://termove.nanmingtech.com/'), `Nonlocal page resource: ${resource}`);
@@ -124,17 +126,22 @@ test('each language has real local navigation, complete images, and platform-spe
   }
 });
 
-test('Windows shows the Store version only on the Microsoft installer button', async () => {
+test('Windows offers the Store installer and a direct EXE', async () => {
+  const file042 = 'Termove-win32-x64-0.4.2.exe';
   for (const dir of [international, domestic]) {
     for (const file of ['index.html', 'zh.html']) {
       const html = await readFile(join(dir, file), 'utf8');
       const card = html.split('<strong>Windows</strong>')[1].split('<div class="download-row">')[0];
-      assert.deepEqual([...card.matchAll(/<a [^>]*href="([^"]+)"/g)].map(match => match[1]), [direct]);
+      const language = file === 'zh.html' ? 'zh' : 'en';
+      const exe = `https://termove.nanmingtech.com${dir === domestic ? '/domestic' : ''}/download/${language}/v0.4.2/${file042}`;
+      assert.deepEqual([...card.matchAll(/<a [^>]*href="([^"]+)"/g)].map(match => match[1]), [direct, exe]);
       assert.ok(card.includes(`class="download-btn download-btn-primary" href="${direct}"`));
       assert.ok(card.includes('Microsoft Store · v0.4.1'));
       assert.ok(card.includes(file === 'zh.html' ? '下载 Windows 安装包' : 'Download for Windows'));
+      assert.ok(card.includes(language === 'zh' ? '直接下载 EXE' : 'Download EXE directly'));
+      assert.ok(card.includes('x64 · v0.4.2'));
       assert.equal(html.split(direct).length, 2);
-      assert.doesNotMatch(html, /Termove-win32-|SmartScreen|Get-FileHash|apps\.microsoft\.com/);
+      assert.doesNotMatch(html, /\.msi|SmartScreen|Get-FileHash|apps\.microsoft\.com/);
       assert.equal(html.split('v0.4.1').length, 2);
     }
   }

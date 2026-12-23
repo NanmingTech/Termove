@@ -179,30 +179,11 @@ export const copy = {
   },
   android: { en: 'Android', zh: '安卓 Android' },
   androidReq: { en: 'Android 8.0+ · ARM64 direct APK', zh: 'Android 8.0+ · ARM64 直装安装包' },
-  androidHintInternational: {
-    en: 'Includes Codex CLI and Python. Allow installation from your browser if prompted.',
-    zh: '内置 Codex 和 Python。首次安装时，按系统提示允许浏览器安装。',
-  },
-  androidHintDomestic: {
-    en: 'Direct ARM64 APK installer with local Bash, Python, pkg and domestic AI model support. Allow browser installation when prompted on Android.',
-    zh: '官网直装 ARM64 安装包，内置本地 Bash、Python、pkg 与国内模型支持；首次安装时按系统提示允许浏览器安装即可。',
-  },
   macosReq: { en: 'macOS 12+ · Apple Silicon & Intel', zh: 'macOS 12+ · Apple 芯片与 Intel' },
-  macosHint: {
-    en: 'Check your chip in About This Mac. To upgrade, quit Termove and drag the app from the DMG into Applications to replace the old copy.',
-    zh: '在「关于本机」查看芯片类型。升级时先退出 Termove，再把 DMG 中的 Termove 拖入「应用程序」并选择「替换」。',
-  },
   windowsReq: { en: 'Windows 10 (2004+) / 11 · x64', zh: 'Windows 10（2004 及以上）/ 11 · x64' },
-  windowsHint: {
-    en: 'Run the installer while online. Microsoft Store handles updates.',
-    zh: '双击安装器联网安装，后续由 Microsoft Store 更新。',
-  },
+  windowsExe: { en: 'Download EXE directly', zh: '直接下载 EXE' },
   storeInstaller: { en: 'Download for Windows', zh: '下载 Windows 安装包' },
   linuxReq: { en: '64-bit Linux · AppImage & DEB', zh: '64 位 Linux · AppImage 与 DEB' },
-  linuxHint: {
-    en: 'Choose portable AppImage for any x86_64 distro, or DEB package for Ubuntu and Debian.',
-    zh: 'AppImage 免安装通用主流 x86_64 发行版；Ubuntu 与 Debian 系统推荐使用 DEB 安装包。',
-  },
   desktop: { en: 'Desktop', zh: '桌面端' },
   androidApk: { en: 'Download APK', zh: '下载 APK' },
 

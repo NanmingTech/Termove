@@ -37,25 +37,21 @@ export function render({ language, distribution, screenshots }) {
       iconName: 'phone',
       title: t('android'),
       req: t('androidReq'),
-      hint: t(domestic ? 'androidHintDomestic' : 'androidHintInternational'),
     },
     macOS: {
       iconName: 'desktop',
       title: 'macOS',
       req: t('macosReq'),
-      hint: t('macosHint'),
     },
     Windows: {
       iconName: 'windows',
       title: 'Windows',
       req: t('windowsReq'),
-      hint: t('windowsHint'),
     },
     Linux: {
       iconName: 'terminal',
       title: 'Linux',
       req: t('linuxReq'),
-      hint: t('linuxHint'),
     },
   };
 
@@ -76,8 +72,12 @@ export function render({ language, distribution, screenshots }) {
 
   const downloadRows = downloadGroups().map(([platform, links]) => {
     const spec = platformSpecs[platform];
-    const packages = platform === 'Windows'
-      ? [{ href: windowsStore.installer, name: t('storeInstaller'), meta: `Microsoft Store · v${windowsStore.version}` }]
+    const exe = platform === 'Windows' && links.find(([label]) => label === 'x64 · EXE')[1];
+    const packages = exe
+      ? [
+          { href: windowsStore.installer, name: t('storeInstaller'), meta: `Microsoft Store · v${windowsStore.version}` },
+          { href: siteOrigin + downloadPath(domestic, language, exe), name: t('windowsExe'), meta: `x64 · ${tag}` },
+        ]
       : links.map(([label, filename]) => ({
           href: siteOrigin + downloadPath(domestic, language, filename),
           ...describePackage(platform, label),
@@ -96,9 +96,6 @@ export function render({ language, distribution, screenshots }) {
           </div>
         </div>
         <div class="download-links">${buttons.join('')}</div>
-      </div>
-      <div class="download-hint">
-        <p>${spec.hint}</p>
       </div>
     </div>`;
   });
