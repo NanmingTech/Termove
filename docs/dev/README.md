@@ -41,7 +41,7 @@ Claude 侧用 `/dev` skill（[.claude/skills/dev/SKILL.md](../../.claude/skills/
 | 文档 | 标题 | 状态 | 上一份 |
 |---|---|---|---|
 | [2026-12-24-02-desktop-statistics](2026-12-24-02-desktop-statistics.md) | 桌面端使用统计移入设置 | 已实现 | [商店版隐私说明](2026-12-18-05-store-submission-gaps.md) |
-| [2026-12-24-01-release-050](2026-12-24-01-release-050.md) | Termove 0.5.0 全网发布 | 待实现 | [39 项整改](2026-12-23-01-critique-fixes.md) |
+| [2026-12-24-01-release-050](2026-12-24-01-release-050.md) | Termove 0.5.0 全网发布 | 已实现 | [39 项整改](2026-12-23-01-critique-fixes.md) |
 | [2026-12-23-01-critique-fixes](2026-12-23-01-critique-fixes.md) | Termove 0.4.2 批评报告 39 项整改 | 验收不通过 | [全局体检与集中修复](2026-12-20-01-global-audit-fixes.md) |
 | [2026-12-20-01-global-audit-fixes](2026-12-20-01-global-audit-fixes.md) | 全局体检与安全、发布、体验与工程卫生集中修复 | 验收通过 | [安卓只发布带 Codex 的安装包](2026-12-19-04-android-single-apk.md) |
 | [2026-12-19-04-android-single-apk](2026-12-19-04-android-single-apk.md) | 安卓只发布带 Codex 的安装包 | 已实现 | [安卓版本显示](2026-12-19-03-android-version-label.md) |
