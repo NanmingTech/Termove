@@ -1,13 +1,17 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { BlockModel } from "@/app/block/block-model";
 import { Button } from "@/app/element/button";
 import { CopyButton } from "@/app/element/copybutton";
 import { useDimensionsWithCallbackRef } from "@/app/hook/useDimensions";
+import { changeBlockConnection } from "@/app/modals/conntypeahead-utils";
 import { useIsUiChinese } from "@/app/store/ui-language";
+import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { useTermoveEnv } from "@/app/waveenv/waveenv";
 import { NodeModel } from "@/layout/index";
+import { WOS } from "@/store/global";
 import * as util from "@/util/util";
 import clsx from "clsx";
 import * as jotai from "jotai";
@@ -250,8 +254,10 @@ export const ConnStatusOverlay = React.memo(
         const waveEnv = useTermoveEnv<BlockEnv>();
         const isChinese = useIsUiChinese();
         const connName = jotai.useAtomValue(waveEnv.getBlockMetaKeyAtom(nodeModel.blockId, "connection"));
-        const [connModalOpen] = jotai.useAtom(changeConnModalAtom);
+        const [connModalOpen, setConnModalOpen] = jotai.useAtom(changeConnModalAtom);
         const connStatus = jotai.useAtomValue(waveEnv.getConnStatusAtom(connName));
+        const switchState = jotai.useAtomValue(BlockModel.getInstance().getBlockConnSwitchStateAtom(nodeModel.blockId));
+        const [blockData] = WOS.useTermoveObjectValue<Block>(WOS.makeORef("block", nodeModel.blockId));
         const isLayoutMode = jotai.useAtomValue(waveEnv.atoms.controlShiftDelayAtom);
         const [overlayRefCallback, _, domRect] = useDimensionsWithCallbackRef(30);
         const width = domRect?.width;
@@ -386,6 +392,126 @@ export const ConnStatusOverlay = React.memo(
             },
             [showError, showWshError, connStatus.error, connStatus.wsherror, isChinese, localizedErrorText, localizedWshErrorText]
         );
+
+        const handleRetrySwitch = React.useCallback(() => {
+            if (!switchState?.targetConn) {
+                return;
+            }
+            const targetConn = switchState.targetConn;
+            const currentHostLabel = switchState.currentHostLabel;
+            BlockModel.getInstance().setBlockConnSwitchState(nodeModel.blockId, {
+                blockId: nodeModel.blockId,
+                targetConn,
+                currentHostLabel,
+                status: "connecting",
+                updatedAt: Date.now(),
+            });
+            util.fireAndForget(async () => {
+                try {
+                    await changeBlockConnection({
+                        rpc: RpcApi,
+                        rpcClient: TabRpcClient,
+                        blockId: nodeModel.blockId,
+                        blockORef: WOS.makeORef("block", nodeModel.blockId),
+                        blockMeta: blockData?.meta,
+                        connName: targetConn,
+                    });
+                    BlockModel.getInstance().setBlockConnSwitchState(nodeModel.blockId, null);
+                } catch (e) {
+                    const rawMessage = e instanceof Error ? e.message : String(e ?? "");
+                    const friendlyError = translateBackendConnError(rawMessage, isChinese) || rawMessage;
+                    BlockModel.getInstance().setBlockConnSwitchState(nodeModel.blockId, {
+                        blockId: nodeModel.blockId,
+                        targetConn,
+                        currentHostLabel,
+                        status: "error",
+                        error:
+                            friendlyError ||
+                            (isChinese
+                                ? "连接失败，请检查主机地址、端口、网络与凭据。"
+                                : "Connection failed. Check host, port, network, and credentials."),
+                        updatedAt: Date.now(),
+                    });
+                }
+            });
+        }, [switchState, nodeModel.blockId, waveEnv.rpc, blockData?.meta, isChinese]);
+
+        const handleDismissSwitch = React.useCallback(() => {
+            BlockModel.getInstance().setBlockConnSwitchState(nodeModel.blockId, null);
+        }, [nodeModel.blockId]);
+
+        if (switchState != null && !connModalOpen && !isLayoutMode) {
+            const isError = switchState.status === "error";
+            return (
+                <div
+                    role="alert"
+                    aria-live="assertive"
+                    data-testid="conn-switch-banner"
+                    className={clsx(
+                        "absolute top-[calc(var(--header-height)+6px)] left-2 right-2 z-[var(--zindex-block-mask-inner)] rounded-md border px-3 py-2.5 shadow-lg backdrop-blur-md",
+                        isError
+                            ? "border-red-500/60 bg-zinc-950/95 text-primary"
+                            : "border-amber-500/50 bg-zinc-950/92 text-primary"
+                    )}
+                >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                            <i
+                                className={clsx(
+                                    "mt-0.5 text-sm shrink-0",
+                                    isError
+                                        ? "fa-solid fa-circle-exclamation text-red-400"
+                                        : "fa-solid fa-spinner fa-spin text-amber-400"
+                                )}
+                                aria-hidden="true"
+                            />
+                            <div className="min-w-0 flex-1">
+                                <div className="text-xs font-semibold leading-5 text-primary break-words">
+                                    {isError
+                                        ? isChinese
+                                            ? `连接“${switchState.targetConn}”失败，当前仍在：${switchState.currentHostLabel}`
+                                            : `Failed to connect to "${switchState.targetConn}". Still on: ${switchState.currentHostLabel}`
+                                        : isChinese
+                                          ? `正在连接到“${switchState.targetConn}”，当前仍在：${switchState.currentHostLabel}…`
+                                          : `Connecting to "${switchState.targetConn}" (still on ${switchState.currentHostLabel})…`}
+                                </div>
+                                {isError && switchState.error && (
+                                    <div className="mt-1 text-[11px] leading-4 text-secondary break-words">
+                                        {switchState.error}
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1.5">
+                            {isError && (
+                                <>
+                                    <Button
+                                        className="outlined grey text-[11px] py-[3px] px-[8px]"
+                                        onClick={handleRetrySwitch}
+                                    >
+                                        {isChinese ? "重试" : "Retry"}
+                                    </Button>
+                                    <Button
+                                        className="outlined grey text-[11px] py-[3px] px-[8px]"
+                                        onClick={() => setConnModalOpen(true)}
+                                    >
+                                        {isChinese ? "切换主机" : "Switch Host"}
+                                    </Button>
+                                </>
+                            )}
+                            <Button
+                                className="outlined grey text-[11px] py-[3px] px-[7px]"
+                                aria-label={isChinese ? "关闭连接提示" : "Dismiss connection notice"}
+                                title={isChinese ? "关闭提示" : "Dismiss"}
+                                onClick={handleDismissSwitch}
+                            >
+                                <i className="fa-solid fa-xmark" aria-hidden="true" />
+                            </Button>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
 
         if (configuredRelay?.trim() || connName?.startsWith("relay:")) {
             return null;

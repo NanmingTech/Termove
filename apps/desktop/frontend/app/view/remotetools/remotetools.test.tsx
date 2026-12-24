@@ -38,7 +38,7 @@ function makeMockEnv(): TermoveEnv {
 }
 
 describe("Remote Operations UI", () => {
-    it("opens on File Transfer by default with clear tabs, SSH config control, and Hosts & Sessions shortcut", () => {
+    it("opens on File Transfer by default with clear tabs, SSH config control, and Cross-device sessions shortcut", () => {
         const env = makeMockEnv();
         const model = new RemoteToolsModel({ waveEnv: env } as unknown as ViewModelInitType);
         const Comp = model.viewComponent;
@@ -46,7 +46,7 @@ describe("Remote Operations UI", () => {
 
         expect(html).toContain("Remote Operations");
         expect(html).toContain("SSH Config: Default");
-        expect(html).toContain("Hosts &amp; Sessions");
+        expect(html).toContain("Cross-device sessions");
         expect(html).toContain("File Transfer");
         expect(html).toContain("SSH Tunnels");
         expect(html).toContain("Batch Command");

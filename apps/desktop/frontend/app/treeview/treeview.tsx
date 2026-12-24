@@ -578,6 +578,8 @@ export const TreeView = forwardRef<TreeViewRef, TreeViewProps>((props, ref) => {
 
     return (
         <div
+            role="tree"
+            aria-label={isChinese ? "文件列表" : "File list"}
             className={clsx("rounded-md border border-border bg-panel", className)}
             style={containerStyle}
             tabIndex={0}
@@ -596,6 +598,14 @@ export const TreeView = forwardRef<TreeViewRef, TreeViewProps>((props, ref) => {
                         return (
                             <div
                                 key={row.id}
+                                role={row.kind === "node" ? "treeitem" : "presentation"}
+                                aria-selected={row.kind === "node" ? selected : undefined}
+                                aria-expanded={
+                                    row.kind === "node" && row.isDirectory && row.hasChildren
+                                        ? Boolean(row.isExpanded)
+                                        : undefined
+                                }
+                                aria-level={row.kind === "node" ? row.depth + 1 : undefined}
                                 className={clsx(
                                     "tree-node-row absolute left-0 right-0 flex items-center whitespace-nowrap text-sm",
                                     row.kind === "node" ? "cursor-pointer" : "text-muted",
@@ -646,6 +656,16 @@ export const TreeView = forwardRef<TreeViewRef, TreeViewProps>((props, ref) => {
                                             >
                                                 {row.isDirectory && row.hasChildren ? (
                                                     <button
+                                                        type="button"
+                                                        aria-label={
+                                                            row.isExpanded
+                                                                ? isChinese
+                                                                    ? `折叠文件夹 ${row.label}`
+                                                                    : `Collapse folder ${row.label}`
+                                                                : isChinese
+                                                                  ? `展开文件夹 ${row.label}`
+                                                                  : `Expand folder ${row.label}`
+                                                        }
                                                         className="h-4 w-4 rounded text-muted hover:text-foreground cursor-pointer"
                                                         onClick={(event: MouseEvent<HTMLButtonElement>) => {
                                                             event.stopPropagation();
@@ -653,6 +673,7 @@ export const TreeView = forwardRef<TreeViewRef, TreeViewProps>((props, ref) => {
                                                         }}
                                                     >
                                                         <i
+                                                            aria-hidden="true"
                                                             className={clsx(
                                                                 "fa-sharp fa-solid text-[11px]",
                                                                 row.isExpanded ? "fa-chevron-down" : "fa-chevron-right"

@@ -28,7 +28,7 @@ func TestConsentControlsOutgoingRequests(t *testing.T) {
 	// Each mode gets its own process because the product caches its database and settings watcher.
 	root := os.Getenv("TERMOVE_CONSENT_TEST_PROFILE")
 	if root == "" {
-		for _, mode := range []string{"release-default", "release-allow", "release-deny", "dev-allow", "dev-deny"} {
+		for _, mode := range []string{"release-default", "release-allow", "release-deny", "store-default", "store-allow", "store-deny", "upgrade-default", "dev-allow", "dev-deny"} {
 			t.Run(mode, func(t *testing.T) {
 				child := exec.Command(os.Args[0], "-test.run=^TestConsentControlsOutgoingRequests$")
 				child.Env = append(os.Environ(), "TERMOVE_CONSENT_TEST_PROFILE="+t.TempDir(), "TERMOVE_CONSENT_TEST_MODE="+mode)
@@ -44,7 +44,7 @@ func TestConsentControlsOutgoingRequests(t *testing.T) {
 	if strings.HasPrefix(mode, "dev") {
 		wavebase.Dev_VarCache = "1"
 	}
-	if mode != "release-default" {
+	if !strings.HasSuffix(mode, "-default") {
 		config, _ := json.Marshal(map[string]bool{"telemetry:enabled": strings.HasSuffix(mode, "allow")})
 		if err := os.WriteFile(filepath.Join(root, "settings.json"), config, 0600); err != nil {
 			t.Fatal(err)
@@ -56,8 +56,12 @@ func TestConsentControlsOutgoingRequests(t *testing.T) {
 	if err := wstore.InitWStore(); err != nil {
 		t.Fatal(err)
 	}
+	if mode != "upgrade-default" {
+		if err := InitNewProfile(strings.HasPrefix(mode, "store-")); err != nil {
+			t.Fatal(err)
+		}
+	}
 	wconfig.GetWatcher().Reload()
-	cachedTosAgreedTs.Store(1)
 	count := 0
 	http.DefaultTransport = captureTransport(func(request *http.Request) (*http.Response, error) {
 		count++
@@ -87,7 +91,12 @@ func TestConsentControlsOutgoingRequests(t *testing.T) {
 		}
 		return &http.Response{StatusCode: http.StatusNoContent, Body: io.NopCloser(strings.NewReader(""))}, nil
 	})
-	QueueFirstOpen()
+	ReportFirstOpen()
+	if count != 0 {
+		t.Fatal("sent before initial setup completed")
+	}
+	cachedTosAgreedTs.Store(1)
+	ReportFirstOpen()
 	ReportFirstOpen()
 	event := &telemetrydata.TEvent{Event: "action:createblock", Props: telemetrydata.TEventProps{BlockView: "preview"}}
 	if err := recordUsage(context.Background(), event); err != nil {
@@ -97,10 +106,44 @@ func TestConsentControlsOutgoingRequests(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := 0
-	if mode == "release-allow" {
+	if mode == "release-allow" || mode == "release-default" {
 		want = 2
+	}
+	if mode == "store-allow" {
+		want = 1 // Existing opt-in permits daily totals, never a retroactive first-open.
 	}
 	if count != want {
 		t.Fatalf("%s sent %d requests, want %d", mode, count, want)
+	}
+	if mode != "release-default" {
+		return
+	}
+	// Simulate pending reports, followed by disabling in General Settings.
+	if err := recordUsage(context.Background(), event); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(root, firstOpenFile)
+	if err := os.WriteFile(marker, []byte("0.5.0"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := wconfig.SetBaseConfigValue(map[string]any{"telemetry:enabled": false}); err != nil {
+		t.Fatal(err)
+	}
+	wconfig.GetWatcher().Reload()
+	if IsTelemetryEnabled() {
+		t.Fatal("saved opt-out was ignored")
+	}
+	if err := ClearUsage(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatal("first-open retry still pending")
+	}
+	if err := wconfig.SetBaseConfigValue(map[string]any{"telemetry:enabled": true}); err != nil {
+		t.Fatal(err)
+	}
+	wconfig.GetWatcher().Reload()
+	if err := SendUsage(context.Background()); err != nil || count != want {
+		t.Fatalf("unexpected replay after re-enabling: count=%d err=%v", count, err)
 	}
 }

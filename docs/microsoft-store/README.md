@@ -1,6 +1,6 @@
 # Termove · Microsoft Store
 
-Windows PC x64 · 0.4.1 · [构建与本机验证](../../apps/desktop/RELEASES.md#microsoft-store-单独打包) · [审核说明、分级与政策核对](review.md)
+Windows PC x64 · 0.5.0 · [构建与本机验证](../../apps/desktop/RELEASES.md#microsoft-store-单独打包) · [审核说明、分级与政策核对](review.md)
 
 仅供准备提交。商店保留名为 Termove，需要在 2027-03-18 前提交。以下是商店元数据草稿，不表示已经上架。
 
@@ -60,7 +60,7 @@ Termove 是由个人开发者 Wanying Zhang 发布的开源终端。本机终端
 
 **搜索词**　终端、命令行、持久会话、跨设备、SSH、文件传输、版本控制
 
-**此版本的新功能**　首次提供 Windows x64 商店安装包。使用统计默认关闭。应用通过 Microsoft Store 更新，保留独立的工作区和设置。
+**此版本的新功能**　关闭终端前检查运行中的任务，重新接管持久会话前提示确认。新增无历史终端和本地输出清理选项，改进 SSH 搜索和连接失败提示。商店版使用统计默认关闭，可在通用设置中开启。
 
 ## English · en-US
 
@@ -91,7 +91,7 @@ Microsoft Store manages updates. The Store edition keeps separate workspaces and
 
 **Search terms**　terminal, command line, persistent sessions, cross-device, SSH, file transfer, version control
 
-**What's new**　First Windows x64 Store package. Usage statistics are off by default. Microsoft Store manages updates. Workspaces and settings are separate from the website edition.
+**What's new**　Review running tasks before closing a terminal and confirm before taking over a persistent session. Open a terminal without saved output or clear local output history. SSH search and connection errors are clearer. Store usage statistics remain off by default and can be enabled in General settings.
 
 ## 桌面截图与图注 / Desktop screenshots and captions
 

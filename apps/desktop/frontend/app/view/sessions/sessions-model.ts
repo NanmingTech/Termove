@@ -262,14 +262,22 @@ export class SessionsViewModel implements ViewModel {
         );
     }
 
-    async open(id?: string, action: "attach" | "preview" | "team" | "devices" = "attach") {
+    async open(id?: string, action: "attach" | "preview" | "team" | "devices" = "attach", explicitName?: string) {
         const conn = globalStore.get(this.connection);
-        const relayEp = conn
-            ? (globalStore.get(this.env.atoms.fullConfigAtom)?.connections?.[conn]?.["relay:endpoint"] ?? "").trim()
-            : "";
+        const fullConfig = globalStore.get(this.env.atoms.fullConfigAtom);
+        const connCfg = conn ? fullConfig?.connections?.[conn] : undefined;
+        const relayEp = (connCfg?.["relay:endpoint"] ?? "").trim();
+        const hostLabel = conn
+            ? (connCfg?.["display:name"] ?? "").trim() ||
+              (connCfg?.["ssh:hostname"] ?? "").trim() ||
+              relayEp ||
+              conn
+            : uiText("This computer", "本机");
+        const matchedSession = id ? globalStore.get(this.sessions).find((s) => s.id === id) : undefined;
+        const sessionName = (explicitName ?? matchedSession?.name ?? "").trim();
         const resolvedHelper = relayEp || globalStore.get(this.helper);
         await this.env.createBlock(
-            sessionTerminal(resolvedHelper, conn, id, action),
+            sessionTerminal(resolvedHelper, conn, id, action, { sessionName, hostLabel }),
             false,
             false,
             "preview"
@@ -277,16 +285,17 @@ export class SessionsViewModel implements ViewModel {
     }
 
     async create() {
+        const requestedName = globalStore.get(this.name);
         const item = await this.env.rpc.SessionCreateCommand(
             TabRpcClient,
             {
                 connection: globalStore.get(this.connection),
-                name: globalStore.get(this.name),
+                name: requestedName,
                 cwd: globalStore.get(this.cwd),
             },
             { timeout: 30000 }
         );
         await this.refresh();
-        await this.open(item.id);
+        await this.open(item.id, "attach", item.name || requestedName);
     }
 }

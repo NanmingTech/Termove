@@ -186,6 +186,7 @@ export class PreviewModel implements ViewModel {
     monacoRef: React.RefObject<MonacoTypes.editor.IStandaloneCodeEditor>;
 
     showHiddenFiles: PrimitiveAtom<boolean>;
+    followTerminalMode: Atom<string>;
     refreshVersion: PrimitiveAtom<number>;
     directorySearchActive: PrimitiveAtom<boolean>;
     refreshCallback: () => void;
@@ -215,6 +216,10 @@ export class PreviewModel implements ViewModel {
         this.openFileModalGiveFocusRef = createRef();
         this.manageConnection = atom(true);
         this.blockAtom = this.env.wos.getTermoveObjectAtom<Block>(`block:${blockId}`);
+        this.followTerminalMode = atom<string>((get) => {
+            const val = get(this.blockAtom)?.meta?.["preview:followtermblockid"];
+            return typeof val === "string" ? val : "";
+        });
         this.markdownShowToc = atom(false);
         this.filterOutNowsh = atom(false);
         this.monacoRef = createRef();
@@ -269,13 +274,34 @@ export class PreviewModel implements ViewModel {
             }
             const loadableSV = get(this.loadableSpecializedView);
             const isCeView = loadableSV.state == "hasData" && loadableSV.data.specializedView == "codeedit";
+            const mimeType = jotaiLoadableValue(get(this.fileMimeTypeLoadable), "");
+            const pathInputFocused = get(this.pathInputFocused);
+            // Directory views already render a single-row breadcrumb toolbar below the header.
+            // Keep the header single-row unless the user explicitly activates raw path editing.
+            if (mimeType == "directory" && !pathInputFocused) {
+                const followMode = get(this.followTerminalMode);
+                const elems: HeaderElem[] = [
+                    {
+                        elemtype: "text",
+                        text: uiTextForGetter(get, "Files", "文件"),
+                        className: "font-semibold text-primary",
+                    },
+                ];
+                if (followMode) {
+                    elems.push({
+                        elemtype: "text",
+                        text: uiTextForGetter(get, "Following terminal", "跟随终端目录"),
+                        className: "text-[11px] text-accent ml-1",
+                    });
+                }
+                return [{ elemtype: "div", children: elems }] as HeaderElem[];
+            }
             const loadableFileInfo = get(this.loadableFileInfo);
             let fileInfo: FileInfo = null;
             if (loadableFileInfo.state == "hasData") {
                 fileInfo = loadableFileInfo.data;
             }
             headerPath = formatPreviewHeaderPath(headerPath, fileInfo);
-            const pathInputFocused = get(this.pathInputFocused);
             const pathInputValue = pathInputFocused ? get(this.pathInputValue) : headerPath;
             const pathControlChildren: HeaderElem[] = [
                 {
@@ -354,6 +380,7 @@ export class PreviewModel implements ViewModel {
             return {
                 elemtype: "iconbutton",
                 icon: "chevron-left",
+                title: uiText("Parent directory", "返回上级目录"),
                 click: this.goParentDirectory.bind(this),
             };
         });
@@ -366,17 +393,31 @@ export class PreviewModel implements ViewModel {
             const loadableSV = get(this.loadableSpecializedView);
             const isCeView = loadableSV.state == "hasData" && loadableSV.data.specializedView == "codeedit";
             if (mimeType == "directory") {
-                const showHiddenFiles = get(this.showHiddenFiles);
+                const followMode = get(this.followTerminalMode);
                 return [
                     {
                         elemtype: "iconbutton",
-                        icon: showHiddenFiles ? "eye" : "eye-slash",
-                        title: showHiddenFiles
-                            ? uiTextForGetter(get, "Hide Hidden Files", "隐藏以 . 开头的文件")
-                            : uiTextForGetter(get, "Show Hidden Files", "显示隐藏文件"),
+                        icon: followMode ? "link" : "link-slash",
+                        iconColor: followMode ? "var(--accent-color)" : undefined,
+                        title: followMode
+                            ? uiTextForGetter(
+                                  get,
+                                  "Following active terminal directory (click to pin)",
+                                  "正在跟随当前终端目录（点击固定当前目录）"
+                              )
+                            : uiTextForGetter(
+                                  get,
+                                  "Follow active terminal directory",
+                                  "跟随当前终端目录（随终端 cd 自动切换）"
+                              ),
                         click: () => {
-                            globalStore.set(this.showHiddenFiles, !showHiddenFiles);
-                            fireAndForget(() => this.env.rpc.SetConfigCommand(TabRpcClient, { "preview:showhiddenfiles": !showHiddenFiles }));
+                            const nextFollow = followMode ? "" : "auto";
+                            fireAndForget(() =>
+                                this.env.rpc.SetMetaCommand(TabRpcClient, {
+                                    oref: WOS.makeORef("block", this.blockId),
+                                    meta: { "preview:followtermblockid": nextFollow },
+                                })
+                            );
                         },
                     },
                     {

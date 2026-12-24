@@ -106,7 +106,7 @@ declare global {
         sessionWatches: (action:SessionWatchAction) => Promise<SessionWatchStatus[]>;
         desktopDiagnostics: () => Promise<{
             version: string; platform: string; firstWindowMs: number | null; windows: number;
-            processes: { role: string; pid: number; rssKiB: number | null }[];
+            processes: { role: string; pid: number; rssKiB: number | null; privateKiB?: number | null }[];
         }>;
         getAuthKey(): string; // get-auth-key
         getIsDev(): boolean; // get-is-dev
@@ -156,6 +156,7 @@ declare global {
         setActiveTab: (tabId: string) => void; // set-active-tab
         createTab: () => void; // create-tab
         closeTab: (workspaceId: string, tabId: string, confirmClose: boolean) => Promise<boolean>; // close-tab
+        confirmCloseBlock?: (blockId: string) => Promise<boolean>; // confirm-close-block
         setWindowInitStatus: (status: "ready" | "wave-ready") => void; // set-window-init-status
         onTermoveInit: (callback: (initOpts: TermoveInitOpts) => void) => void; // wave-init
         onTabClosed: (callback: (tabId: string) => void) => void; // wave-tab-closed
@@ -263,6 +264,7 @@ declare global {
         text: string;
         ref?: React.RefObject<HTMLDivElement>;
         className?: string;
+        title?: string;
         noGrow?: boolean;
         onClick?: (e: React.MouseEvent<any>) => void;
     };
@@ -414,7 +416,14 @@ declare global {
         dispose?: () => void;
     }
 
-    type UpdaterStatus = "up-to-date" | "checking" | "downloading" | "ready" | "error" | "installing";
+    type UpdaterStatus =
+        | "up-to-date"
+        | "checking"
+        | "downloading"
+        | "ready"
+        | "manual-available"
+        | "error"
+        | "installing";
 
     // jotai doesn't export this type :/
     type Loadable<T> = { state: "loading" } | { state: "hasData"; data: T } | { state: "hasError"; error: unknown };

@@ -42,8 +42,8 @@ test('both sites disclose desktop data flows and consent at the Store privacy an
       const html = await readFile(join(dir, file), 'utf8');
       const policy = html.match(/<section id="privacy"[\s\S]*?<\/section>/)?.[0];
       const terms = file === 'index.html'
-        ? ['off by default', 'shell history', 'remote models', 'host fingerprints', 'Manage relay devices', 'revoke']
-        : ['默认不勾选', 'Shell 历史', '远程模型', '跳板机指纹', '管理中继设备', '撤销'];
+        ? ['on by default', 'In the Microsoft Store edition, statistics are off by default', 'Share usage statistics', '0.5.0', 'shell history', 'remote models', 'host fingerprints', 'Manage relay devices', 'revoke']
+        : ['默认开启使用统计', '微软商店版默认关闭，不生成首次打开计数', '发送使用统计', '0.5.0', 'Shell 历史', '远程模型', '跳板机指纹', '管理中继设备', '撤销'];
       for (const term of [...terms, 'Wanying Zhang', '.termove-store', 'secrets.enc', 'DPAPI', 'HTTPS', 'SFTP', 'telemetry:enabled', 'false']) {
         assert.ok(policy?.includes(term), `Missing ${term} in ${file}`);
       }

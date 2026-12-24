@@ -1,11 +1,14 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { useIsTabAndDocumentVisible } from "@/app/hook/useTabVisible";
 import { ContextMenuModel } from "@/app/store/contextmenu";
 import { bumpFilesRefreshVersion, filesRefreshVersionAtom } from "@/app/store/files-refresh";
+import { atoms, WOS } from "@/app/store/global";
 import { globalStore } from "@/app/store/jotaiStore";
 import { isUiChinese, uiText, useIsUiChinese, useUiText } from "@/app/store/ui-language";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
+import { getLayoutModelForStaticTab } from "@/layout/index";
 import {
     TreeView,
     type TreeNodeData,
@@ -75,6 +78,56 @@ import { isWindowsPathLike, toNativeRemotePath } from "./preview-path-utils";
 import type { PreviewEnv } from "./previewenv";
 
 const DirectoryTreeMaxEntries = 500;
+
+export function normalizeFollowHostConn(conn?: string | null): string {
+    const trimmed = (conn ?? "").trim();
+    if (!trimmed || trimmed === "local" || trimmed.startsWith("local:")) {
+        return "local";
+    }
+    return trimmed;
+}
+
+export function resolveFollowedTerminalBlockId(params: {
+    followTerminalMode: string;
+    blockIds: string[];
+    focusedBlockId: string | null | undefined;
+    lastFocusedTermBlockId: string | null | undefined;
+    previewConn?: string | null;
+    getBlock: (blockId: string) => { meta?: Record<string, any> } | null | undefined;
+}): { targetBlockId: string | null; nextLastFocusedTermBlockId: string | null } {
+    const { followTerminalMode, blockIds, focusedBlockId, lastFocusedTermBlockId, previewConn, getBlock } = params;
+    const expectedHost = normalizeFollowHostConn(previewConn);
+    const isSameHostTerm = (id: string | null | undefined): boolean => {
+        if (!id || !blockIds.includes(id)) return false;
+        const blk = getBlock(id);
+        if (blk?.meta?.view !== "term") return false;
+        return normalizeFollowHostConn(blk.meta?.connection) === expectedHost;
+    };
+
+    // Track the most recently focused same-host terminal; preserve it when focus moves to non-terminal panes (e.g. Files).
+    let nextLast = isSameHostTerm(lastFocusedTermBlockId) ? lastFocusedTermBlockId! : null;
+    if (isSameHostTerm(focusedBlockId)) {
+        nextLast = focusedBlockId!;
+    }
+
+    if (followTerminalMode !== "auto") {
+        if (isSameHostTerm(followTerminalMode)) {
+            return { targetBlockId: followTerminalMode, nextLastFocusedTermBlockId: nextLast };
+        }
+        return { targetBlockId: null, nextLastFocusedTermBlockId: nextLast };
+    }
+
+    if (nextLast) {
+        return { targetBlockId: nextLast, nextLastFocusedTermBlockId: nextLast };
+    }
+
+    for (const id of blockIds) {
+        if (isSameHostTerm(id)) {
+            return { targetBlockId: id, nextLastFocusedTermBlockId: id };
+        }
+    }
+    return { targetBlockId: null, nextLastFocusedTermBlockId: null };
+}
 
 const DirectoryTreeSortColumns: { field: TreeSortField; label: string }[] = [
     { field: "modified", label: "Modified" },
@@ -1250,6 +1303,7 @@ interface DirectoryPreviewProps {
 function DirectoryPreview({ model }: DirectoryPreviewProps) {
     const t = useUiText();
     const isChinese = useIsUiChinese();
+    const isTabVisible = useIsTabAndDocumentVisible();
     const env = useTermoveEnv<PreviewEnv>();
     const [searchText, setSearchText] = useState("");
     const [unfilteredData, setUnfilteredData] = useState<FileInfo[]>([]);
@@ -1259,11 +1313,18 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
     const globalFilesRefresh = useAtomValue(filesRefreshVersionAtom);
     const combinedRefreshSignal = `${refreshVersion}:${globalFilesRefresh}`;
     const [showHiddenFiles, setShowHiddenFiles] = useAtom(model.showHiddenFiles);
+    const followTerminalMode = useAtomValue(model.followTerminalMode);
     const conn = useAtomValue(model.connection);
     const blockData = useAtomValue(model.blockAtom);
     const finfo = useAtomValue(model.statFile);
     const dirPath = finfo?.path ?? "";
     const setErrorMsg = useSetAtom(model.errorMsgAtom);
+    const lastFollowedCwdRef = useRef<string>("");
+    const lastFocusedTermBlockIdRef = useRef<string | null>(null);
+    const listRequestSeqRef = useRef<number>(0);
+    const listInFlightRef = useRef<boolean>(false);
+    const activeDirKeyRef = useRef<string>("");
+    activeDirKeyRef.current = `${normalizeFollowHostConn(conn)}::${dirPath}`;
     const transferModel = FileTransferModel.getInstance();
     const [nativeDragActive, setNativeDragActive] = useState(false);
     const uploadInputRef = useRef<HTMLInputElement>(null);
@@ -1318,42 +1379,127 @@ function DirectoryPreview({ model }: DirectoryPreviewProps) {
         };
     }, [setRefreshVersion]);
 
-    useEffect(
-        () =>
-            fireAndForget(async () => {
-                if (dirPath == "") {
-                    setUnfilteredData([]);
+    // Auto-refresh directory listings when returning focus or periodically while visible
+    // so files/folders created in an adjacent terminal appear without manual refresh.
+    // Skips overlapping ticks while a FileListStream request is still in flight to avoid request pileup.
+    useEffect(() => {
+        if (!isTabVisible || !dirPath) {
+            return;
+        }
+        const triggerQuietRefresh = () => {
+            if (document.visibilityState === "hidden") return;
+            if (activeDuplicate != null) return;
+            if (listInFlightRef.current) return;
+            setRefreshVersion((v) => v + 1);
+        };
+        window.addEventListener("focus", triggerQuietRefresh);
+        const pollInterval = window.setInterval(triggerQuietRefresh, 4000);
+        return () => {
+            window.removeEventListener("focus", triggerQuietRefresh);
+            window.clearInterval(pollInterval);
+        };
+    }, [isTabVisible, dirPath, activeDuplicate, setRefreshVersion]);
+
+    // Optional Follow Terminal Directory linkage: tracks cmd:cwd on the most recently focused
+    // same-host terminal in the same tab (preserving target when user clicks into the Files panel).
+    useEffect(() => {
+        if (!followTerminalMode || !isTabVisible) {
+            lastFollowedCwdRef.current = "";
+            return;
+        }
+        const syncFromTerminal = () => {
+            const tabId = globalStore.get(atoms.staticTabId);
+            if (!tabId) return;
+            const tab = globalStore.get(WOS.getTermoveObjectAtom<Tab>(`tab:${tabId}`));
+            const blockIds = tab?.blockids ?? [];
+            const layoutModel = getLayoutModelForStaticTab();
+            const focusedBlockId = layoutModel ? globalStore.get(layoutModel.focusedNode)?.data?.blockId : null;
+            const { targetBlockId, nextLastFocusedTermBlockId } = resolveFollowedTerminalBlockId({
+                followTerminalMode,
+                blockIds,
+                focusedBlockId,
+                lastFocusedTermBlockId: lastFocusedTermBlockIdRef.current,
+                previewConn: blockData?.meta?.connection ?? "",
+                getBlock: (id) => globalStore.get(WOS.getTermoveObjectAtom<Block>(`block:${id}`)),
+            });
+            lastFocusedTermBlockIdRef.current = nextLastFocusedTermBlockId;
+            if (!targetBlockId) return;
+            const blk = globalStore.get(WOS.getTermoveObjectAtom<Block>(`block:${targetBlockId}`));
+            const termCwd = (blk?.meta?.["cmd:cwd"] as string)?.trim();
+            if (!termCwd) return;
+            const normalizedTermCwd = termCwd.replace(/\\/g, "/");
+            const normalizedDirPath = (dirPath || "").replace(/\\/g, "/");
+            if (
+                normalizedTermCwd !== lastFollowedCwdRef.current &&
+                normalizedTermCwd !== normalizedDirPath
+            ) {
+                lastFollowedCwdRef.current = normalizedTermCwd;
+                fireAndForget(() => model.goHistory(termCwd));
+            }
+        };
+        syncFromTerminal();
+        const timer = window.setInterval(syncFromTerminal, 1000);
+        return () => window.clearInterval(timer);
+    }, [followTerminalMode, isTabVisible, blockData?.meta?.connection, dirPath, model]);
+
+    useEffect(() => {
+        const reqSeq = ++listRequestSeqRef.current;
+        const reqKey = `${normalizeFollowHostConn(conn)}::${dirPath}`;
+        let cancelled = false;
+        if (dirPath == "") {
+            listInFlightRef.current = false;
+            setUnfilteredData([]);
+            return () => {
+                cancelled = true;
+            };
+        }
+        listInFlightRef.current = true;
+        fireAndForget(async () => {
+            const entries: FileInfo[] = [];
+            try {
+                const remotePath = await model.formatRemoteUri(dirPath, globalStore.get);
+                const stream = env.rpc.FileListStreamCommand(TabRpcClient, { path: remotePath }, null);
+                for await (const chunk of stream) {
+                    if (cancelled || reqSeq !== listRequestSeqRef.current || reqKey !== activeDirKeyRef.current) {
+                        return;
+                    }
+                    if (chunk?.fileinfo) {
+                        entries.push(...chunk.fileinfo);
+                    }
+                }
+                if (cancelled || reqSeq !== listRequestSeqRef.current || reqKey !== activeDirKeyRef.current) {
                     return;
                 }
-                const entries: FileInfo[] = [];
-                try {
-                    const remotePath = await model.formatRemoteUri(dirPath, globalStore.get);
-                    const stream = env.rpc.FileListStreamCommand(TabRpcClient, { path: remotePath }, null);
-                    for await (const chunk of stream) {
-                        if (chunk?.fileinfo) {
-                            entries.push(...chunk.fileinfo);
-                        }
-                    }
-                    if (finfo?.dir && finfo?.path !== finfo?.dir) {
-                        entries.unshift({
-                            name: "..",
-                            path: finfo.dir,
-                            isdir: true,
-                            modtime: new Date().getTime(),
-                            mimetype: "directory",
-                        });
-                    }
-                } catch (e) {
-                    console.error("Directory Read Error", e);
-                    setErrorMsg({
-                        status: uiText("Cannot Read Directory", "无法读取目录"),
-                        text: `${e}`,
+                if (finfo?.dir && finfo?.path !== finfo?.dir) {
+                    entries.unshift({
+                        name: "..",
+                        path: finfo.dir,
+                        isdir: true,
+                        modtime: new Date().getTime(),
+                        mimetype: "directory",
                     });
                 }
                 setUnfilteredData(entries);
-            }),
-        [conn, dirPath, refreshVersion, globalFilesRefresh]
-    );
+            } catch (e) {
+                if (cancelled || reqSeq !== listRequestSeqRef.current || reqKey !== activeDirKeyRef.current) {
+                    return;
+                }
+                console.error("Directory Read Error", e);
+                setErrorMsg({
+                    status: uiText("Cannot Read Directory", "无法读取目录"),
+                    text: `${e}`,
+                });
+                setUnfilteredData(entries);
+            } finally {
+                if (reqSeq === listRequestSeqRef.current) {
+                    listInFlightRef.current = false;
+                }
+            }
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [conn, dirPath, refreshVersion, globalFilesRefresh]);
 
     useEffect(() => {
         model.directoryKeyDownHandler = (waveEvent: TermoveKeyboardEvent): boolean => {

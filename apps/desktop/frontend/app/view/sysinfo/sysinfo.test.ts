@@ -6,6 +6,7 @@ import {
     getDefaultPlotMeta,
     getPlotMetrics,
     getSysinfoDisplayMode,
+    isWindowsLocalLoadMetric,
     makeMetricReading,
     type DataItem,
 } from "./sysinfo";
@@ -100,5 +101,19 @@ describe("sysinfo plot helpers", () => {
             unit: "GB",
             deltaLabel: "+2.0",
         });
+    });
+
+    it("Item 31: limits Windows load queue label strictly to local Windows connections and renders missing samples as '--'", () => {
+        expect(isWindowsLocalLoadMetric("", "load:1", "win32")).toBe(true);
+        expect(isWindowsLocalLoadMetric("local", "load:1", "win32")).toBe(true);
+        // Remote Linux SSH host viewed from Windows client must NOT be labeled as Windows queue estimate
+        expect(isWindowsLocalLoadMetric("dev@linux-box", "load:1", "win32")).toBe(false);
+        expect(isWindowsLocalLoadMetric("wsl://Ubuntu", "load:1", "win32")).toBe(false);
+        expect(isWindowsLocalLoadMetric("", "load:1", "linux")).toBe(false);
+        expect(isWindowsLocalLoadMetric("", "cpu", "win32")).toBe(false);
+
+        const meta = getDefaultPlotMeta();
+        // Missing sample must display "--", never conflated with real 0.00
+        expect(makeMetricReading("load:1", { ts: 1000 }, undefined, meta.get("load:1")).value).toBe("--");
     });
 });

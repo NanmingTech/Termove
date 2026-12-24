@@ -46,6 +46,7 @@ test('first open records only the published build dimensions on the production o
   for (const pair of ['android/international', 'macos/desktop', 'windows/desktop', 'linux/desktop']) {
     assert.equal((await request(origin + route.replace('android/domestic', pair))).status, 204);
   }
+  assert.equal((await request(origin + '/api/first-open/0.5.0/windows/desktop')).status, 204);
   const previous = '/download/en/v0.1.0/Termove-international-debug.apk';
   const redirect = await request(origin + previous, 'HEAD');
   assert.equal(redirect.status, 302);

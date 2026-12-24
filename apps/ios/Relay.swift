@@ -5,12 +5,29 @@ struct RemoteSession: Decodable, Identifiable, Equatable {
   let id: String
   let name: String
   let device: String?
+  let claimed: Bool?
   let running: Bool
   let exitcode: Int?
   let pendingapprovals: Int?
-  var controller: String { device.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: "Unknown") }
+  var controller: String {
+    let trimmed = device?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    if !trimmed.isEmpty && trimmed.lowercased() != "unknown" {
+      return trimmed
+    }
+    if claimed == true {
+      return String(localized: "Another device (name not provided)")
+    }
+    return String(localized: "No active controller")
+  }
   var status: String {
-    running ? String(localized: "Controller: \(controller)") : exitcode.map { String(localized: "Ended · exit \($0)") } ?? String(localized: "Ended · exit status unknown")
+    if !running {
+      return exitcode.map { String(localized: "Ended · exit \($0)") }
+        ?? String(localized: "Ended · exit status unknown")
+    }
+    if claimed == true || !(device?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true) {
+      return String(localized: "Controller: \(controller)")
+    }
+    return String(localized: "Running · No active controller")
   }
 }
 

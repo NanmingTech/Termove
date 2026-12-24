@@ -134,6 +134,10 @@ func (collector *sysInfoCollector) getNetworkData(values map[string]float64, now
 }
 
 func getLoadData(values map[string]float64) {
+	if runtime.GOOS == "windows" {
+		// Windows does not provide Unix load averages; omit rather than reporting misleading 0.00 samples.
+		return
+	}
 	loadData, err := load.Avg()
 	if err != nil {
 		return

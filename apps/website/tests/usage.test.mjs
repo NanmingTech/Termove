@@ -14,6 +14,7 @@ test('usage accepts only a bounded daily counter and discards request metadata',
     assert.equal((await send({...body,...extra})).status, 400);
   }
   assert.deepEqual(records,[{indexes:['termove-usage'],blobs:[body.install,body.day,'android','0.1.1','domestic','active_seconds'],doubles:[18]}]);
+  assert.equal((await send({...body, platform:'windows', edition:'desktop', version:'0.5.0'})).status, 204);
   for (const version of ['0.2.0', '0.3.0']) {
     assert.equal((await send({...body, version})).status, 204);
     assert.deepEqual(records.at(-1), {indexes:['termove-usage'],blobs:[body.install,body.day,'android',version,'domestic','active_seconds'],doubles:[18]});

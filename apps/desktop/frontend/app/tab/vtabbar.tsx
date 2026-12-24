@@ -310,6 +310,9 @@ export function VTabBar({ workspace, className }: VTabBarProps) {
             {env.isMacOS() && <MacOSHeader />}
             <div
                 ref={scrollContainerRef}
+                role="tablist"
+                aria-orientation="vertical"
+                aria-label={t("Workspace tabs", "工作区标签页")}
                 className="relative flex min-h-0 flex-col overflow-y-auto"
                 onDragOver={(event) => {
                     event.preventDefault();

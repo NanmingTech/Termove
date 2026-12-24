@@ -194,6 +194,8 @@ type WshRpcInterface interface {
 
 	// terminal
 	TermGetScrollbackLinesCommand(ctx context.Context, data CommandTermGetScrollbackLinesData) (*CommandTermGetScrollbackLinesRtnData, error)
+	ListRunningTasksCommand(ctx context.Context, data CommandListRunningTasksData) (*RunningTasksSummary, error)
+	ClearTerminalOutputHistoryCommand(ctx context.Context, data CommandClearTerminalHistoryData) (*ClearTerminalHistoryRtnData, error)
 
 	// file
 	WshRpcFileInterface
@@ -273,6 +275,38 @@ type CommandAuthenticateRtnData struct {
 
 type CommandAuthenticateTokenData struct {
 	Token string `json:"token"`
+}
+
+type CommandListRunningTasksData struct {
+	TabId       string `json:"tabid,omitempty"`
+	WorkspaceId string `json:"workspaceid,omitempty"`
+	BlockId     string `json:"blockid,omitempty"`
+}
+
+type RunningTaskItem struct {
+	BlockId       string `json:"blockid"`
+	TabId         string `json:"tabid,omitempty"`
+	Title         string `json:"title,omitempty"`
+	Connection    string `json:"connection,omitempty"`
+	Kind          string `json:"kind"`
+	Command       string `json:"command,omitempty"`
+	WillTerminate bool   `json:"willterminate"`
+	SessionId     string `json:"sessionid,omitempty"`
+	SessionName   string `json:"sessionname,omitempty"`
+}
+
+type RunningTasksSummary struct {
+	Tasks []RunningTaskItem `json:"tasks"`
+}
+
+type CommandClearTerminalHistoryData struct {
+	BlockId string `json:"blockid,omitempty"`
+	All     bool   `json:"all,omitempty"`
+}
+
+type ClearTerminalHistoryRtnData struct {
+	ClearedBlocks int  `json:"clearedblocks"`
+	WalTruncated  bool `json:"waltruncated"`
 }
 
 type CommandDisposeData struct {

@@ -111,14 +111,60 @@ export function isSafeExternalUrl(rawUrl: string): boolean {
     }
 }
 
+const hardenedWebviewPartitions = new Set<string>();
+
+export function isAllowedWebviewPermission(permission: string): boolean {
+    return permission === "fullscreen";
+}
+
+export function isAllowedWebviewNavigationUrl(rawUrl: string): boolean {
+    if (typeof rawUrl !== "string" || !rawUrl.trim()) {
+        return false;
+    }
+    if (rawUrl === "about:blank") {
+        return true;
+    }
+    try {
+        const parsed = new URL(rawUrl);
+        return parsed.protocol === "https:" || parsed.protocol === "http:";
+    } catch {
+        return false;
+    }
+}
+
+export function configureWebviewPartitionSecurity(partition: string) {
+    const key = partition?.trim() || "persist:webview";
+    if (hardenedWebviewPartitions.has(key)) {
+        return;
+    }
+    hardenedWebviewPartitions.add(key);
+    try {
+        const ses = electron.session.fromPartition(key);
+        ses.setPermissionRequestHandler((_wc, permission, callback) => {
+            callback(isAllowedWebviewPermission(permission));
+        });
+        ses.setPermissionCheckHandler((_wc, permission) => {
+            return isAllowedWebviewPermission(permission);
+        });
+    } catch (e) {
+        console.warn("failed to harden webview partition:", key, e);
+    }
+}
+
 export function attachWebviewSecurityHandler(
     hostWebContents: Electron.WebContents,
     expectedPreloadPath: string
 ) {
     const resolvedExpectedPreload = path.resolve(expectedPreloadPath);
+    configureWebviewPartitionSecurity("persist:webview");
     hostWebContents.on("will-attach-webview", (_event, webPreferences, params) => {
         webPreferences.nodeIntegration = false;
         webPreferences.contextIsolation = true;
+        webPreferences.sandbox = true;
+        webPreferences.webSecurity = true;
+        webPreferences.allowRunningInsecureContent = false;
+        webPreferences.experimentalFeatures = false;
+        webPreferences.navigateOnDragDrop = false;
         if (webPreferences.preload) {
             let candidate = webPreferences.preload;
             if (candidate.startsWith("file://")) {
@@ -138,6 +184,7 @@ export function attachWebviewSecurityHandler(
         if (!params.partition || !params.partition.trim()) {
             params.partition = "persist:webview";
         }
+        configureWebviewPartitionSecurity(params.partition);
     });
 }
 

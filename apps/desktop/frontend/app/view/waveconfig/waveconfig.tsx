@@ -39,10 +39,24 @@ const ConfigSidebar = memo(({ model }: ConfigSidebarProps) => {
     const setIsMenuOpen = useSetAtom(model.isMenuOpenAtom);
     const [query, setQuery] = useState("");
     const title = (file: ConfigFile) => getConfigFileTitle(file, t);
-    const configFiles = model
-        .getConfigFiles()
-        .filter((f) => (title(f) + " " + f.name + " " + f.path).toLowerCase().includes(query.toLowerCase()));
-    const deprecatedConfigFiles = model.getDeprecatedConfigFiles();
+    const normalizedQuery = query.trim().toLowerCase();
+    const matchesFile = (file: ConfigFile) => {
+        if (!normalizedQuery) return true;
+        const haystack = [
+            title(file),
+            file.name,
+            file.nameZh ?? "",
+            file.path,
+            file.description ?? "",
+            file.descriptionZh ?? "",
+            ...(file.keywords ?? []),
+        ]
+            .join(" ")
+            .toLowerCase();
+        return haystack.includes(normalizedQuery);
+    };
+    const configFiles = model.getConfigFiles().filter(matchesFile);
+    const deprecatedConfigFiles = model.getDeprecatedConfigFiles().filter(matchesFile);
     const configErrorFiles = useAtomValue(model.configErrorFilesAtom);
 
     const handleFileSelect = (file: ConfigFile) => {
@@ -63,11 +77,22 @@ const ConfigSidebar = memo(({ model }: ConfigSidebarProps) => {
                     ✕
                 </button>
             </div>
-            <input aria-label={t("Find settings", "查找设置")} placeholder={t("Find settings", "查找设置")} value={query} onChange={e => setQuery(e.target.value)} className="w-full p-2" />
-            {!configFiles.length && <p role="status" className="p-3">{t("No matching settings.", "未找到匹配的设置。")}</p>}
+            <input
+                aria-label={t("Search settings (e.g. theme, font, shortcut)", "搜索设置（如 theme、字体、快捷键）")}
+                placeholder={t("Search settings…", "搜索设置（如 theme、字体）…")}
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="w-full border-b border-border bg-transparent px-3 py-2 text-sm text-primary focus:outline-none focus:border-accent"
+            />
+            {!configFiles.length && !deprecatedConfigFiles.length && (
+                <p role="status" className="p-3 text-xs text-secondary">
+                    {t("No matching settings.", "未找到匹配的设置。")}
+                </p>
+            )}
             {configFiles.map((file) => (
                 <button
                     key={file.path}
+                    type="button"
                     onClick={() => handleFileSelect(file)}
                     className={`w-full text-left px-4 py-2 border-b border-border cursor-pointer transition-colors ${
                         selectedFile?.path === file.path ? "bg-accentbg text-primary" : "hover:bg-secondary/50"
@@ -87,12 +112,19 @@ const ConfigSidebar = memo(({ model }: ConfigSidebarProps) => {
                 </button>
             ))}
             {deprecatedConfigFiles.length > 0 && (
-                <>
+                <details
+                    className="mt-auto border-t border-border"
+                    open={deprecatedConfigFiles.some((f) => f.path === selectedFile?.path) || Boolean(normalizedQuery)}
+                >
+                    <summary className="cursor-pointer px-4 py-2 text-xs text-muted hover:text-secondary select-none">
+                        {t("Legacy / Deprecated", "旧版 / 已弃用配置")} ({deprecatedConfigFiles.length})
+                    </summary>
                     {deprecatedConfigFiles.map((file) => (
                         <button
                             key={file.path}
+                            type="button"
                             onClick={() => handleFileSelect(file)}
-                            className={`px-4 py-2 border-b border-border cursor-pointer transition-colors ${
+                            className={`w-full text-left px-4 py-2 border-t border-border cursor-pointer transition-colors ${
                                 selectedFile?.path === file.path ? "bg-accentbg text-primary" : "hover:bg-secondary/50"
                             }`}
                         >
@@ -113,7 +145,7 @@ const ConfigSidebar = memo(({ model }: ConfigSidebarProps) => {
                             </div>
                         </button>
                     ))}
-                </>
+                </details>
             )}
         </div>
     );
@@ -323,17 +355,39 @@ const TermoveConfigView = memo(({ blockId, model }: ViewComponentProps<TermoveCo
                                         );
                                     })()
                                 ) : (
-                                    <Suspense fallback={null}>
-                                        <CodeEditor
-                                            blockId={blockId}
-                                            text={fileContent}
-                                            fileName={`WAVECONFIGPATH/${selectedFile.path}`}
-                                            language={selectedFile.language}
-                                            readonly={false}
-                                            onChange={handleContentChange}
-                                            onMount={handleEditorMount}
-                                        />
-                                    </Suspense>
+                                    <div className="flex h-full flex-col">
+                                        {selectedFile.exampleTemplate && (
+                                            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-black/15 px-4 py-2 text-xs text-secondary">
+                                                <span>
+                                                    {getConfigFileDescription(selectedFile, t) ||
+                                                        t(
+                                                            "Edit JSON directly or insert a starter example below.",
+                                                            "可直接编辑 JSON，或点击右侧插入配置示例。"
+                                                        )}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => handleContentChange(selectedFile.exampleTemplate)}
+                                                    className="cursor-pointer rounded border border-border px-2.5 py-1 text-xs text-primary hover:bg-hover"
+                                                >
+                                                    {t("Insert example template", "插入配置示例")}
+                                                </button>
+                                            </div>
+                                        )}
+                                        <div className="flex-1 min-h-0">
+                                            <Suspense fallback={null}>
+                                                <CodeEditor
+                                                    blockId={blockId}
+                                                    text={fileContent}
+                                                    fileName={`WAVECONFIGPATH/${selectedFile.path}`}
+                                                    language={selectedFile.language}
+                                                    readonly={false}
+                                                    onChange={handleContentChange}
+                                                    onMount={handleEditorMount}
+                                                />
+                                            </Suspense>
+                                        </div>
+                                    </div>
                                 )}
                             </div>
                         </>

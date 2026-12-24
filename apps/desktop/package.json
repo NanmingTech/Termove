@@ -1,13 +1,27 @@
 {
     "name": "termove",
     "author": {
-        "name": "Command Line Inc",
-        "email": "info@commandline.dev"
+        "name": "Nanming Tech",
+        "email": "hello@nanmingtech.com",
+        "url": "https://termove.nanmingtech.com"
+    },
+    "contributors": [
+        {
+            "name": "Command Line Inc (Upstream Wave Terminal)",
+            "url": "https://github.com/wavetermdev/waveterm"
+        }
+    ],
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/NanmingTech/Termove.git"
+    },
+    "bugs": {
+        "url": "https://github.com/NanmingTech/Termove/issues"
     },
     "productName": "Termove",
     "description": "Cross-device AI terminal by Nanming Tech",
     "license": "Apache-2.0",
-    "version": "0.4.2",
+    "version": "0.5.0",
     "homepage": "https://termove.nanmingtech.com",
     "build": {
         "appId": "dev.commandline.termove"
@@ -46,7 +60,7 @@
         "@types/ws": "^8",
         "@vitejs/plugin-react-swc": "4.3.1",
         "@vitest/coverage-istanbul": "^3.0.9",
-        "electron": "^41.1.0",
+        "electron": "^45.8.2",
         "electron-builder": "^26.8",
         "electron-vite": "^5.0",
         "eslint": "^9.39",

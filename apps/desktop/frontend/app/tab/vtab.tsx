@@ -149,9 +149,19 @@ export function VTab({
 
     return (
         <div
+            role="tab"
+            aria-selected={active}
+            tabIndex={active ? 0 : -1}
             draggable
             data-tabid={tab.id}
             onClick={onSelect}
+            onKeyDown={(event) => {
+                if (isEditable) return;
+                if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    onSelect();
+                }
+            }}
             onDoubleClick={(event) => {
                 event.stopPropagation();
                 startRename();

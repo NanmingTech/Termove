@@ -4,6 +4,7 @@
 import { useUiText } from "@/app/store/ui-language";
 import { Tooltip } from "@/app/element/tooltip";
 import { getPlacementForBlockDef } from "@/app/store/block-placement";
+import { atoms, globalStore, refocusNode, WOS } from "@/app/store/global";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { SettingsKeyAtomFnType, useTermoveEnv, TermoveEnv, TermoveEnvSubset } from "@/app/waveenv/waveenv";
 import { shouldIncludeWidgetForWorkspace } from "@/app/workspace/widgetfilter";
@@ -64,7 +65,50 @@ type WidgetPropsType = {
     env: WidgetsEnv;
 };
 
-async function handleWidgetSelect(widget: WidgetConfigType, env: WidgetsEnv) {
+const SingletonReuseWidgetViews = new Set([
+    "preview",
+    "git",
+    "web",
+    "sysinfo",
+    "processviewer",
+    "remotetools",
+    "sessions",
+    "waveconfig",
+    "help",
+]);
+
+function findExistingBlockIdForWidget(widget: WidgetConfigType): string | null {
+    const targetView = widget?.blockdef?.meta?.view;
+    if (!targetView || !SingletonReuseWidgetViews.has(targetView)) {
+        return null;
+    }
+    const tabId = globalStore.get(atoms.staticTabId);
+    if (!tabId) {
+        return null;
+    }
+    const tab = globalStore.get(WOS.getTermoveObjectAtom<Tab>(`tab:${tabId}`));
+    const blockIds = tab?.blockids ?? [];
+    for (const blockId of blockIds) {
+        const block = globalStore.get(WOS.getTermoveObjectAtom<Block>(`block:${blockId}`));
+        if (block?.meta?.view === targetView) {
+            return blockId;
+        }
+    }
+    return null;
+}
+
+async function handleWidgetSelect(
+    widget: WidgetConfigType,
+    env: WidgetsEnv,
+    opts?: { forceNew?: boolean }
+) {
+    if (!opts?.forceNew) {
+        const existingId = findExistingBlockIdForWidget(widget);
+        if (existingId != null) {
+            refocusNode(existingId);
+            return;
+        }
+    }
     const blockDef = widget.blockdef;
     env.createBlock(blockDef, widget.magnified, false, getPlacementForBlockDef(blockDef));
 }
@@ -73,6 +117,7 @@ const Widget = memo(({ widget, mode, env }: WidgetPropsType) => {
     const t = useUiText();
     const labels: Record<string, string> = {
         terminal: "终端",
+        sessions: "跨设备会话",
         files: "文件",
         git: "Git",
         web: "网页",
@@ -81,7 +126,15 @@ const Widget = memo(({ widget, mode, env }: WidgetPropsType) => {
         remote: "远程运维",
         "Remote tools": "远程运维",
     };
+    const englishLabels: Record<string, string> = {
+        sessions: "Sessions",
+        remote: "Remote",
+    };
     const descriptions: Record<string, string> = {
+        sessions: t(
+            "Cross-device sessions: create persistent sessions and continue on phone or desktop (Shift+click or right-click to open another)",
+            "跨设备会话：创建持久会话并在手机或另一台电脑继续（Shift+点击或右键可新开面板）"
+        ),
         remote: t(
             "Remote Operations: SFTP file transfer, SSH tunnels, batch commands, RDP/VNC & serial",
             "远程运维：SFTP 双栏传文件、SSH 端口转发、多机执行、远程桌面与串口"
@@ -91,7 +144,8 @@ const Widget = memo(({ widget, mode, env }: WidgetPropsType) => {
             "远程运维：SFTP 双栏传文件、SSH 端口转发、多机执行、远程桌面与串口"
         ),
     };
-    const label = t(widget.label ?? "", labels[widget.label] ?? widget.label ?? "");
+    const baseEnLabel = englishLabels[widget.label] ?? widget.label ?? "";
+    const label = t(baseEnLabel, labels[widget.label] ?? widget.label ?? "");
     const tooltipText = descriptions[widget.label] ?? widget.description ?? label;
     const dragRef = useRef<HTMLDivElement>(null);
     const [{ isDragging }, drag] = useDrag(
@@ -107,15 +161,34 @@ const Widget = memo(({ widget, mode, env }: WidgetPropsType) => {
         drag(dragRef);
     }, [drag]);
 
+    const handleContextMenu = (e: React.MouseEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const existingId = findExistingBlockIdForWidget(widget);
+        const menu: ContextMenuItem[] = [];
+        if (existingId != null) {
+            menu.push({
+                label: t(`Focus existing ${label}`, `切换到已打开的「${label}」`),
+                click: () => refocusNode(existingId),
+            });
+        }
+        menu.push({
+            label: t(`Open new ${label} panel`, `新开一个「${label}」面板`),
+            click: () => fireAndForget(() => handleWidgetSelect(widget, env, { forceNew: true })),
+        });
+        env.showContextMenu(menu, e);
+    };
+
     return (
         <Tooltip content={tooltipText} placement="left" divRef={dragRef}
             divClassName={clsx("w-full", isDragging && "opacity-50", widget["display:hidden"] && "hidden")}>
             <button type="button" aria-label={label || widget.description} title={label}
                 className={clsx("flex flex-col justify-center items-center w-full py-1.5 text-secondary rounded-sm hover:bg-hoverbg hover:text-white focus-visible:outline-accent cursor-pointer",
                     mode === "supercompact" ? "text-sm" : "text-lg")}
-                onClick={() => handleWidgetSelect(widget, env)}>
+                onClick={(e) => handleWidgetSelect(widget, env, { forceNew: e.shiftKey })}
+                onContextMenu={handleContextMenu}>
                 <i style={{color: widget.color}} className={makeIconClass(widget.icon, true, { defaultIcon: "browser" })} />
-                {mode === "normal" && label && <span className="text-xxs mt-0.5 w-full px-0.5 break-words text-center">{label}</span>}
+                {mode === "normal" && label && <span className="text-[11px] leading-tight mt-0.5 w-full px-0.5 break-words text-center">{label}</span>}
             </button>
         </Tooltip>
     );
@@ -300,9 +373,16 @@ const SettingsFloatingWindow = memo(
         const menuItems = [
             {
                 icon: "laptop-mobile",
-                label: t("Cross-device sessions", "主机与持久会话"),
+                label: t("Cross-device sessions", "跨设备会话"),
                 onClick: () => {
-                    env.createBlock({ meta: { view: "sessions" } }, false, true);
+                    const existing = findExistingBlockIdForWidget({
+                        blockdef: { meta: { view: "sessions" } },
+                    } as WidgetConfigType);
+                    if (existing) {
+                        refocusNode(existing);
+                    } else {
+                        env.createBlock({ meta: { view: "sessions" } }, false, true);
+                    }
                     onClose();
                 },
             },

@@ -135,6 +135,19 @@
                     .block-frame-text.preview-filename {
                         min-width: 0;
                     }
+
+                    &:not(:has(.preview-filename)) {
+                        min-height: 30px;
+                        flex-wrap: nowrap;
+
+                        .block-frame-textelems-wrapper {
+                            order: 0;
+                            flex-basis: auto;
+                            width: auto;
+                            flex: 1 1 auto;
+                            min-width: 0;
+                        }
+                    }
                 }
 
                 .block-frame-default-header-iconview {

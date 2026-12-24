@@ -26,6 +26,9 @@ struct GitScreen: View {
         List {
           if let root = repo.root {
             Section {
+              Text("Read-only Git status and diff via personal relay")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
               if let branch = repo.branch { Label(branch, systemImage: "arrow.triangle.branch") }
               Text(root).font(.caption.monospaced()).textSelection(.enabled)
             }
@@ -33,7 +36,12 @@ struct GitScreen: View {
             changes(repo.files.filter(\.unstaged), staged: false)
             changes(repo.files.filter(\.staged), staged: true)
           } else {
-            Text("The session folder is not a Git repository.")
+            Section {
+              Text("Read-only Git status and diff via personal relay")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+              Text("The session folder is not a Git repository.")
+            }
           }
         }.refreshable { selected = nil; revision += 1 }
       }.id(revision)

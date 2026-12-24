@@ -103,6 +103,7 @@ struct SourcePreview<Content: View>: View {
           .frame(minWidth: viewport.size.width, minHeight: viewport.size.height, alignment: .topLeading)
       }
     }
+    .clipped()
   }
 }
 
@@ -125,6 +126,9 @@ struct FilesScreen: View {
       RemoteContent(load: { try await relay.directory(session?.id, path: path, hidden: hidden) }) { folder in
         List {
           Section {
+            Text("Read-only preview via personal relay · Use Take control for interactive edits")
+              .font(.caption2)
+              .foregroundStyle(.secondary)
             Text(folder.path).font(.caption.monospaced()).textSelection(.enabled)
             HStack {
               if !folder.parent.isEmpty && folder.path != folder.parent {
@@ -145,7 +149,9 @@ struct FilesScreen: View {
             if folder.entries.isEmpty { Text("Empty folder").foregroundStyle(.secondary) }
             ForEach(folder.entries) { entry in
               Button {
-                if entry.isDir { browse(entry.path) } else { selected = entry }
+                if entry.isDir { browse(entry.path) } else {
+                  selected = entry
+                }
               } label: {
                 HStack {
                   Image(systemName: entry.isDir ? "folder" : "doc")
@@ -165,23 +171,221 @@ struct FilesScreen: View {
       }.id(revision)
     } detail: { entry in
       RemoteContent(load: { try await relay.file(session?.id, path: entry.path) }) { file in
-        VStack(alignment: .leading) {
-          Text(entry.name).font(.headline).lineLimit(2).padding(.horizontal)
-          Divider()
-          if file.tooLarge == true {
-            Text("Too large to preview.").padding()
-          } else if let encoded = file.data64, let data = Data(base64Encoded: encoded),
-                    let image = UIImage(data: data) {
-            Image(uiImage: image).resizable().scaledToFit().padding()
-          } else if file.previewUnsupported == true || file.data64 != nil {
-            Text("This file cannot be previewed.").padding()
-          } else {
-            SourcePreview {
-              Text(verbatim: file.text ?? "").textSelection(.enabled).accessibilityIdentifier("file-preview")
-            }
-          }
-        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        FileDetailView(entryName: entry.name, file: file)
       }
     }.onChange(of: hidden) { _ in browse(path) }
+  }
+}
+
+private struct FileDetailView: View {
+  let entryName: String
+  let file: RemoteFile
+  @State private var showMarkdownSource = false
+
+  private var isMarkdown: Bool {
+    let lower = entryName.lowercased()
+    return lower.hasSuffix(".md") || lower.hasSuffix(".markdown") || lower.hasSuffix(".mdx")
+  }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(alignment: .center, spacing: 8) {
+        Text(entryName).font(.headline).lineLimit(2)
+        Spacer()
+        if isMarkdown && file.tooLarge != true && file.previewUnsupported != true && file.data64 == nil {
+          HStack(spacing: 4) {
+            Button {
+              showMarkdownSource = false
+            } label: {
+              Text("Rendered")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(!showMarkdownSource ? Color.primary : Color.secondary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .frame(minHeight: 32)
+                .background(!showMarkdownSource ? Color.accentColor.opacity(0.22) : Color.clear, in: Capsule())
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("markdown-mode-rendered")
+            .accessibilityAddTraits(!showMarkdownSource ? .isSelected : [])
+            Button {
+              showMarkdownSource = true
+            } label: {
+              Text("Source")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(showMarkdownSource ? Color.primary : Color.secondary)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 7)
+                .frame(minHeight: 32)
+                .background(showMarkdownSource ? Color.accentColor.opacity(0.22) : Color.clear, in: Capsule())
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("markdown-mode-source")
+            .accessibilityAddTraits(showMarkdownSource ? .isSelected : [])
+          }
+          .padding(2)
+          .background(Color.secondary.opacity(0.14), in: Capsule())
+          .accessibilityElement(children: .contain)
+          .accessibilityIdentifier("markdown-mode-picker")
+        }
+      }
+      .padding(.horizontal)
+      .padding(.top, 8)
+      .zIndex(1)
+      Divider()
+      if file.tooLarge == true {
+        Text("Too large to preview.").padding()
+      } else if let encoded = file.data64, let data = Data(base64Encoded: encoded),
+                let image = UIImage(data: data) {
+        Image(uiImage: image).resizable().scaledToFit().padding()
+      } else if file.previewUnsupported == true || file.data64 != nil {
+        Text("This file cannot be previewed.").padding()
+      } else if isMarkdown && !showMarkdownSource {
+        MarkdownPreviewView(source: file.text ?? "")
+      } else {
+        SourcePreview {
+          Text(verbatim: file.text ?? "").textSelection(.enabled).accessibilityIdentifier("file-preview")
+        }
+      }
+    }
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+  }
+}
+
+struct MarkdownPreviewView: View {
+  let source: String
+
+  private struct Block: Identifiable {
+    let id: Int
+    let kind: Kind
+    enum Kind {
+      case heading(level: Int, text: String)
+      case code(String)
+      case bullet(String)
+      case paragraph(String)
+    }
+  }
+
+  private static func parse(_ raw: String) -> [Block] {
+    let lines = raw.replacingOccurrences(of: "\r\n", with: "\n").components(separatedBy: "\n")
+    var blocks: [Block] = []
+    var i = 0
+    while i < lines.count {
+      let line = lines[i]
+      let trimmed = line.trimmingCharacters(in: .whitespaces)
+      if trimmed.isEmpty {
+        i += 1
+        continue
+      }
+      if trimmed.hasPrefix("```") {
+        i += 1
+        var codeLines: [String] = []
+        while i < lines.count && !lines[i].trimmingCharacters(in: .whitespaces).hasPrefix("```") {
+          codeLines.append(lines[i])
+          i += 1
+        }
+        if i < lines.count { i += 1 }
+        blocks.append(Block(id: blocks.count, kind: .code(codeLines.joined(separator: "\n"))))
+        continue
+      }
+      if let hashes = trimmed.prefix(while: { $0 == "#" }) as Substring?,
+         !hashes.isEmpty, hashes.count <= 4,
+         trimmed.dropFirst(hashes.count).first == " " {
+        let headingText = String(trimmed.dropFirst(hashes.count + 1)).trimmingCharacters(in: .whitespaces)
+        blocks.append(Block(id: blocks.count, kind: .heading(level: hashes.count, text: headingText)))
+        i += 1
+        continue
+      }
+      if trimmed.hasPrefix("- ") || trimmed.hasPrefix("* ") {
+        blocks.append(Block(id: blocks.count, kind: .bullet(String(trimmed.dropFirst(2)))))
+        i += 1
+        continue
+      }
+      var para: [String] = []
+      while i < lines.count {
+        let cur = lines[i].trimmingCharacters(in: .whitespaces)
+        if cur.isEmpty || cur.hasPrefix("```") || cur.hasPrefix("#") || cur.hasPrefix("- ") || cur.hasPrefix("* ") {
+          break
+        }
+        para.append(cur)
+        i += 1
+      }
+      if !para.isEmpty {
+        blocks.append(Block(id: blocks.count, kind: .paragraph(para.joined(separator: " "))))
+      }
+    }
+    return blocks
+  }
+
+  private func inlineMarkdown(_ text: String) -> Text {
+    if let attributed = try? AttributedString(markdown: text) {
+      return Text(attributed)
+    }
+    return Text(verbatim: text)
+  }
+
+  @ViewBuilder
+  private func blockView(_ block: Block) -> some View {
+    switch block.kind {
+    case .heading(let level, let text):
+      let font: Font = level == 1 ? .title2.bold() : level == 2 ? .title3.bold() : .headline
+      if block.id == 0 {
+        inlineMarkdown(text).font(font).textSelection(.enabled).accessibilityIdentifier("file-preview")
+      } else {
+        inlineMarkdown(text).font(font).textSelection(.enabled)
+      }
+    case .code(let code):
+      ScrollView(.horizontal, showsIndicators: false) {
+        if block.id == 0 {
+          Text(verbatim: code)
+            .font(.system(.footnote, design: .monospaced))
+            .textSelection(.enabled)
+            .padding(10)
+            .accessibilityIdentifier("file-preview")
+        } else {
+          Text(verbatim: code)
+            .font(.system(.footnote, design: .monospaced))
+            .textSelection(.enabled)
+            .padding(10)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+    case .bullet(let text):
+      HStack(alignment: .top, spacing: 6) {
+        Text("•")
+        if block.id == 0 {
+          inlineMarkdown(text).textSelection(.enabled).accessibilityIdentifier("file-preview")
+        } else {
+          inlineMarkdown(text).textSelection(.enabled)
+        }
+      }
+    case .paragraph(let text):
+      if block.id == 0 {
+        inlineMarkdown(text).textSelection(.enabled).accessibilityIdentifier("file-preview")
+      } else {
+        inlineMarkdown(text).textSelection(.enabled)
+      }
+    }
+  }
+
+  var body: some View {
+    let blocks = Self.parse(source)
+    ScrollView {
+      VStack(alignment: .leading, spacing: 10) {
+        if blocks.isEmpty {
+          Text("Empty file").foregroundStyle(.secondary)
+            .accessibilityIdentifier("file-preview")
+        } else {
+          ForEach(blocks) { block in
+            blockView(block)
+          }
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .padding()
+    }
   }
 }

@@ -292,13 +292,26 @@ class CommandSuggestionIntegrationTest {
     }
 
     private fun nodes(): List<AccessibilityNodeInfo> {
-        val result = mutableListOf<AccessibilityNodeInfo>()
-        fun visit(node: AccessibilityNodeInfo) {
-            result += node
-            for (i in 0 until node.childCount) node.getChild(i)?.let(::visit)
+        fun collect(root: AccessibilityNodeInfo?): List<AccessibilityNodeInfo> {
+            val result = mutableListOf<AccessibilityNodeInfo>()
+            fun visit(node: AccessibilityNodeInfo) {
+                result += node
+                for (i in 0 until node.childCount) node.getChild(i)?.let(::visit)
+            }
+            root?.let(::visit)
+            return result
         }
-        instrumentation.uiAutomation.rootInActiveWindow?.let(::visit)
-        return result
+        val initial = collect(instrumentation.uiAutomation.rootInActiveWindow)
+        if (initial.any { it.text != null }) return initial
+        // Only refresh when active root is transiently null or empty during sheet/IME transitions.
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            instrumentation.uiAutomation.clearCache()
+        }
+        instrumentation.waitForIdleSync()
+        runCatching { instrumentation.uiAutomation.waitForIdle(200, 1_000) }
+        val refreshedRoot = instrumentation.uiAutomation.rootInActiveWindow
+        refreshedRoot?.refresh()
+        return collect(refreshedRoot)
     }
     private fun awaitEditor(tag: String, text: String? = null, focus: Boolean = false,
                             interact: Boolean = true): AccessibilityNodeInfo {
@@ -335,24 +348,37 @@ class CommandSuggestionIntegrationTest {
         })
     }
     private fun tapText(text: String) {
-        val deadline = SystemClock.uptimeMillis() + 10_000
+        val deadline = SystemClock.uptimeMillis() + 15_000
+        var showedTarget = false
         while (SystemClock.uptimeMillis() < deadline) {
+            instrumentation.waitForIdleSync()
             val currentNodes = nodes()
-            var node = currentNodes.firstOrNull { it.text?.toString() == text }
-            node?.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)
+            val found = currentNodes.firstOrNull { it.text?.toString() == text }
+            if (found != null && !found.isVisibleToUser && !showedTarget) {
+                showedTarget = true
+                if (found.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SHOW_ON_SCREEN.id)) {
+                    SystemClock.sleep(100)
+                    continue
+                }
+            }
+            var node = found
             while (node != null) {
                 if (node.isClickable && node.isEnabled && node.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return
                 node = node.parent
             }
-            currentNodes.firstOrNull { it.viewIdResourceName == "ai-content" && it.isScrollable }
-                ?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+            if (found == null || !found.isVisibleToUser) {
+                currentNodes.firstOrNull { it.viewIdResourceName == "ai-content" && it.isScrollable }
+                    ?.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+            }
             SystemClock.sleep(100)
         }
         instrumentation.uiAutomation.takeScreenshot()?.let { bitmap ->
             File(context.cacheDir, "ai-drawer-test-failure.png").outputStream().use { bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
             bitmap.recycle()
         }
-        fail("Cannot click $text; visible=" + nodes().mapNotNull { it.text?.toString() }.take(20))
+        val activeRoot = instrumentation.uiAutomation.rootInActiveWindow
+        fail("Cannot click $text; visible=" + nodes().mapNotNull { it.text?.toString() }.take(20) +
+            "; activePkg=${activeRoot?.packageName}; activeChildren=${activeRoot?.childCount}")
     }
 
     @Test fun liveSuggestionUsesCurrentContextWithoutExecutingUntilRun() = withShell { workspace, session, directory ->

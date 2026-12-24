@@ -5,7 +5,16 @@ import { ClientService, ObjectService, WindowService, WorkspaceService } from "@
 import { waveEventSubscribeSingle } from "@/app/store/wps";
 import { RpcApi } from "@/app/store/wshclientapi";
 import { fireAndForget } from "@/util/util";
-import { BaseWindow, BaseWindowConstructorOptions, dialog, globalShortcut, ipcMain, screen, webContents } from "electron";
+import {
+    BaseWindow,
+    BaseWindowConstructorOptions,
+    dialog,
+    globalShortcut,
+    ipcMain,
+    nativeTheme,
+    screen,
+    webContents,
+} from "electron";
 import { globalEvents } from "emain/emain-events";
 import path from "path";
 import { debounce } from "throttle-debounce";
@@ -19,6 +28,7 @@ import {
 import { emainText } from "./emain-i18n";
 import { log } from "./emain-log";
 import { getElectronAppBasePath, isDev, unamePlatform } from "./emain-platform";
+import { evaluateTaskCloseGuard } from "./emain-taskguard";
 import {
     cancelAndCleanupTransfersForTabViews,
     getOrCreateWebViewForTab,
@@ -154,6 +164,48 @@ function isNonEmptyUnsavedWorkspace(workspace: Workspace): boolean {
 let firstWorkspaceShownMs: number = null;
 export function getFirstWorkspaceShownMs() { return firstWorkspaceShownMs; }
 
+export function resolveEffectiveThemeIsLight(themeSetting?: string): boolean {
+    if (themeSetting === "light") {
+        return true;
+    }
+    if (themeSetting === "dark") {
+        return false;
+    }
+    return !nativeTheme.shouldUseDarkColors;
+}
+
+export function applyThemeToAllWindows(themeSetting?: string) {
+    const isLight = resolveEffectiveThemeIsLight(themeSetting);
+    const bgColor = isLight ? "#f5f6f7" : "#222222";
+    const symbolColor = isLight ? "#1f2328" : "#c3c8c2";
+    for (const win of waveWindowMap.values()) {
+        if (!win || win.isDestroyed()) {
+            continue;
+        }
+        try {
+            const isTransparent = win.initialFullConfigData?.settings?.["window:transparent"] ?? false;
+            const isBlur = !isTransparent && (win.initialFullConfigData?.settings?.["window:blur"] ?? false);
+            if (!isTransparent && !isBlur) {
+                win.setBackgroundColor(bgColor);
+            }
+            if (unamePlatform === "win32") {
+                win.setTitleBarOverlay({
+                    color: bgColor,
+                    symbolColor,
+                    height: 32,
+                });
+            } else if (unamePlatform === "linux") {
+                win.setTitleBarOverlay({
+                    color: "#00000000",
+                    symbolColor: isLight ? "#1f2328" : "white",
+                });
+            }
+        } catch (e) {
+            console.log("error updating window theme chrome", win.waveWindowId, e);
+        }
+    }
+}
+
 export class TermoveBrowserWindow extends BaseWindow {
     waveWindowId: string;
     workspaceId: string;
@@ -163,11 +215,15 @@ export class TermoveBrowserWindow extends BaseWindow {
     initialWorkspaceData: Workspace;
     initialFullConfigData: FullConfigType;
     private canClose: boolean;
+    private closeConfirmationInProgress: boolean;
     private deleteAllowed: boolean;
     private actionQueue: WindowActionQueueEntry[];
 
     constructor(waveWindow: TermoveWindow, fullConfig: FullConfigType, opts: WindowOpts) {
         const settings = fullConfig?.settings;
+        const isLightTheme = resolveEffectiveThemeIsLight(settings?.["window:theme"]);
+        const defaultBgColor = isLightTheme ? "#f5f6f7" : "#222222";
+        const winSymbolColor = isLightTheme ? "#1f2328" : "#c3c8c2";
 
         console.log("create win", waveWindow.oid);
         const winBounds = calculateWindowBounds(waveWindow.winsize, waveWindow.pos, settings);
@@ -194,12 +250,12 @@ export class TermoveBrowserWindow extends BaseWindow {
             } else if (isBlur) {
                 winOpts.vibrancy = "fullscreen-ui";
             } else {
-                winOpts.backgroundColor = "#222222";
+                winOpts.backgroundColor = defaultBgColor;
             }
         } else if (opts.unamePlatform === "linux") {
             winOpts.titleBarStyle = settings["window:nativetitlebar"] ? "default" : "hidden";
             winOpts.titleBarOverlay = {
-                symbolColor: "white",
+                symbolColor: isLightTheme ? "#1f2328" : "white",
                 color: "#00000000",
             };
             winOpts.icon = path.join(getElectronAppBasePath(), "public/logos/termove-logo-dark.png");
@@ -207,13 +263,13 @@ export class TermoveBrowserWindow extends BaseWindow {
             if (isTransparent) {
                 winOpts.transparent = true;
             } else {
-                winOpts.backgroundColor = "#222222";
+                winOpts.backgroundColor = defaultBgColor;
             }
         } else if (opts.unamePlatform === "win32") {
             winOpts.titleBarStyle = "hidden";
             winOpts.titleBarOverlay = {
-                color: "#222222",
-                symbolColor: "#c3c8c2",
+                color: defaultBgColor,
+                symbolColor: winSymbolColor,
                 height: 32,
             };
             if (isTransparent) {
@@ -221,7 +277,7 @@ export class TermoveBrowserWindow extends BaseWindow {
             } else if (isBlur) {
                 winOpts.backgroundMaterial = "acrylic";
             } else {
-                winOpts.backgroundColor = "#222222";
+                winOpts.backgroundColor = defaultBgColor;
             }
         }
 
@@ -321,53 +377,126 @@ export class TermoveBrowserWindow extends BaseWindow {
                 return;
             }
             e.preventDefault();
+            if (this.closeConfirmationInProgress) {
+                return;
+            }
+            this.closeConfirmationInProgress = true;
             fireAndForget(async () => {
-                const numWindows = waveWindowMap.size;
-                const fullConfig = await RpcApi.GetFullConfigCommand(ElectronWshClient);
-                if (await this.hasActiveTransfers()) {
-                    const choice = dialog.showMessageBoxSync(this, {
-                        type: "warning",
-                        defaultId: 0,
-                        cancelId: 0,
-                        buttons: [
-                            emainText("Keep Transferring", "继续传输", fullConfig),
-                            emainText("Cancel Transfers and Close", "中止传输并关闭", fullConfig),
-                        ],
-                        title: emainText("File Transfer in Progress", "文件正在传输", fullConfig),
-                        message: emainText(
-                            "A file transfer is still in progress. Closing this window will cancel unfinished transfers and clean up temporary files.\n\nClose anyway?",
-                            "当前仍有未完成的文件传输。关闭窗口将中止传输并清理未完成的临时文件。\n\n确定仍要关闭吗？",
-                            fullConfig
-                        ),
-                    });
-                    if (choice === 0) {
-                        return;
+                try {
+                    const numWindows = waveWindowMap.size;
+                    const closingQuitsApp = numWindows <= 1 && unamePlatform !== "darwin";
+                    let fullConfig: FullConfigType = null;
+                    try {
+                        fullConfig = await RpcApi.GetFullConfigCommand(ElectronWshClient, { timeout: 2000 });
+                    } catch {
+                        // Keep protective defaults if config fetch fails.
                     }
-                    await this.cancelAndCleanupTransfers();
-                }
-                if (numWindows > 1 || !fullConfig.settings["window:savelastwindow"]) {
-                    if (fullConfig.settings["window:confirmclose"]) {
-                        const workspace = await WorkspaceService.GetWorkspace(this.workspaceId);
-                        if (isNonEmptyUnsavedWorkspace(workspace)) {
+                    const hasTransfer = await this.hasActiveTransfers();
+                    if (hasTransfer) {
+                        const choice = dialog.showMessageBoxSync(this, {
+                            type: "warning",
+                            defaultId: 0,
+                            cancelId: 0,
+                            buttons: [
+                                emainText("Keep Transferring", "继续传输", fullConfig),
+                                emainText("Cancel Transfers and Close", "中止传输并关闭", fullConfig),
+                            ],
+                            title: emainText("File Transfer in Progress", "文件正在传输", fullConfig),
+                            message: emainText(
+                                "A file transfer is still in progress. Closing this window will cancel unfinished transfers and clean up temporary files.\n\nClose anyway?",
+                                "当前仍有未完成的文件传输。关闭窗口将中止传输并清理未完成的临时文件。\n\n确定仍要关闭吗？",
+                                fullConfig
+                            ),
+                        });
+                        if (choice === 0) {
+                            return;
+                        }
+                        await this.cancelAndCleanupTransfers();
+                    }
+                    const willDeleteTabs = numWindows > 1 || !(fullConfig?.settings?.["window:savelastwindow"] ?? true);
+                    const protectRunningTasks = fullConfig?.settings?.["tab:protectrunningtasks"] ?? true;
+                    const confirmQuitOnLastWin =
+                        closingQuitsApp &&
+                        !process.env.TERMOVE_NOCONFIRMQUIT &&
+                        (fullConfig?.settings?.["app:confirmquit"] ?? true);
+
+                    if ((closingQuitsApp || willDeleteTabs) && (protectRunningTasks || confirmQuitOnLastWin)) {
+                        let runningTasks: RunningTaskItem[] = [];
+                        let statusUnknown = false;
+                        if (protectRunningTasks) {
+                            try {
+                                const summary = await RpcApi.ListRunningTasksCommand(
+                                    ElectronWshClient,
+                                    {},
+                                    { timeout: 2000 }
+                                );
+                                runningTasks = summary?.tasks ?? [];
+                                if (!closingQuitsApp && runningTasks.length > 0) {
+                                    const workspace = await WorkspaceService.GetWorkspace(this.workspaceId);
+                                    const tabSet = new Set(workspace?.tabids ?? []);
+                                    if (tabSet.size > 0) {
+                                        runningTasks = runningTasks.filter((t) => tabSet.has(t.tabid));
+                                    }
+                                }
+                            } catch (err) {
+                                console.log("win close: error listing running tasks", this.waveWindowId, err);
+                                statusUnknown = true;
+                            }
+                        }
+                        const decision = evaluateTaskCloseGuard({
+                            scope: closingQuitsApp ? "quit" : "window",
+                            protectRunningTasks,
+                            alwaysConfirm: confirmQuitOnLastWin,
+                            tasks: runningTasks,
+                            statusUnknown,
+                            fullConfig,
+                        });
+                        if (decision.shouldPrompt && decision.prompt) {
                             const choice = dialog.showMessageBoxSync(this, {
-                                type: "question",
-                                buttons: [emainText("Cancel", "取消", fullConfig), emainText("Close Window", "关闭窗口", fullConfig)],
-                                title: emainText("Confirm", "确认", fullConfig),
-                                message: emainText(
-                                    "Window has unsaved tabs, closing window will delete existing tabs.\n\nContinue?",
-                                    "窗口包含未保存的标签页，关闭窗口将删除现有标签页。\n\n是否继续？",
-                                    fullConfig
-                                ),
+                                type: decision.prompt.type,
+                                defaultId: decision.prompt.defaultId,
+                                cancelId: decision.prompt.cancelId,
+                                buttons: [decision.prompt.cancelButtonLabel, decision.prompt.confirmButtonLabel],
+                                title: decision.prompt.title,
+                                message: decision.prompt.message,
                             });
                             if (choice === 0) {
                                 return;
                             }
                         }
                     }
-                    this.deleteAllowed = true;
+
+                    if (willDeleteTabs) {
+                        if (fullConfig?.settings?.["window:confirmclose"]) {
+                            const workspace = await WorkspaceService.GetWorkspace(this.workspaceId);
+                            if (isNonEmptyUnsavedWorkspace(workspace)) {
+                                const choice = dialog.showMessageBoxSync(this, {
+                                    type: "question",
+                                    defaultId: 0,
+                                    cancelId: 0,
+                                    buttons: [
+                                        emainText("Cancel", "取消", fullConfig),
+                                        emainText("Close Window", "关闭窗口", fullConfig),
+                                    ],
+                                    title: emainText("Confirm", "确认", fullConfig),
+                                    message: emainText(
+                                        "Window has unsaved tabs, closing window will delete existing tabs.\n\nContinue?",
+                                        "窗口包含未保存的标签页，关闭窗口将删除现有标签页。\n\n是否继续？",
+                                        fullConfig
+                                    ),
+                                });
+                                if (choice === 0) {
+                                    return;
+                                }
+                            }
+                        }
+                        this.deleteAllowed = true;
+                    }
+                    this.canClose = true;
+                    this.close();
+                } finally {
+                    this.closeConfirmationInProgress = false;
                 }
-                this.canClose = true;
-                this.close();
             });
         });
         this.on("closed", () => {
@@ -971,21 +1100,42 @@ ipcMain.handle("close-tab", async (event, workspaceId: string, tabId: string, co
                 return Boolean(res?.dirty);
             })()
         );
-    if (confirmClose || dirty || hasTransfer) {
+    let fullConfig: FullConfigType = null;
+    let runningTasks: RunningTaskItem[] = [];
+    let statusUnknown = false;
+    try {
+        fullConfig = await RpcApi.GetFullConfigCommand(ElectronWshClient, { timeout: 2000 });
+    } catch {
+        // Ignore config lookup failure and keep protective defaults.
+    }
+    const protectRunningTasks = fullConfig?.settings?.["tab:protectrunningtasks"] ?? true;
+    if (protectRunningTasks) {
+        try {
+            const summary = await RpcApi.ListRunningTasksCommand(ElectronWshClient, { tabid: tabId }, { timeout: 2000 });
+            runningTasks = summary?.tasks ?? [];
+        } catch (e) {
+            console.log("close-tab: error listing running tasks", tabId, e);
+            statusUnknown = true;
+        }
+    }
+    const decision = evaluateTaskCloseGuard({
+        scope: "tab",
+        protectRunningTasks,
+        alwaysConfirm: confirmClose,
+        dirty,
+        hasTransfer,
+        tasks: runningTasks,
+        statusUnknown,
+        fullConfig,
+    });
+    if (decision.shouldPrompt && decision.prompt) {
         const choice = dialog.showMessageBoxSync(ww, {
-            type: "question",
-            defaultId: dirty || hasTransfer ? 0 : 1,
-            cancelId: 0,
-            buttons: [emainText("Cancel", "取消"), emainText("Close Tab", "关闭标签页")],
-            title: emainText("Confirm", "确认"),
-            message: hasTransfer
-                ? emainText(
-                      "Cancel active file transfers and close this tab?",
-                      "中止正在进行的文件传输并关闭此标签页？"
-                  )
-                : dirty
-                  ? emainText("Discard unsaved edits and close this tab?", "放弃未保存的编辑并关闭此标签页？")
-                  : emainText("Are you sure you want to close this tab?", "确定要关闭此标签页吗？"),
+            type: decision.prompt.type,
+            defaultId: decision.prompt.defaultId,
+            cancelId: decision.prompt.cancelId,
+            buttons: [decision.prompt.cancelButtonLabel, decision.prompt.confirmButtonLabel],
+            title: decision.prompt.title,
+            message: decision.prompt.message,
         });
         if (choice === 0) {
             return false;
@@ -996,6 +1146,55 @@ ipcMain.handle("close-tab", async (event, workspaceId: string, tabId: string, co
     }
     await ww.queueCloseTab(tabId);
     return true;
+});
+
+ipcMain.handle("confirm-close-block", async (event, blockId: string) => {
+    const ww = getTermoveWindowByWebContentsId(event.sender.id);
+    if (!blockId) {
+        return true;
+    }
+    let fullConfig: FullConfigType = null;
+    try {
+        fullConfig = await RpcApi.GetFullConfigCommand(ElectronWshClient, { timeout: 2000 });
+    } catch {
+        // Keep protective default when config lookup fails.
+    }
+    const protectRunningTasks = fullConfig?.settings?.["tab:protectrunningtasks"] ?? true;
+    if (!protectRunningTasks) {
+        return true;
+    }
+    let runningTasks: RunningTaskItem[] = [];
+    let statusUnknown = false;
+    try {
+        const summary = await RpcApi.ListRunningTasksCommand(
+            ElectronWshClient,
+            { blockid: blockId },
+            { timeout: 2000 }
+        );
+        runningTasks = summary?.tasks ?? [];
+    } catch (e) {
+        console.log("confirm-close-block: error listing running tasks", blockId, e);
+        statusUnknown = true;
+    }
+    const decision = evaluateTaskCloseGuard({
+        scope: "block",
+        protectRunningTasks,
+        tasks: runningTasks,
+        statusUnknown,
+        fullConfig,
+    });
+    if (!decision.shouldPrompt || !decision.prompt) {
+        return true;
+    }
+    const choice = dialog.showMessageBoxSync(ww ?? null, {
+        type: decision.prompt.type,
+        defaultId: decision.prompt.defaultId,
+        cancelId: decision.prompt.cancelId,
+        buttons: [decision.prompt.cancelButtonLabel, decision.prompt.confirmButtonLabel],
+        title: decision.prompt.title,
+        message: decision.prompt.message,
+    });
+    return choice !== 0;
 });
 
 ipcMain.on("switch-workspace", (event, workspaceId) => {

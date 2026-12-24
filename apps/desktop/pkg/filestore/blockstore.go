@@ -173,6 +173,53 @@ func (s *FileStore) DeleteZone(ctx context.Context, zoneId string) error {
 	return nil
 }
 
+func (s *FileStore) ClearTerminalHistory(ctx context.Context, blockId string, all bool) (int, bool, error) {
+	cleared := 0
+	if all {
+		zoneIds, err := dbGetAllZoneIds(ctx)
+		if err != nil {
+			return 0, false, fmt.Errorf("error listing zones: %w", err)
+		}
+		for _, zoneId := range zoneIds {
+			deletedAny := false
+			for _, name := range []string{"term", "cache:term:full"} {
+				_, statErr := s.Stat(ctx, zoneId, name)
+				if statErr == nil {
+					if delErr := s.DeleteFile(ctx, zoneId, name); delErr != nil {
+						return cleared, false, delErr
+					}
+					deletedAny = true
+				}
+			}
+			if deletedAny {
+				cleared++
+			}
+		}
+	} else if blockId != "" {
+		deletedAny := false
+		for _, name := range []string{"term", "cache:term:full"} {
+			_, statErr := s.Stat(ctx, blockId, name)
+			if statErr == nil {
+				if delErr := s.DeleteFile(ctx, blockId, name); delErr != nil {
+					return cleared, false, delErr
+				}
+				deletedAny = true
+			}
+		}
+		if deletedAny {
+			cleared = 1
+		}
+	}
+	walTruncated := false
+	if globalDB != nil {
+		if _, err := globalDB.ExecContext(ctx, "PRAGMA wal_checkpoint(TRUNCATE)"); err == nil {
+			walTruncated = true
+		}
+		_, _ = globalDB.ExecContext(ctx, "VACUUM")
+	}
+	return cleared, walTruncated, nil
+}
+
 // if file doesn't exsit, returns fs.ErrNotExist
 func (s *FileStore) Stat(ctx context.Context, zoneId string, name string) (*TermoveFile, error) {
 	return withLockRtn(s, zoneId, name, func(entry *CacheEntry) (*TermoveFile, error) {

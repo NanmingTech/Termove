@@ -139,9 +139,18 @@ type MetaTSType struct {
 	TermBellSound           *bool    `json:"term:bellsound,omitempty"`
 	TermBellIndicator       *bool    `json:"term:bellindicator,omitempty"`
 	TermOsc52               string   `json:"term:osc52,omitempty"`
+	TermPersistOutput       *bool    `json:"term:persistoutput,omitempty"`
 	TermDurable             *bool    `json:"term:durable,omitempty"`
 
 	SessionRelayAttach string `json:"session:relayattach,omitempty"`
+	SessionShared      *bool  `json:"session:shared,omitempty"`
+	SessionId          string `json:"session:id,omitempty"`
+	SessionName        string `json:"session:name,omitempty"`
+	SessionHostLabel   string `json:"session:hostlabel,omitempty"`
+	SessionAction      string `json:"session:action,omitempty"`
+	SessionHelper      string `json:"session:helper,omitempty"`
+
+	PreviewFollowTermBlockId string `json:"preview:followtermblockid,omitempty"`
 
 	WebZoom          float64 `json:"web:zoom,omitempty"`
 	WebHideNav       *bool   `json:"web:hidenav,omitempty"`

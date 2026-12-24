@@ -4,63 +4,19 @@ title: Telemetry
 id: "telemetry"
 ---
 
-## tl;dr
+## Desktop usage statistics
 
-Termove collects telemetry data to help us track feature use, direct future product efforts, and generate aggregate metrics on Termove's popularity and usage. We do NOT collect personal information (PII), keystrokes, file contents, AI prompts, IP addresses, hostnames, or commands. We attach all information to an anonymous, randomly generated _ClientId_ (UUID). You may opt out of collection at any time.
+Starting with 0.5.0, a new standalone desktop profile with no existing settings file has **Share usage statistics** enabled by default. The Microsoft Store edition defaults to off and never queues a first-open count. To opt in to daily reports, check **Share usage statistics** and save. Upgrades preserve the previous setting. Development builds do not send these reports.
 
-Here's a quick summary of what is collected:
+To stop reporting, open **Settings → General → Security, Privacy & Updates**, uncheck **Share usage statistics**, and save. You can also set `telemetry:enabled` to `false` in `settings.json` or run `wsh setconfig telemetry:enabled=false`.
 
-- Basic App/System Info - OS, architecture, app version, update settings
-- Usage Metrics - App start/shutdown, active minutes, foreground time, tab/block counts/usage
-- Feature Interactions - When you create tabs, run commands, change settings, etc.
-- Display Info - Monitor resolution, number of displays
-- Connection Events - SSH/WSL connection attempts (but NOT hostnames/IPs)
-- Termove AI Usage - Model/provider selection, token counts, request metrics, latency (but NOT prompts or responses)
-- Error Reports - Crash/panic events with minimal debugging info, but no stack traces or detailed errors
+## What is sent
 
-Telemetry can be disabled at any time in settings. If not disabled it is sent on startup, on shutdown, and every 4-hours.
+After initial setup, the standalone desktop app with statistics enabled sends a first-open count with the platform, version and edition. This request has no installation ID. A new profile or reinstall may count again.
 
-## How to Disable Telemetry
+Daily usage totals use a random installation ID. They include the UTC day, platform, version, edition, foreground and active time, AI time, and counts of commands and feature use. The reports exclude command text, file contents, connection addresses and conversations. Termove sends them over HTTPS to its website, which uses Cloudflare Analytics Engine. Network providers process IP addresses to deliver requests.
 
-Telemetry can be enabled or disabled on the initial welcome screen when Termove first starts. After setup, telemetry can be disabled by setting the `telemetry:enabled` key to `false` in Termove’s general configuration file.  It can also be disabled using the CLI command `wsh setconfig telemetry:enabled=false`.
-
-:::info
-
-This document outlines the current telemetry system as of v0.11.1. As of v0.12.5, Termove no longer sends legacy telemetry. The previous telemetry documentation can be found in our [Legacy Telemetry Documentation](./telemetry-old.mdx) for historical reference.
-
-:::
-
-## Diagnostics Ping
-
-Termove sends a small, anonymous diagnostics ping after the app has been running for a short time and at most once per day thereafter. This is used to estimate active installs and understand which versions are still in use, so we can make informed decisions about ongoing support and deprecations.
-
-The ping includes only: your Termove version, OS/CPU arch, local date (yyyy-mm-dd, no timezone or clock time), your randomly generated anonymous client ID, and whether usage telemetry is enabled or disabled.
-
-It does not include usage data, commands, files, or any telemetry events.
-
-This ping is intentionally separate from telemetry so Termove can count active installs. If you'd like to disable it, set the TERMOVE_NOPING environment variable.
-
-## Sending Telemetry
-
-Provided that telemetry is enabled, it is sent shortly after Termove is first launched and then again every 4 hours thereafter. It can also be sent in response to a few special cases listed below. When telemetry is sent, events are marked as sent to prevent duplicate transmissions.
-
-### Sending Once Telemetry is Enabled
-
-As soon as telemetry is enabled, a telemetry update is sent regardless of how long it has been since the last send. This does not reset the usual timer for telemetry sends.
-
-### When Termove is Closed
-
-Provided that telemetry is enabled, it will be sent when Termove is closed.
-
-## Event Types and Properties
-
-Termove collects the event types and properties described in the summary above. As we add features, new events and properties may be added to track their usage.
-
-For the complete, current list of all telemetry events and properties, see the source code: [telemetrydata.go](https://github.com/NanmingTech/Termove/blob/main/apps/desktop/pkg/telemetry/telemetrydata/telemetrydata.go)
-
-## GDPR Opt-Out Compliance
-
-When telemetry is disabled, Termove sends a single minimal opt-out record associated with the anonymous client ID, recording that telemetry was turned off and when it occurred. This record is retained for compliance purposes. After that, no telemetry or usage data is sent.
+Saving the setting as off clears pending usage totals and the local reporting ID. Turning it back on creates a new ID on the next recorded activity. Reports already delivered and local diagnostic records may remain.
 
 ## Deleting Your Data
 

@@ -11,11 +11,16 @@ import { CommandJournal } from "./command-journal-view";
 import { ContextMenuModel } from "@/app/store/contextmenu";
 import { globalStore } from "@/app/store/jotaiStore";
 import { useTabModel } from "@/app/store/tab-model";
-import { uiText } from "@/app/store/ui-language";
+import { uiText, useIsUiChinese, useUiText } from "@/app/store/ui-language";
 import { waveEventSubscribeSingle } from "@/app/store/wps";
 import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import type { TermViewModel } from "@/app/view/term/term-model";
+import {
+    describeSessionController,
+    isSharedSessionAwaitingReconnect,
+    parseSharedSessionMeta,
+} from "@/app/view/term/shared-session-state";
 import { atoms, getBlockMetaKeyAtom, getOverrideConfigAtom, getSettingsPrefixAtom, WOS } from "@/store/global";
 import { makeDebugLog } from "@/util/dlog";
 import { isWindows } from "@/util/platformutil";
@@ -182,6 +187,165 @@ const TermToolbarVDomNode = ({ blockId, model }: TerminalViewProps) => {
     );
 };
 
+const SharedSessionReconnectBanner = React.memo(({ blockId, model }: TerminalViewProps) => {
+    const t = useUiText();
+    const isChinese = useIsUiChinese();
+    const [blockData] = WOS.useTermoveObjectValue<Block>(WOS.makeORef("block", blockId));
+    const shellProcStatus = jotai.useAtomValue(model.shellProcStatus);
+    const awaiting = isSharedSessionAwaitingReconnect(blockData?.meta, shellProcStatus);
+    const parsed = React.useMemo(() => parseSharedSessionMeta(blockData?.meta), [blockData?.meta]);
+    const [sessionInfo, setSessionInfo] = React.useState<SessionInfo | null>(null);
+    const [checking, setChecking] = React.useState(false);
+    const [checkError, setCheckError] = React.useState("");
+    const [confirmTakeover, setConfirmTakeover] = React.useState(false);
+    const [reconnecting, setReconnecting] = React.useState(false);
+
+    const refreshStatus = React.useCallback(async () => {
+        if (!parsed.sessionId) {
+            return;
+        }
+        setChecking(true);
+        setCheckError("");
+        try {
+            const conn = blockData?.meta?.connection ?? "";
+            const res = await RpcApi.SessionListCommand(TabRpcClient, { connection: conn }, { timeout: 15000 });
+            const matched = (res?.sessions ?? []).find((item) => item.id === parsed.sessionId) ?? null;
+            setSessionInfo(matched);
+            if (!matched) {
+                setCheckError(
+                    t(
+                        "Session was not found in the host's active list (it may have ended).",
+                        "主机活动列表中未找到此会话（可能已结束）。"
+                    )
+                );
+            }
+        } catch (e) {
+            setCheckError(e instanceof Error ? e.message : String(e ?? ""));
+        } finally {
+            setChecking(false);
+        }
+    }, [parsed.sessionId, blockData?.meta?.connection, t]);
+
+    React.useEffect(() => {
+        if (!awaiting) {
+            setConfirmTakeover(false);
+            setReconnecting(false);
+            return;
+        }
+        void refreshStatus();
+    }, [awaiting, refreshStatus]);
+
+    if (!awaiting) {
+        return null;
+    }
+
+    const controllerInfo = describeSessionController(sessionInfo);
+    const isEnded = sessionInfo != null && !sessionInfo.running;
+    const isRelayOnly = Boolean(blockData?.meta?.["session:relayattach"]);
+
+    const handleResume = async (mode: "attach" | "preview", forceConfirm = false) => {
+        if (mode === "attach" && controllerInfo.controlledByOther && !forceConfirm) {
+            setConfirmTakeover(true);
+            return;
+        }
+        setConfirmTakeover(false);
+        setReconnecting(true);
+        try {
+            await model.reconnectSharedSession(mode);
+        } catch (e) {
+            setCheckError(e instanceof Error ? e.message : String(e ?? ""));
+            setReconnecting(false);
+        }
+    };
+
+    return (
+        <div
+            role="status"
+            aria-live="polite"
+            data-testid="shared-session-reconnect-banner"
+            className="z-20 flex flex-wrap items-center justify-between gap-2 border-b border-amber-500/40 bg-zinc-950/95 px-3 py-2 text-xs text-primary"
+        >
+            <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2 font-semibold text-amber-300">
+                    <i className="fa-solid fa-pause-circle" aria-hidden="true" />
+                    <span>
+                        {t(
+                            "Historical snapshot · Not connected (keyboard input locked)",
+                            "历史画面 · 尚未连接（键盘输入已锁定，不会吞掉命令）"
+                        )}
+                    </span>
+                </div>
+                <div className="mt-1 text-[11px] text-secondary">
+                    {checking
+                        ? t("Checking live session status on host…", "正在检查主机上的会话实时状态…")
+                        : checkError
+                          ? checkError
+                          : controllerInfo.label}
+                </div>
+                {confirmTakeover && (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2 rounded border border-amber-400/50 bg-amber-500/10 px-2 py-1.5 text-[11px]">
+                        <span>
+                            {isChinese
+                                ? `此会话正由「${controllerInfo.controllerDevice}」控制，确定接管并切回本机输入吗？`
+                                : `This session is currently controlled by "${controllerInfo.controllerDevice}". Take control on this computer?`}
+                        </span>
+                        <button
+                            type="button"
+                            disabled={reconnecting}
+                            onClick={() => void handleResume("attach", true)}
+                            className="cursor-pointer rounded bg-amber-500 px-2 py-0.5 text-[11px] font-medium text-black hover:bg-amber-400"
+                        >
+                            {t("Confirm takeover", "确认接管")}
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setConfirmTakeover(false)}
+                            className="cursor-pointer rounded border border-white/20 px-2 py-0.5 text-[11px] text-secondary hover:text-primary"
+                        >
+                            {t("Cancel", "取消")}
+                        </button>
+                    </div>
+                )}
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                {!isEnded && (
+                    <button
+                        type="button"
+                        disabled={reconnecting}
+                        onClick={() => void handleResume("attach")}
+                        className="cursor-pointer rounded bg-accent/80 px-2.5 py-1 text-[11px] font-medium text-primary transition-colors hover:bg-accent disabled:opacity-50"
+                    >
+                        {reconnecting
+                            ? t("Connecting…", "正在连接…")
+                            : controllerInfo.controlledByOther
+                              ? t("Take over & resume", "接管并继续")
+                              : t("Reconnect & resume", "重新接入并继续")}
+                    </button>
+                )}
+                {!isEnded && !isRelayOnly && (
+                    <button
+                        type="button"
+                        disabled={reconnecting}
+                        onClick={() => void handleResume("preview", true)}
+                        className="cursor-pointer rounded border border-white/20 px-2 py-1 text-[11px] text-secondary transition-colors hover:bg-white/10 hover:text-primary disabled:opacity-50"
+                    >
+                        {t("Preview only", "只读预览")}
+                    </button>
+                )}
+                <button
+                    type="button"
+                    disabled={checking || reconnecting}
+                    onClick={() => void refreshStatus()}
+                    className="cursor-pointer rounded border border-white/20 px-2 py-1 text-[11px] text-secondary transition-colors hover:bg-white/10 hover:text-primary disabled:opacity-50"
+                >
+                    {t("Refresh", "刷新状态")}
+                </button>
+            </div>
+        </div>
+    );
+});
+SharedSessionReconnectBanner.displayName = "SharedSessionReconnectBanner";
+
 const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => {
     const showJournal = jotai.useAtomValue(model.journalVisible);
     const viewRef = React.useRef<HTMLDivElement>(null);
@@ -325,6 +489,7 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
                 keydownHandler: model.handleTerminalKeydown.bind(model),
                 useWebGl: useWebGl && globalStore.get(tabModel.isActiveAtom),
                 sendDataHandler: model.sendDataToController.bind(model),
+                isInputBlocked: model.isInputBlocked.bind(model),
                 nodeModel: model.nodeModel,
             }
         );
@@ -467,6 +632,7 @@ const TerminalView = ({ blockId, model }: ViewComponentProps<TermViewModel>) => 
     return (
         <div className={clsx("view-term", "term-mode-" + termMode)} ref={viewRef} onContextMenu={handleContextMenu}>
             {termBg && <div key="term-bg" className="absolute inset-0 z-0 pointer-events-none" style={termBg} />}
+            <SharedSessionReconnectBanner blockId={blockId} model={model} />
             <TermResyncHandler blockId={blockId} model={model} />
             <TermThemeUpdater blockId={blockId} model={model} termRef={model.termRef} />
             <TermStickers config={stickerConfig} />

@@ -76,10 +76,74 @@ data class RemoteConnection(
 
     private fun posixRemoteCommand(script: String): String = "/bin/sh -c " + shellQuote(script)
 
-    private fun windowsSsh(config: File, command: String): String {
+    private fun windowsSsh(config: File, command: String, interactive: Boolean = true, batchMode: Boolean = false): String {
         // Preserve one trusted PowerShell program across either Windows SSH default shell.
         val encoded = java.util.Base64.getEncoder().encodeToString(command.toByteArray(Charsets.UTF_16LE))
-        return "exec ssh -F " + shellQuote(config.path) + " -tt termove-target powershell.exe -NoProfile -EncodedCommand " + encoded + "\n"
+        val ttyFlag = if (interactive) "-tt" else "-T"
+        val batchFlag = if (batchMode) "-o BatchMode=yes " else ""
+        return "exec ssh -F " + shellQuote(config.path) + " " + batchFlag + ttyFlag + " termove-target powershell.exe -NoProfile -EncodedCommand " + encoded + "\n"
+    }
+
+    private fun buildHelperOperationScript(config: File, operation: String, interactive: Boolean, batchMode: Boolean): String {
+        validate()
+        if (platform == "windows") {
+            val command = """
+                §paths = @((Join-Path §HOME '.termove/bin/wsh.exe'), (Join-Path §env:LOCALAPPDATA 'termove/Data/bin/wsh.exe'), (Join-Path §env:LOCALAPPDATA 'termove-dev/Data/bin/wsh.exe'))
+                foreach (§path in §paths) { if (Test-Path -LiteralPath §path -PathType Leaf) { & §path session --protocol 1 $operation; exit §LASTEXITCODE } }
+                §helper = Get-Command -CommandType Application -Name termove-session.exe,wsh.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+                if (§helper) { & §helper.Source session --protocol 1 $operation; exit §LASTEXITCODE }
+                Write-Error 'Start Termove on this Windows host first, or install termove-session.exe on PATH.'; exit 127
+            """.trimIndent().replace('§', '$')
+            return windowsSsh(config, command, interactive = interactive, batchMode = batchMode)
+        }
+        val remote = """
+            for candidate in \
+                "§HOME/.termove/bin/termove-session" \
+                "§HOME/.termove/bin/wsh" \
+                "§HOME/Library/Application Support/termove/bin/wsh" \
+                "§HOME/Library/Application Support/termove-dev/bin/wsh" \
+                "§{XDG_DATA_HOME:-§HOME/.local/share}/termove/bin/wsh" \
+                "§{XDG_DATA_HOME:-§HOME/.local/share}/termove-dev/bin/wsh" \
+                "§(command -v termove-session 2>/dev/null || true)" \
+                "§(command -v wsh 2>/dev/null || true)"; do
+                if [ -n "§candidate" ] && [ -x "§candidate" ] && "§candidate" session --help >/dev/null 2>&1; then
+                    exec "§candidate" session --protocol 1 $operation
+                fi
+            done
+            echo 'Termove session helper not found on host.' >&2
+            exit 127
+        """.trimIndent().replace('§', '$')
+        val ttyFlag = if (interactive) "-tt" else "-T"
+        val batchFlag = if (batchMode) "-o BatchMode=yes " else ""
+        return "exec ssh -F " + shellQuote(config.path) + " " + batchFlag + ttyFlag + " termove-target " + shellQuote(posixRemoteCommand(remote)) + "\n"
+    }
+
+    fun sessionListScript(config: File): String =
+        buildHelperOperationScript(config, "list", interactive = false, batchMode = true)
+
+    fun sessionHistoryScript(config: File, targetSessionId: String): String {
+        require(sessionIdPattern.matches(targetSessionId)) { "无效的会话标识" }
+        return buildHelperOperationScript(config, "history $targetSessionId", interactive = false, batchMode = true)
+    }
+
+    fun sessionEndScript(config: File, targetSessionId: String): String {
+        require(sessionIdPattern.matches(targetSessionId)) { "无效的会话标识" }
+        return buildHelperOperationScript(config, "end $targetSessionId", interactive = false, batchMode = true)
+    }
+
+    fun sessionNewScript(config: File, sessionName: String = "Shell"): String {
+        val safeName = sessionName.trim().ifEmpty { "Shell" }.take(64)
+        require(safeName.none { it < ' ' || it == '\'' || it == '"' || it == '`' || it == '$' || it == '\\' || it == ';' }) {
+            "会话名称包含不支持的字符"
+        }
+        val op = if (platform == "windows") "new --name '$safeName'" else "new --name " + shellQuote(safeName)
+        return buildHelperOperationScript(config, op, interactive = false, batchMode = true)
+    }
+
+    fun sessionAttachScript(config: File, targetSessionId: String, takeover: Boolean = true): String {
+        require(sessionIdPattern.matches(targetSessionId)) { "无效的会话标识" }
+        val flags = if (takeover) "--takeover --device Android" else "--device Android"
+        return buildHelperOperationScript(config, "attach $targetSessionId $flags", interactive = true, batchMode = false)
     }
 
     fun codexHistory(config: File): String {

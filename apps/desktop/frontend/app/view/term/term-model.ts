@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { TermoveAIModel } from "@/app/aipanel/waveai-model";
+import { BlockModel } from "@/app/block/block-model";
 import { BlockNodeModel } from "@/app/block/blocktypes";
 import { getPlacementForBlockDef } from "@/app/store/block-placement";
 import { appHandleKeyDown } from "@/app/store/keymodel";
@@ -12,7 +13,13 @@ import { waveEventSubscribeSingle } from "@/app/store/wps";
 import { RpcApi } from "@/app/store/wshclientapi";
 import { makeFeBlockRouteId } from "@/app/store/wshrouter";
 import { DefaultRouter, TabRpcClient } from "@/app/store/wshrpcutil";
+import { sessionTerminal } from "@/app/view/sessions/sessionconfig";
 import { TermClaudeIcon, TerminalView } from "@/app/view/term/term";
+import {
+    formatSharedSessionHeaderTitle,
+    isSharedSessionAwaitingReconnect,
+    parseSharedSessionMeta,
+} from "@/app/view/term/shared-session-state";
 import { TermWshClient } from "@/app/view/term/term-wsh";
 import { VDomModel } from "@/app/view/vdom/vdom-model";
 import { WorkspaceLayoutModel } from "@/app/workspace/workspace-layout-model";
@@ -158,17 +165,41 @@ export class TermViewModel implements ViewModel {
             const isCmd = get(this.isCmdController);
             if (isCmd) {
                 const blockMeta = get(this.blockAtom)?.meta;
-                let cmdText = blockMeta?.["cmd"];
-                const cmdArgs = blockMeta?.["cmd:args"];
-                if (cmdArgs != null && Array.isArray(cmdArgs) && cmdArgs.length > 0) {
-                    cmdText = (cmdText ? cmdText + " " : "") + cmdArgs.join(" ");
-                }
-                if (cmdText) {
+                const parsedShared = parseSharedSessionMeta(blockMeta);
+                const fullShellProcStatus = get(this.shellProcFullStatus);
+                const shellStatus = fullShellProcStatus?.shellprocstatus ?? "init";
+                if (parsedShared.isShared) {
+                    const statusBadge =
+                        shellStatus === "running"
+                            ? parsedShared.action === "preview"
+                                ? uiTextForGetter(get, "Preview", "只读预览")
+                                : uiTextForGetter(get, "In control · Ctrl+] d to detach", "已接管 · Ctrl+] d 分离")
+                            : uiTextForGetter(get, "Snapshot · Not connected", "历史画面 · 未连接");
+                    const titleEn = parsedShared.rawCommand
+                        ? `${formatSharedSessionHeaderTitle(parsedShared, blockMeta?.connection, shellStatus, false)}\nLaunch command: ${parsedShared.rawCommand}`
+                        : formatSharedSessionHeaderTitle(parsedShared, blockMeta?.connection, shellStatus, false);
+                    const titleZh = parsedShared.rawCommand
+                        ? `${formatSharedSessionHeaderTitle(parsedShared, blockMeta?.connection, shellStatus, true)}\n启动命令：${parsedShared.rawCommand}`
+                        : formatSharedSessionHeaderTitle(parsedShared, blockMeta?.connection, shellStatus, true);
                     rtn.push({
                         elemtype: "text",
-                        text: cmdText,
+                        text: statusBadge,
+                        title: uiTextForGetter(get, titleEn, titleZh),
                         noGrow: true,
                     });
+                } else {
+                    let cmdText = blockMeta?.["cmd"];
+                    const cmdArgs = blockMeta?.["cmd:args"];
+                    if (cmdArgs != null && Array.isArray(cmdArgs) && cmdArgs.length > 0) {
+                        cmdText = (cmdText ? cmdText + " " : "") + cmdArgs.join(" ");
+                    }
+                    if (cmdText) {
+                        rtn.push({
+                            elemtype: "text",
+                            text: cmdText,
+                            noGrow: true,
+                        });
+                    }
                 }
                 const isRestarting = get(this.isRestarting);
                 if (isRestarting) {
@@ -181,7 +212,6 @@ export class TermViewModel implements ViewModel {
                         noAction: true,
                     });
                 } else {
-                    const fullShellProcStatus = get(this.shellProcFullStatus);
                     if (fullShellProcStatus?.shellprocstatus == "done") {
                         if (fullShellProcStatus?.shellprocexitcode == 0) {
                             rtn.push({
@@ -206,6 +236,19 @@ export class TermViewModel implements ViewModel {
                         }
                     }
                 }
+            }
+            const persistOutput = get(getOverrideConfigAtom(this.blockId, "term:persistoutput"));
+            if (persistOutput === false) {
+                rtn.push({
+                    elemtype: "text",
+                    text: uiTextForGetter(get, "No Disk Log", "无历史"),
+                    title: uiTextForGetter(
+                        get,
+                        "Sensitive session: terminal output is not saved to filestore.db",
+                        "敏感无历史模式：此终端的输出不会写入本地数据库"
+                    ),
+                    noGrow: true,
+                });
             }
             const isMI = get(this.tabModel.isTermMultiInput);
             if (isMI && this.isBasicTerm(get)) {
@@ -544,7 +587,22 @@ export class TermViewModel implements ViewModel {
         }
     }
 
+    isInputBlocked(): boolean {
+        if (BlockModel.getInstance().isBlockInputLocked(this.blockId)) {
+            return true;
+        }
+        const blockData = globalStore.get(this.blockAtom);
+        const shellProcStatus = globalStore.get(this.shellProcStatus);
+        if (isSharedSessionAwaitingReconnect(blockData?.meta, shellProcStatus)) {
+            return true;
+        }
+        return false;
+    }
+
     sendDataToController(data: string) {
+        if (this.isInputBlocked()) {
+            return;
+        }
         const b64data = stringToBase64(data);
         RpcApi.ControllerInputCommand(TabRpcClient, { blockid: this.blockId, inputdata64: b64data });
     }
@@ -736,6 +794,30 @@ export class TermViewModel implements ViewModel {
     }
 
     handleTerminalKeydown(event: KeyboardEvent): boolean {
+        if (this.isInputBlocked()) {
+            if (BlockModel.getInstance().isBlockInputLocked(this.blockId)) {
+                return false;
+            }
+            // Shared session snapshot waiting for explicit reconnect: allow copy/app shortcuts but block shell input.
+            const waveEvent = keyutil.adaptFromReactOrNativeKeyEvent(event);
+            if (waveEvent.type !== "keydown") {
+                return false;
+            }
+            if (keyutil.checkKeyPressed(waveEvent, "Ctrl:Shift:c") || keyutil.checkKeyPressed(waveEvent, "Cmd:c")) {
+                const sel = this.termRef.current?.terminal?.getSelection();
+                if (sel) {
+                    navigator.clipboard.writeText(sel);
+                }
+                event.preventDefault();
+                event.stopPropagation();
+                return false;
+            }
+            if (appHandleKeyDown(waveEvent)) {
+                event.preventDefault();
+                event.stopPropagation();
+            }
+            return false;
+        }
         const waveEvent = keyutil.adaptFromReactOrNativeKeyEvent(event);
         if (waveEvent.type != "keydown") {
             return true;
@@ -804,7 +886,12 @@ export class TermViewModel implements ViewModel {
             return false;
         }
         const shellProcStatus = globalStore.get(this.shellProcStatus);
-        if ((shellProcStatus == "done" || shellProcStatus == "init") && keyutil.checkKeyPressed(waveEvent, "Enter")) {
+        const blockData = globalStore.get(this.blockAtom);
+        if (
+            (shellProcStatus == "done" || shellProcStatus == "init") &&
+            !parseSharedSessionMeta(blockData?.meta).isShared &&
+            keyutil.checkKeyPressed(waveEvent, "Enter")
+        ) {
             fireAndForget(() => this.forceRestartController());
             return false;
         }
@@ -822,6 +909,46 @@ export class TermViewModel implements ViewModel {
             oref: WOS.makeORef("block", this.blockId),
             meta: { "term:theme": themeName },
         });
+    }
+
+    async reconnectSharedSession(action: "attach" | "preview") {
+        const blockData = globalStore.get(this.blockAtom);
+        const parsed = parseSharedSessionMeta(blockData?.meta);
+        if (!parsed.isShared || !parsed.sessionId) {
+            await this.forceRestartController();
+            return;
+        }
+        const connection = blockData?.meta?.connection ?? "";
+        let helper = parsed.helper;
+        if (!helper && !blockData?.meta?.["session:relayattach"]) {
+            try {
+                const listed = await RpcApi.SessionListCommand(TabRpcClient, { connection }, { timeout: 30000 });
+                helper = listed?.helper ?? "";
+            } catch {
+                // Fall back to existing block command if session listing fails.
+            }
+        }
+        if (helper) {
+            const rebuilt = sessionTerminal(helper, connection, parsed.sessionId, action, {
+                sessionName: parsed.sessionName,
+                hostLabel: parsed.hostLabel,
+            });
+            await RpcApi.SetMetaCommand(TabRpcClient, {
+                oref: WOS.makeORef("block", this.blockId),
+                meta: {
+                    ...rebuilt.meta,
+                    "cmd:runonce": false,
+                    "cmd:runonstart": false,
+                },
+            });
+        } else {
+            await RpcApi.SetMetaCommand(TabRpcClient, {
+                oref: WOS.makeORef("block", this.blockId),
+                meta: { "session:action": action },
+            });
+        }
+        await this.forceRestartController();
+        setTimeout(() => this.giveFocus(), 80);
     }
 
     async forceRestartController() {
@@ -901,6 +1028,48 @@ export class TermViewModel implements ViewModel {
         menu.push({
             label: uiText("Command history and templates…", "命令历史与模板…"),
             click: () => globalStore.set(this.journalVisible, true),
+        });
+        menu.push({
+            label: uiText("New persistent session (continue on phone)…", "新建持久会话（可在手机继续）…"),
+            click: () => {
+                fireAndForget(() =>
+                    createBlock({ meta: { view: "sessions" } }, false, false, getPlacementForBlockDef({ meta: { view: "sessions" } }))
+                );
+            },
+        });
+        menu.push({
+            label: uiText("New sensitive terminal (no disk history)", "新建无历史敏感终端（不落盘）"),
+            click: () => {
+                const blockData = globalStore.get(this.blockAtom);
+                const blockDef: BlockDef = {
+                    meta: {
+                        view: "term",
+                        controller: "shell",
+                        ...(blockData?.meta?.connection ? { connection: blockData.meta.connection } : {}),
+                        ...(blockData?.meta?.["cmd:cwd"] ? { "cmd:cwd": blockData.meta["cmd:cwd"] } : {}),
+                        "term:persistoutput": false,
+                    },
+                };
+                fireAndForget(() => createBlock(blockDef, false, false));
+            },
+        });
+        menu.push({
+            label: uiText("Clear saved output history on disk for this terminal", "清除此终端已保存的磁盘输出历史"),
+            click: () => {
+                const confirmed = window.confirm(
+                    uiText(
+                        "Delete saved terminal output history for this block from filestore.db and checkpoint WAL?\n\nNote: This removes Termove's saved history and compacts the database file, but OS/SSD-level secure wiping still depends on full-disk encryption.",
+                        "确定删除此终端保存在本地数据库（filestore.db）中的输出历史并压缩 WAL 文件吗？\n\n说明：这会清除 Termove 数据库中已保存的输出记录；普通清屏不会删除磁盘记录，操作系统或固态硬盘物理块层面的彻底擦除仍依赖全盘加密。"
+                    )
+                );
+                if (!confirmed) {
+                    return;
+                }
+                fireAndForget(async () => {
+                    await RpcApi.ClearTerminalOutputHistoryCommand(TabRpcClient, { blockid: this.blockId });
+                    this.termRef.current?.terminal?.clear();
+                });
+            },
         });
         const hoveredLinkUri = this.termRef.current?.hoveredLinkUri;
         if (hoveredLinkUri) {

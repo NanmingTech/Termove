@@ -988,8 +988,16 @@ const WebView = memo(({ model, onFailLoad, blockRef, initialSrc }: WebViewProps)
     useLayoutEffect(() => {
         return () => {
             const webview = model.webviewRef.current;
-            if (webview?.isDevToolsOpened()) {
-                webview.closeDevTools();
+            try {
+                if (webview?.isDevToolsOpened()) {
+                    webview.closeDevTools();
+                }
+                if (webview && globalStore.get(model.domReady)) {
+                    webview.stop();
+                    webview.loadURL("about:blank");
+                }
+            } catch {
+                // Guest may already be torn down on tab or block close.
             }
         };
     }, []);

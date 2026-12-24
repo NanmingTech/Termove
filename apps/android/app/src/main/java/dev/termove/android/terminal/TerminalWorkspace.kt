@@ -19,6 +19,10 @@ import dev.termove.android.remote.RelaySessionController
 class ShellSession(val number: Int, val terminal: TerminalSession, internal val directory: File, internal val nonce: String,
                    val commandLabel: String? = null, val remote: Boolean = false) {
     var gitHost: dev.termove.android.remote.RemoteConnection? = null
+    var attachedHost: dev.termove.android.remote.RemoteConnection? = null
+    var attachedSessionId: String? = null
+    var attachedSessionName: String? = null
+    var isPersistentAttach: Boolean = false
     var readingRow = 0
     internal var fileObserver: android.os.FileObserver? = null
     var promptReady by mutableStateOf(false); internal set

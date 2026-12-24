@@ -170,12 +170,19 @@ internal fun PersonalRelayPanel(
                 }
             }
             relay.tasks.forEach { task ->
+                val isEn = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]?.language == "en"
+                val controllerText =
+                    when {
+                        task.controller.isNotBlank() && !task.controller.equals("unknown", ignoreCase = true) -> task.controller
+                        else -> if (isEn) "No active controller" else "当前无控制设备"
+                    }
                 QuietButton(onClick = { relay.showPreview(task) }, enabled = !relay.busy) {
                     Text(
                         task.name +
                             " · " +
-                            (if (task.running) "运行中" else "已结束") +
-                            (if (task.controller.isBlank()) "" else " · " + task.controller)
+                            (if (task.running) (if (isEn) "Running" else "运行中") else (if (isEn) "Ended" else "已结束")) +
+                            " · " +
+                            controllerText
                     )
                 }
             }
@@ -199,7 +206,24 @@ internal fun PersonalRelayPanel(
                 }
             }
         } else {
+            val isEn = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]?.language == "en"
             Text((relay.selected?.name ?: uiResources.getString(R.string.mobile_session)) + " · " + relay.address)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                QuietButton(onClick = { relay.loadHistory() }) {
+                    Text(stringResource(R.string.mobile_view_host_scrollback))
+                }
+                QuietButton(
+                    onClick = {
+                        relayView = null
+                        relay.detach()
+                        relay.message =
+                            if (isEn) "Disconnected only — task keeps running on host."
+                            else "已仅断开连接，任务继续在主机运行。"
+                    }
+                ) {
+                    Text(if (isEn) "Disconnect (keep running)" else "仅断开（任务继续运行）")
+                }
+            }
             AndroidView(
                 factory = {
                     RelayTerminal(it, workspace).also { view ->

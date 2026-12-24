@@ -10,15 +10,15 @@ export const definition = {
 const faq = {
   en: [
     ['What is Termove?', definition.en],
-    ['What can I do on a computer or phone?', 'On desktop, arrange terminals, edit remote files and ask the AI panel about terminal output. On Android, run local Bash, browse files and review AI-generated commands before running them.'],
+    ['What can I do on a computer or phone?', 'On desktop, arrange terminals, edit remote files and ask the AI panel about terminal output. On Android, run local Bash, browse files and review AI-generated commands before running them. Termove is free and open-source with no cloud account or paid tier—you bring your own hosts and model API keys.'],
     ['Which sessions can I take over?', 'Start a persistent session on your own macOS, Windows or Linux host. Each device connects to that host with the same SSH account or Personal Relay. The shell, working directory and processes stay on the host. Ordinary local tabs, phone files and AI chats stay on their device.'],
-    ['Where can I find sources and license notices?', 'Each website release page includes the corresponding Android source under GPL-3.0-only and third-party licenses and notices for desktop.'],
+    ['Where can I find sources, license notices and upgrade notes?', 'Each website release page includes the corresponding Android source under GPL-3.0-only, third-party licenses and notices for desktop, and SHA-256 checksums. If you installed a pre-renumbering 0.14.x build, download the current installer manually once to switch onto the 0.4.x series.'],
   ],
   zh: [
     ['Termove 是什么？', definition.zh],
-    ['电脑和手机上分别能做什么？', '桌面端可以排布终端、编辑远程文件，并在 AI 面板里询问终端输出。安卓端可以运行本地 Bash、浏览文件，也可以先检查 AI 生成的命令，再确认运行。'],
+    ['电脑和手机上分别能做什么？', '桌面端可以排布终端、编辑远程文件，并在 AI 面板里询问终端输出。安卓端可以运行本地 Bash、浏览文件，也可以先检查 AI 生成的命令，再确认运行。Termove 免费开源、无云账号与付费墙，主机与模型 API Key 均由你自行掌控。'],
     ['手机能接管电脑上的哪种会话？', '先在自己的 macOS、Windows 或 Linux 主机上创建持久会话。各设备用同一个 SSH 系统账户或个人中继连接该主机，Shell、工作目录和进程都留在主机。普通本地标签页、手机文件和 AI 对话仍留在原设备。'],
-    ['在哪里获取安卓源码和许可说明？', '官网版的各版本发布页提供 GPL-3.0-only 对应安卓源码，以及桌面端的第三方许可证和 NOTICE。'],
+    ['在哪里获取源码、许可说明和旧版升级说明？', '官网版的各版本发布页提供 GPL-3.0-only 对应安卓源码、桌面端的第三方许可证和 NOTICE 以及 SHA-256 校验值。若仍在使用更名/改号前的 0.14.x 旧版，请手动下载当前安装包覆盖安装一次，即可进入 0.4.x 更新线。'],
   ],
 };
 
@@ -27,8 +27,8 @@ export const guide = {
     title: 'Start on desktop. Continue on Android. Return to a computer.',
     intro: `Keep the macOS, Windows or Linux host awake and reachable over SSH or Personal Relay, directly, on your LAN or through your VPN. On a remote host, connect from desktop first to install or update the helper.`,
     steps: [
-      ['Start a task on the host', 'Open Cross-device sessions in the desktop settings menu. Select the host, connect and choose New persistent session. Give it a name and start your task there. On Mac, Windows or Linux, “This computer” hosts it locally.', 'Desktop · The local host selected in the session panel.'],
-      ['Pick it up on Android', 'In Remote connections, select the same host and SSH user, then connect and list sessions. Choose the session number and confirm takeover. The previous controller disconnects.', 'Android · A saved demo SSH connection in the Chinese interface.'],
+      ['Start a task on the host', 'Open Cross-device sessions from the desktop sidebar (or settings menu). Select the host, click Connect and list sessions, and choose New persistent session. Give it a name and start your task there. On Mac, Windows or Linux, “This computer” hosts it locally.', 'Desktop · The local host selected in the session panel.'],
+      ['Pick it up on Android', 'In Remote connections, select the same host and SSH user, then connect and list sessions. Choose the session and confirm takeover. The previous controller disconnects.', 'Android · A saved demo SSH connection in the Chinese interface.'],
       ['Continue on another computer', 'Open Cross-device sessions on the next computer, connect with the same account and choose Take over beside the running session. Its directory, output and process are still there.', 'Desktop · Take over beside a running demo session.'],
     ],
     boundary: 'macOS, Windows, Linux and Android can control persistent sessions hosted on your Mac, Windows or Linux host. Local files and native AI chats stay on each device. Disconnect to leave the task running. Exiting its shell ends the session.',
@@ -37,9 +37,9 @@ export const guide = {
     title: '电脑上开始，安卓接管，换台电脑继续',
     intro: `保持 macOS、Windows 或 Linux 主机开机、唤醒，让各设备能通过直连、局域网或自己的 VPN 访问 SSH 或个人中继。远端主机首次使用时，先从桌面端连接，按提示安装或更新辅助程序。`,
     steps: [
-      ['在主机上开始任务', '打开桌面设置菜单的 Cross-device sessions，选择主机、连接，再点 New persistent session。为会话命名，在里面开始任务。Mac、Windows 或 Linux 也可以选 This computer，在本机托管。', '桌面实拍 · 已在跨设备会话面板中选择此电脑作为主机。'],
-      ['在安卓上接过来', '打开「远程连接」，选择同一台主机和同一 SSH 用户，点「连接并查看会话」。按编号选中刚才的会话，确认接管。原设备会断开控制。', '安卓实拍 · 中文界面中已选好的演示 SSH 连接。'],
-      ['在另一台电脑上继续', '在另一台电脑打开 Cross-device sessions，用同一个账户连接，在运行中的会话旁点 Take over。原来的目录、输出和进程都还在。', '桌面实拍 · 运行中的演示会话及其 Take over 按钮。'],
+      ['在主机上开始任务', '在桌面右侧栏（或设置菜单）打开「跨设备会话」，选择主机后点「连接并查看会话」，再点「新建持久会话」。为会话命名，在里面开始任务；Mac、Windows 或 Linux 可直接选「这台电脑」在本机托管。', '桌面实拍 · 中文界面「跨设备会话」面板中选择本机作为主机（开发预览）。'],
+      ['在安卓上接过来', '打开「远程连接」，选择同一台主机和同一 SSH 用户，点「连接并查看会话」。选中刚才的会话并确认接管，原设备会断开控制。', '安卓实拍 · 中文界面中已选好的演示 SSH 连接。'],
+      ['在另一台电脑上继续', '在另一台电脑打开「跨设备会话」，用同一个账户连接，在运行中的会话旁点「接管」。原来的目录、输出和进程都还在。', '桌面实拍 · 中文界面运行中的演示会话与「接管」按钮（开发预览）。'],
     ],
     boundary: 'macOS、Windows、Linux 和安卓均可接管自有 Mac、Windows 或 Linux 主机托管的持久会话。本机文件和原生 AI 对话仍在各自设备上。断开连接后任务继续运行，在会话里退出 Shell 才会结束。',
   },

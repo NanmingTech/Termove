@@ -19,19 +19,39 @@ export const IconButton = memo(
         if (decl.iconColor) {
             styleVal.color = decl.iconColor;
         }
+        const iconElem =
+            typeof decl.icon === "string" ? <i className={makeIconClass(decl.icon, true, { spin })} aria-hidden="true" /> : decl.icon;
+        if (decl.noAction && !decl.click && !decl.longClick) {
+            return (
+                <span
+                    className={clsx("wave-iconbutton", className, decl.className, {
+                        disabled,
+                        "no-action": true,
+                    })}
+                    title={decl.title}
+                    aria-hidden="true"
+                    style={styleVal}
+                >
+                    {iconElem}
+                </span>
+            );
+        }
+        const fallbackLabel =
+            decl.title || (typeof decl.icon === "string" ? decl.icon.replace(/[-_]+/g, " ") : undefined);
         return (
             <button
                 ref={ref}
+                type="button"
                 className={clsx("wave-iconbutton", className, decl.className, {
                     disabled,
                     "no-action": decl.noAction,
                 })}
                 title={decl.title}
-                aria-label={decl.title}
+                aria-label={fallbackLabel}
                 style={styleVal}
                 disabled={disabled}
             >
-                {typeof decl.icon === "string" ? <i className={makeIconClass(decl.icon, true, { spin })} /> : decl.icon}
+                {iconElem}
             </button>
         );
     })

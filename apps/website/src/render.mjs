@@ -1,4 +1,4 @@
-import { downloadGroups, downloadPath, siteOrigin, releases, sourceRepository, sourceArchive, desktopNotices, tag, windowsStore } from './downloads.mjs';
+import { downloadGroups, downloadPath, siteOrigin, releases, sourceRepository, sourceArchive, desktopNotices, tag, windowsStore, windowsChecksums } from './downloads.mjs';
 import { copy, editions } from './content.mjs';
 import { escapeHTML, feedbackForm, feedbackPrivacy } from './feedback.mjs';
 import { definition, guide, metadata, questions } from './discovery.mjs';
@@ -30,7 +30,19 @@ export function render({ language, distribution, screenshots }) {
     return escapeHTML(copy[key][language]);
   };
   const domestic = distribution === 'domestic';
-  const assets = editions[distribution];
+  const useZhDesktopAsset = language === 'zh' && !domestic;
+  const desktopFile = (name) => (useZhDesktopAsset ? `zh-${name}` : name);
+  const assets = {
+    ...editions[distribution],
+    desktop: desktopFile(editions[distribution].desktop),
+    desktopAi: desktopFile(editions[distribution].desktopAi),
+  };
+  const desktopShotMeta = (file) => {
+    if (domestic && file.startsWith('desktop-')) {
+      return screenshots[`zh-${file}`] || screenshots[file];
+    }
+    return screenshots[file];
+  };
 
   const platformSpecs = {
     android: {
@@ -70,6 +82,8 @@ export function render({ language, distribution, screenshots }) {
     return { name: escapeHTML(arch), meta: escapeHTML(format || '') };
   };
 
+  const windowsExeFile = `Termove-win32-x64-${tag.slice(1)}.exe`;
+  const windowsExeSha = windowsChecksums[windowsExeFile] || '';
   const downloadRows = downloadGroups().map(([platform, links]) => {
     const spec = platformSpecs[platform];
     const exe = platform === 'Windows' && links.find(([label]) => label === 'x64 · EXE')[1];
@@ -101,7 +115,7 @@ export function render({ language, distribution, screenshots }) {
   });
 
   const shot = (file, alt, caption, { hero = false, wide = false, compact = false, title = 'termove' } = {}) => {
-    const { width, height } = screenshots[file];
+    const { width, height } = desktopShotMeta(file);
     const classes = ['shot', wide ? 'wide' : 'phone', compact ? 'compact-phone' : '', 'feature-media'].filter(Boolean).join(' ');
     return `<figure class="${classes}">
       <a class="window" href="./assets/${file}" aria-label="${t(alt)}">${windowBar(title)}<img src="./assets/${file}" width="${width}" height="${height}" alt="${t(alt)}" ${hero ? 'fetchpriority="high"' : 'loading="lazy"'} decoding="async"></a>
@@ -118,8 +132,8 @@ export function render({ language, distribution, screenshots }) {
   const walk = guide[language];
   const stepLabels = [t('stepLabel1'), t('stepLabel2'), t('stepLabel3')];
   const steps = walk.steps.map(([heading, instruction, caption], i) => {
-    const file = ['desktop-sessions.png', 'android-selected.png', 'desktop-takeover.png'][i];
-    const { width, height } = screenshots[file];
+    const file = [desktopFile('desktop-sessions.png'), 'android-selected.png', desktopFile('desktop-takeover.png')][i];
+    const { width, height } = desktopShotMeta(file);
     return `<li class="walkthrough-card">
       <div class="walkthrough-card-head">
         <span class="step-badge">${stepLabels[i]}</span>
@@ -186,10 +200,10 @@ export function render({ language, distribution, screenshots }) {
 
       <div class="hero-stage">
         <div class="hero-screens">
-          ${shot(assets.desktop, 'desktopAlt', 'heroDesktopCaption', { hero: true, wide: true, title: copy.heroDesktopWindow[language] })}
+          ${shot(assets.desktop, 'desktopAlt', domestic && language === 'en' ? 'heroDesktopCaptionDomesticEn' : 'heroDesktopCaption', { hero: true, wide: true, title: copy.heroDesktopWindow[language] })}
           ${shot(assets.hero, 'heroAlt', 'heroPhoneCaption', { hero: true, title: copy.heroPhoneWindow[language] })}
         </div>
-        <p class="hero-caption">${t('heroScreensCaption')}</p>
+        <p class="hero-caption">${t(domestic && language === 'en' ? 'heroScreensCaptionDomesticEn' : 'heroScreensCaption')}</p>
       </div>
 
       <div class="hero-pillars">
@@ -249,7 +263,7 @@ export function render({ language, distribution, screenshots }) {
             <h4>${t('desktopAiTitle')}</h4>
             <p>${t(domestic ? 'desktopAiDomestic' : 'desktopAiBody')}</p>
           </div>
-          ${shot(assets.desktopAi, 'desktopAiAlt', 'desktopAiCaption', { wide: true, title: 'termove — desktop + AI' })}
+          ${shot(assets.desktopAi, 'desktopAiAlt', domestic && language === 'en' ? 'desktopAiCaptionDomesticEn' : 'desktopAiCaption', { wide: true, title: 'termove — desktop + AI' })}
         </article>
         <article class="feature reverse">
           <div class="feature-copy">
@@ -271,7 +285,7 @@ export function render({ language, distribution, screenshots }) {
               <p>${t('layoutBody')}</p>
             </div>
           </div>
-          ${shot(assets.desktop, 'desktopAlt', 'desktopCaption', { wide: true, title: 'termove — blocks & preview' })}
+          ${shot(assets.desktop, 'desktopAlt', domestic && language === 'en' ? 'desktopCaptionDomesticEn' : 'desktopCaption', { wide: true, title: 'termove — blocks & preview' })}
         </article>
       </section>
 
@@ -335,6 +349,32 @@ export function render({ language, distribution, screenshots }) {
       </section>
     </section>
 
+    <section id="scope" class="editorial-section" aria-labelledby="scope-title">
+      <header class="section-header">
+        <p class="eyebrow">${t('scopeEyebrow')}</p>
+        <h2 id="scope-title" class="section-heading">${prompt}${t('scopeTitle')}</h2>
+        <p class="section-lead">${t('scopeIntro')}</p>
+      </header>
+      <div class="scope-grid">
+        <article class="scope-card">
+          <h3>${t('scopeWhoTitle')}</h3>
+          <p>${t('scopeWhoBody')}</p>
+        </article>
+        <article class="scope-card">
+          <h3>${t('scopeWhatTitle')}</h3>
+          <p>${t('scopeWhatBody')}</p>
+        </article>
+        <article class="scope-card">
+          <h3>${t('scopeDataTitle')}</h3>
+          <p>${t('scopeDataBody')}</p>
+        </article>
+        <article class="scope-card">
+          <h3>${t('scopePricingTitle')}</h3>
+          <p>${t('scopePricingBody')}</p>
+        </article>
+      </div>
+    </section>
+
     <section id="downloads" class="downloads" aria-labelledby="downloads-title">
       <div class="downloads-header">
         <div class="downloads-heading-copy">
@@ -346,9 +386,22 @@ export function render({ language, distribution, screenshots }) {
       <div class="download-list">
         ${downloadRows.join('\n')}
       </div>
+      <div class="downloads-editions">
+        <div class="downloads-edition-card">
+          <strong>${t('editionStoreTitle')}</strong>
+          <p>${t('editionStoreBody')}</p>
+        </div>
+        <div class="downloads-edition-card">
+          <strong>${t('editionWebsiteTitle')}</strong>
+          <p>${t('editionWebsiteBody')}</p>
+        </div>
+      </div>
       <div class="downloads-trust">
         ${icon('shield', 'icon-sm')}
-        <p>${t('downloadMetaShort')}</p>
+        <div class="downloads-trust-body">
+          <p>${t('downloadMetaShort')}</p>
+          ${windowsExeSha ? `<p class="downloads-checksum">${t('checksumLabel')} (<code>${escapeHTML(windowsExeFile)}</code>): <code>${escapeHTML(windowsExeSha)}</code></p>` : ''}
+        </div>
       </div>
     </section>
 

@@ -102,6 +102,12 @@ export class RpcApiType {
         return client.wshRpcCall("checkgoversion", null, opts);
     }
 
+    // command "clearterminaloutputhistory" [call]
+    ClearTerminalOutputHistoryCommand(client: WshClient, data: CommandClearTerminalHistoryData, opts?: RpcOpts): Promise<ClearTerminalHistoryRtnData> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "clearterminaloutputhistory", data, opts);
+        return client.wshRpcCall("clearterminaloutputhistory", data, opts);
+    }
+
     // command "connconnect" [call]
     ConnConnectCommand(client: WshClient, data: ConnRequest, opts?: RpcOpts): Promise<void> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "connconnect", data, opts);
@@ -664,6 +670,12 @@ export class RpcApiType {
     ListAllEditableAppsCommand(client: WshClient, opts?: RpcOpts): Promise<AppInfo[]> {
         if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "listalleditableapps", null, opts);
         return client.wshRpcCall("listalleditableapps", null, opts);
+    }
+
+    // command "listrunningtasks" [call]
+    ListRunningTasksCommand(client: WshClient, data: CommandListRunningTasksData, opts?: RpcOpts): Promise<RunningTasksSummary> {
+        if (this.mockClient) return this.mockClient.mockWshRpcCall(client, "listrunningtasks", data, opts);
+        return client.wshRpcCall("listrunningtasks", data, opts);
     }
 
     // command "macosversion" [call]

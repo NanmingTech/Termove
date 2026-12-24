@@ -61,6 +61,13 @@
             "left"
           ]
         },
+        "app:shortcutscheme": {
+          "type": "string",
+          "enum": [
+            "terminal-first",
+            "legacy-alt"
+          ]
+        },
         "feature:waveappbuilder": {
           "type": "boolean"
         },
@@ -172,9 +179,13 @@
         "term:osc52": {
           "type": "string",
           "enum": [
+            "off",
             "focus",
             "always"
           ]
+        },
+        "term:persistoutput": {
+          "type": "boolean"
         },
         "term:durable": {
           "type": "boolean"
@@ -255,6 +266,9 @@
         "tab:confirmclose": {
           "type": "boolean"
         },
+        "tab:protectrunningtasks": {
+          "type": "boolean"
+        },
         "tab:background": {
           "type": "string"
         },
@@ -266,6 +280,14 @@
         },
         "window:*": {
           "type": "boolean"
+        },
+        "window:theme": {
+          "type": "string",
+          "enum": [
+            "system",
+            "dark",
+            "light"
+          ]
         },
         "window:fullscreenonlaunch": {
           "type": "boolean"

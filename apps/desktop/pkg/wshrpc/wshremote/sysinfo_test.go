@@ -5,6 +5,7 @@ package wshremote
 
 import (
 	"errors"
+	"runtime"
 	"testing"
 	"time"
 
@@ -92,5 +93,15 @@ func TestResolveNvidiaSmiPathFallsBackToCommonInstallLocations(t *testing.T) {
 	}
 	if path != "/usr/local/nvidia/bin/nvidia-smi" {
 		t.Fatalf("expected /usr/local/nvidia/bin/nvidia-smi, got %q", path)
+	}
+}
+
+func TestGetLoadDataOmitsMisleadingWindowsZeroLoad(t *testing.T) {
+	values := map[string]float64{}
+	getLoadData(values)
+	if runtime.GOOS == "windows" {
+		if _, ok := values["load:1"]; ok {
+			t.Fatalf("expected Windows getLoadData to omit load:1 instead of emitting misleading 0.00, got %#v", values)
+		}
 	}
 }

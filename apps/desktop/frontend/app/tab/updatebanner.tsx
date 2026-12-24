@@ -20,6 +20,8 @@ export function getUpdateStatusMessage(status: UpdaterStatus, isChinese = false)
     switch (status) {
         case "ready":
             return isChinese ? "更新" : "Update";
+        case "manual-available":
+            return isChinese ? "新版本" : "New version";
         case "installing":
             return isChinese ? "正在安装" : "Installing";
         default:
@@ -42,15 +44,23 @@ const UpdateStatusBannerComponent = () => {
         return null;
     }
 
-    const isReady = appUpdateStatus === "ready";
-    const tooltipContent = isReady ? t("Click to Install Update", "点击安装更新") : updateStatusMessage;
+    const isClickable = appUpdateStatus === "ready" || appUpdateStatus === "manual-available";
+    const tooltipContent =
+        appUpdateStatus === "manual-available"
+            ? t(
+                  "New version available — click for SHA-256 manual download instructions",
+                  "发现新版本 — 点击查看发布页与 SHA-256 手动更新指引"
+              )
+            : appUpdateStatus === "ready"
+              ? t("Click to Install Update", "点击安装更新")
+              : updateStatusMessage;
 
     return (
         <Tooltip
             content={tooltipContent}
             placement="bottom"
-            divOnClick={isReady ? onClick : undefined}
-            divClassName={`flex items-center gap-1 px-2 mb-1 h-[22px] text-xs font-medium text-black bg-accent rounded-sm transition-all ${isReady ? "cursor-pointer hover:bg-[var(--button-green-border-color)]" : ""}`}
+            divOnClick={isClickable ? onClick : undefined}
+            divClassName={`flex items-center gap-1 px-2 mb-1 h-[22px] text-xs font-medium text-black bg-accent rounded-sm transition-all ${isClickable ? "cursor-pointer hover:bg-[var(--button-green-border-color)]" : ""}`}
             divStyle={{ WebkitAppRegion: "no-drag" } as any}
         >
             <i className="fa fa-download" />

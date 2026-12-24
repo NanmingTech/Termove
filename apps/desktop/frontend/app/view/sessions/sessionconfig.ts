@@ -199,13 +199,28 @@ export function isRelayHelperUrl(helper: string): boolean {
     return /^https?:\/\//i.test((helper ?? "").trim());
 }
 
+export type SessionTerminalMetaOpts = {
+    sessionName?: string;
+    hostLabel?: string;
+};
+
 export function sessionTerminal(
     helper: string,
     connection: string,
     id?: string,
-    action: "attach" | "preview" | "team" | "devices" = "attach"
+    action: "attach" | "preview" | "team" | "devices" = "attach",
+    opts?: SessionTerminalMetaOpts
 ): BlockDef {
     if (id && !/^[0-9a-f-]{36}$/.test(id)) throw new Error(sessionText("Invalid session ID.", "会话 ID 无效。"));
+    const hostLabel = (opts?.hostLabel ?? "").trim() || (connection && connection !== "local" ? connection : sessionText("Local", "本机"));
+    const sessionName = (opts?.sessionName ?? "").trim() || (id ? `#${id.slice(0, 8)}` : "");
+    const cleanSharedTitle =
+        action === "team"
+            ? sessionText("Manage team access", "管理团队访问")
+            : action === "devices"
+              ? sessionText("Relay devices", "中继设备")
+              : `${hostLabel} · ${sessionName || sessionText("Persistent session", "持久会话")}`;
+
     if (isRelayHelperUrl(helper)) {
         if (!connection || !id || action !== "attach") {
             throw new Error(
@@ -220,15 +235,18 @@ export function sessionTerminal(
                 view: "term",
                 controller: "cmd",
                 connection,
+                "session:shared": true,
+                "session:id": id,
+                "session:name": sessionName,
+                "session:hostlabel": hostLabel,
+                "session:action": action,
+                "session:helper": helper,
                 "session:relayattach": id,
                 "cmd:runonce": true,
                 "cmd:runonstart": false,
                 "cmd:closeonexit": false,
                 "term:durable": false,
-                "frame:title": sessionText(
-                    "Shared session · Ctrl+] d to detach",
-                    "共享会话 · 按 Ctrl+] d 分离"
-                ),
+                "frame:title": cleanSharedTitle,
             },
         };
     }
@@ -247,16 +265,21 @@ export function sessionTerminal(
             connection,
             cmd: `${executable} session --protocol 1 ${operation}`,
             ...(windowsHost && !connection ? { "term:localshellpath": "powershell.exe" } : {}),
+            ...(id && (action === "attach" || action === "preview")
+                ? {
+                      "session:shared": true,
+                      "session:id": id,
+                      "session:name": sessionName,
+                      "session:hostlabel": hostLabel,
+                      "session:action": action,
+                      "session:helper": helper,
+                  }
+                : {}),
             "cmd:runonce": true,
             "cmd:runonstart": false,
             "cmd:closeonexit": false,
             "term:durable": false,
-            "frame:title":
-                action === "team"
-                    ? sessionText("Manage team access", "管理团队访问")
-                    : action === "devices"
-                      ? sessionText("Relay devices", "中继设备")
-                      : sessionText("Shared session · Ctrl+] d to detach", "共享会话 · 按 Ctrl+] d 分离"),
+            "frame:title": cleanSharedTitle,
         },
     };
 }

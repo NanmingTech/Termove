@@ -23,7 +23,10 @@ import dev.termove.android.remote.RemoteConnection
 import dev.termove.android.remote.RemoteConnections
 import dev.termove.android.remote.SessionLink
 import dev.termove.android.remote.RelayAddress
+import dev.termove.android.remote.SshSessionInfo
+import dev.termove.android.remote.SshSessionManager
 import dev.termove.android.terminal.TerminalWorkspace
+import kotlinx.coroutines.launch
 import java.io.File
 import java.util.UUID
 
@@ -90,6 +93,55 @@ internal fun RemoteConnectionsPage(
     var discard by rememberSaveable { mutableStateOf(false) }
     var replacement by rememberSaveable { mutableStateOf<String?>(null) }
     var pendingHosts by rememberSaveable { mutableStateOf(arrayListOf<RemoteConnection>()) }
+    val scope = rememberCoroutineScope()
+    val isEn = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]?.language == "en"
+    var touchHostId by remember { mutableStateOf<String?>(null) }
+    var touchSessions by remember { mutableStateOf<List<SshSessionInfo>?>(null) }
+    var touchBusy by remember { mutableStateOf(false) }
+    var touchError by remember { mutableStateOf<String?>(null) }
+    var touchNotice by remember { mutableStateOf<String?>(null) }
+    var touchHistory by remember { mutableStateOf<Pair<SshSessionInfo, String>?>(null) }
+    var touchTakeoverTarget by remember { mutableStateOf<Pair<RemoteConnection, SshSessionInfo>?>(null) }
+    var touchEndTarget by remember { mutableStateOf<Pair<RemoteConnection, SshSessionInfo>?>(null) }
+    LaunchedEffect(selectedId) {
+        if (touchHostId != selectedId) {
+            touchSessions = null
+            touchError = null
+            touchNotice = null
+            touchHostId = selectedId
+        }
+    }
+    fun loadTouchSessions(connection: RemoteConnection) {
+        scope.launch {
+            touchBusy = true
+            touchError = null
+            touchNotice = null
+            touchHostId = connection.id
+            val result = runCatching { store.prepare(connection) }.fold(
+                onSuccess = { cfg -> SshSessionManager.listSessions(workspace.runtime, connection, cfg, isEn) },
+                onFailure = { Result.failure(it) },
+            )
+            touchBusy = false
+            result.onSuccess { list -> touchSessions = list }
+                .onFailure { err -> touchError = err.message ?: if (isEn) "Failed to load sessions." else "加载会话失败。" }
+        }
+    }
+    fun attachPersistentSession(connection: RemoteConnection, item: SshSessionInfo) {
+        runCatching {
+            val config = store.prepare(connection)
+            val command = "command -v ssh >/dev/null 2>&1 || { echo '请返回远程连接页，先安装 SSH 工具。'; exit 127; }\n" +
+                connection.sessionAttachScript(config, item.id, takeover = true)
+            onEnsureService()
+            workspace.createCommand(command, "${item.name} · ${connection.label}", remote = true).apply {
+                gitHost = connection
+                attachedHost = connection
+                attachedSessionId = item.id
+                attachedSessionName = item.name
+                isPersistentAttach = true
+            }
+            onTerminal()
+        }.onFailure { touchError = it.message }
+    }
     BackHandler(enabled = editing && !discard) { discard = true }
     BackHandler(enabled = !editing && !relay) { onTerminal() }
     if (discard) AlertDialog(onDismissRequest = { discard = false }, title = { Text(stringResource(R.string.mobile_discard_this_unsaved_connection)) },
@@ -187,6 +239,106 @@ internal fun RemoteConnectionsPage(
                     Text(connection.pathLabel, style = MaterialTheme.typography.bodySmall)
                     PrimaryButton(onClick = { connect(connection, false) }, enabled = workspace.sessions.size < 8, modifier = Modifier.fillMaxWidth()) {
                         Text(if (connection.sessionId.isBlank()) uiResources.getString(R.string.mobile_connect_and_list_sessions) else uiResources.getString(R.string.mobile_connect_and_preview_task))
+                    }
+                    OutlinedButton(
+                        onClick = { loadTouchSessions(connection) },
+                        enabled = !touchBusy,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            if (touchBusy) (if (isEn) "Loading persistent sessions…" else "正在读取持久会话…")
+                            else if (isEn) "Manage sessions (touch UI)" else "触控管理持久会话（历史 / 接管 / 结束）"
+                        )
+                    }
+                    touchNotice?.let { msg ->
+                        Text(msg, color = AccentColor, style = MaterialTheme.typography.bodySmall)
+                    }
+                    touchError?.let { msg ->
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(msg, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            QuietButton(onClick = { connect(connection, false) }, enabled = workspace.sessions.size < 8) {
+                                Text(if (isEn) "Open interactive SSH terminal instead" else "改用交互式 SSH 终端")
+                            }
+                        }
+                    }
+                    touchSessions?.let { items ->
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                QuietButton(
+                                    onClick = { loadTouchSessions(connection) },
+                                    enabled = !touchBusy,
+                                ) { Text(if (isEn) "Refresh" else "刷新") }
+                                QuietButton(
+                                    onClick = {
+                                        scope.launch {
+                                            touchBusy = true
+                                            touchError = null
+                                            val created = runCatching { store.prepare(connection) }.fold(
+                                                onSuccess = { cfg -> SshSessionManager.createSession(workspace.runtime, connection, cfg, "Shell", isEn) },
+                                                onFailure = { Result.failure(it) },
+                                            )
+                                            touchBusy = false
+                                            created.onSuccess { info -> attachPersistentSession(connection, info) }
+                                                .onFailure { err -> touchError = err.message }
+                                        }
+                                    },
+                                    enabled = !touchBusy && workspace.sessions.size < 8,
+                                ) { Text(if (isEn) "New persistent session" else "新建持久会话") }
+                            }
+                            if (items.isEmpty()) {
+                                Text(
+                                    if (isEn) "No persistent sessions on this host yet." else "此主机上暂无持久会话。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            } else {
+                                items.forEach { item ->
+                                    ElevatedCard(modifier = Modifier.fillMaxWidth()) {
+                                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                            Text(
+                                                "${item.name} · ${if (item.running) (if (isEn) "Running" else "运行中") else (if (isEn) "Ended" else "已结束")}",
+                                                style = MaterialTheme.typography.titleSmall,
+                                            )
+                                            Text(
+                                                "${item.controllerLabel(isEn)} · ${item.id.take(8)}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MutedColor,
+                                            )
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                if (item.running) {
+                                                    PrimaryButton(
+                                                        onClick = { touchTakeoverTarget = connection to item },
+                                                        enabled = !touchBusy && workspace.sessions.size < 8,
+                                                    ) { Text(if (isEn) "Take over" else "接管") }
+                                                }
+                                                QuietButton(
+                                                    onClick = {
+                                                        scope.launch {
+                                                            touchBusy = true
+                                                            touchError = null
+                                                            val hist = runCatching { store.prepare(connection) }.fold(
+                                                                onSuccess = { cfg -> SshSessionManager.fetchHistory(workspace.runtime, connection, cfg, item.id, isEn) },
+                                                                onFailure = { Result.failure(it) },
+                                                            )
+                                                            touchBusy = false
+                                                            hist.onSuccess { text -> touchHistory = item to text }
+                                                                .onFailure { err -> touchError = err.message }
+                                                        }
+                                                    },
+                                                    enabled = !touchBusy,
+                                                ) { Text(if (isEn) "History" else "历史") }
+                                                if (item.running) {
+                                                    QuietButton(
+                                                        onClick = { touchEndTarget = connection to item },
+                                                        enabled = !touchBusy,
+                                                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                                    ) { Text(if (isEn) "End…" else "结束…") }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                     if (connection.sessionId.isNotBlank()) Text(stringResource(R.string.mobile_task) + connection.sessionId, style = MaterialTheme.typography.bodySmall)
                     if (dev.termove.android.BuildConfig.BUNDLED_AGENTS) {
@@ -286,6 +438,94 @@ internal fun RemoteConnectionsPage(
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         Spacer(Modifier.height(32.dp))
+    }
+    touchHistory?.let { (item, text) ->
+        AlertDialog(
+            onDismissRequest = { touchHistory = null },
+            title = { Text("${item.name} · ${if (isEn) "History" else "会话历史"}") },
+            text = {
+                Text(
+                    text.ifBlank { if (isEn) "(No output captured yet)" else "（暂无历史输出）" },
+                    modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            },
+            confirmButton = {
+                QuietButton(onClick = { touchHistory = null }) {
+                    Text(if (isEn) "Close" else "关闭")
+                }
+            },
+        )
+    }
+    touchTakeoverTarget?.let { (conn, item) ->
+        AlertDialog(
+            onDismissRequest = { touchTakeoverTarget = null },
+            title = { Text(if (isEn) "Take over \"${item.name}\"?" else "接管持久会话「${item.name}」？") },
+            text = {
+                Text(
+                    if (isEn) {
+                        "Current controller: ${item.controllerLabel(true)}. Taking over transfers control to this phone; the previous controller will not reclaim it automatically."
+                    } else {
+                        "当前控制状态：${item.controllerLabel(false)}。接管后将由本机控制，原设备不会自动抢回。"
+                    }
+                )
+            },
+            confirmButton = {
+                PrimaryButton(onClick = {
+                    touchTakeoverTarget = null
+                    attachPersistentSession(conn, item)
+                }) { Text(if (isEn) "Take over" else "确认接管") }
+            },
+            dismissButton = {
+                QuietButton(onClick = { touchTakeoverTarget = null }) {
+                    Text(stringResource(R.string.mobile_cancel))
+                }
+            },
+        )
+    }
+    touchEndTarget?.let { (conn, item) ->
+        AlertDialog(
+            onDismissRequest = { touchEndTarget = null },
+            title = { Text(if (isEn) "End persistent session \"${item.name}\"?" else "确认结束持久会话「${item.name}」？") },
+            text = {
+                Text(
+                    if (isEn) {
+                        "Session ID: ${item.id}. This terminates the shell and running processes inside this session on ${conn.label} and cannot be undone."
+                    } else {
+                        "会话 ID：${item.id}。此操作将终止主机 ${conn.label} 上该会话的 Shell 与运行中进程且不可撤销。"
+                    }
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        touchEndTarget = null
+                        scope.launch {
+                            touchBusy = true
+                            touchError = null
+                            val ended = runCatching { store.prepare(conn) }.fold(
+                                onSuccess = { cfg -> SshSessionManager.endSession(workspace.runtime, conn, cfg, item.id, isEn) },
+                                onFailure = { Result.failure(it) },
+                            )
+                            touchBusy = false
+                            ended.onSuccess {
+                                touchNotice = if (isEn) "Ended session \"${item.name}\"." else "已结束会话「${item.name}」。"
+                                loadTouchSessions(conn)
+                            }.onFailure { err ->
+                                touchError = err.message ?: if (isEn) "Failed to end session." else "结束会话失败。"
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                ) { Text(if (isEn) "End session" else "确认结束") }
+            },
+            dismissButton = {
+                QuietButton(onClick = { touchEndTarget = null }) {
+                    Text(stringResource(R.string.mobile_cancel))
+                }
+            },
+        )
     }
     if (remove && selected != null) AlertDialog(onDismissRequest = { remove = false }, title = { Text("移除 ${selected.label}？") },
         text = { Text(stringResource(R.string.mobile_this_removes_the_saved_connection_host_tasks_and_private)) },

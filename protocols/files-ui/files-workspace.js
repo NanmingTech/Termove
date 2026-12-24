@@ -1207,9 +1207,9 @@
             if (state.viewMode === "edit") {
                 const saveBtn = el("button", "xfb-primary", t("Save", "保存"));
                 saveBtn.onclick = () => saveCurrentEdit("");
-                const saveAsBtn = el("button", "xfb-outlined", t("Save as…", "另存为…"));
+                const saveAsBtn = el("button", "xfb-outlined", touch ? t("Save as", "另存") : t("Save as…", "另存为…"));
                 saveAsBtn.onclick = saveDraftAsNewFile;
-                const cancelEditBtn = el("button", "xfb-outlined", t("Cancel", "取消编辑"));
+                const cancelEditBtn = el("button", "xfb-outlined", touch ? t("Cancel", "取消") : t("Cancel", "取消编辑"));
                 cancelEditBtn.onclick = discardCurrentDraft;
                 bar.append(saveBtn, saveAsBtn, cancelEditBtn);
             } else {
@@ -1487,7 +1487,11 @@
             const filterSel = focusFilter ? [activeEl.selectionStart, activeEl.selectionEnd] : null;
             const editorSel = focusEditor ? [activeEl.selectionStart, activeEl.selectionEnd, activeEl.scrollTop] : null;
 
-            root.className = "xfb" + (touch ? " xfb-touch" : "") + (state.viewing ? " is-viewing" : "");
+            root.className =
+                "xfb" +
+                (touch ? " xfb-touch" : "") +
+                (state.viewing ? " is-viewing" : "") +
+                (state.viewMode === "edit" ? " is-editing" : "");
             root.textContent = "";
 
             // Top header bar

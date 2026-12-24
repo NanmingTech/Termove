@@ -71,3 +71,35 @@ main {
         display: none !important;
     }
 }
+/* Maximize editor space on touch / landscape screens while actively editing. */
+@media (max-height: 620px), (max-width: 839px) {
+    .xfb.is-editing .xfb-topbar,
+    .xfb.is-editing .xfb-drives {
+        display: none !important;
+    }
+    .xfb.is-editing .xfb-sidebar {
+        display: none !important;
+    }
+    .xfb.is-editing .xfb-detail {
+        display: flex !important;
+        flex: 1 1 100% !important;
+        border-left: 0;
+    }
+    .xfb.is-editing .xfb-detailbar {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        scrollbar-width: none;
+        gap: 4px;
+        padding: 2px 6px;
+    }
+    .xfb.is-editing .xfb-detail-title {
+        flex: 1 1 auto;
+        min-width: 72px;
+    }
+    .xfb.is-editing .xfb-detail-meta {
+        display: none;
+    }
+    .xfb.is-editing .xfb-detailbar button {
+        padding: 0 10px;
+    }
+}

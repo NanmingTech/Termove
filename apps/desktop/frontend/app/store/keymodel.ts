@@ -24,7 +24,7 @@ import { getActiveTabModel } from "@/app/store/tab-model";
 import { WorkspaceLayoutModel } from "@/app/workspace/workspace-layout-model";
 import { deleteLayoutModelForTab, getLayoutModelForStaticTab, NavigateDirection } from "@/layout/index";
 import * as keyutil from "@/util/keyutil";
-import { isWindows } from "@/util/platformutil";
+import { isMacOS, isWindows } from "@/util/platformutil";
 import { CHORD_TIMEOUT } from "@/util/sharedconst";
 import { fireAndForget } from "@/util/util";
 import * as jotai from "jotai";
@@ -144,6 +144,59 @@ function simpleCloseStaticTab() {
         });
 }
 
+function isTerminalContextFocused(): boolean {
+    const activeElem = document.activeElement;
+    if (activeElem instanceof HTMLElement && activeElem.closest(".view-term") != null) {
+        return true;
+    }
+    if (!isTabWindow()) {
+        return false;
+    }
+    try {
+        const blockId = getFocusedBlockInStaticTab();
+        if (!blockId) {
+            return false;
+        }
+        const bcm = getBlockComponentModel(blockId);
+        return bcm?.viewModel?.viewType === "term";
+    } catch {
+        return false;
+    }
+}
+
+function getEffectiveShortcutScheme(): keyutil.ShortcutScheme {
+    const raw = globalStore.get(getSettingsKeyAtom("app:shortcutscheme"));
+    if (raw === "legacy-alt" || raw === "terminal-first") {
+        keyutil.setShortcutScheme(raw);
+        return raw;
+    }
+    return keyutil.getShortcutScheme();
+}
+
+const ShellAltConflictKeys = new Set(["d", "f", "w", "n", "t", "g", "m", "i", "k", "b", "u", "l", "c", "[", "]"]);
+
+function shouldYieldAltToTerminal(waveEvent: TermoveKeyboardEvent): boolean {
+    if (isMacOS() || getEffectiveShortcutScheme() !== "terminal-first") {
+        return false;
+    }
+    if (!keyutil.isAltOnlyShortcut(waveEvent)) {
+        return false;
+    }
+    const lowerKey = (waveEvent.key ?? "").toLowerCase();
+    if (!ShellAltConflictKeys.has(lowerKey)) {
+        return false;
+    }
+    if (waveEvent.shift && lowerKey === "a") {
+        return false;
+    }
+    // Always protect Readline Meta keys in terminal-first scheme (both inside and outside terminal focus
+    // for Alt+letter without Shift; Shift+Alt+D/W remain guarded when focused inside a terminal).
+    if (!waveEvent.shift) {
+        return true;
+    }
+    return isTerminalContextFocused();
+}
+
 function uxCloseBlock(blockId: string) {
     const workspaceLayoutModel = WorkspaceLayoutModel.getInstance();
     const isAIPanelOpen = workspaceLayoutModel.getAIPanelVisible();
@@ -162,21 +215,31 @@ function uxCloseBlock(blockId: string) {
     const isAIFileDiff = blockData?.meta?.view === "aifilediff";
 
     // If this is the last block, closing it will close the tab — route through simpleCloseStaticTab
-    // so the tab:confirmclose setting is respected.
+    // so the tab close and running-task protection settings are respected.
     if (getStaticTabBlockCount() === 1) {
         simpleCloseStaticTab();
         return;
     }
 
-    const layoutModel = getLayoutModelForStaticTab();
-    const node = layoutModel.getNodeByBlockId(blockId);
-    if (node) {
-        fireAndForget(() => layoutModel.closeNode(node.id));
-
-        if (isAIFileDiff && isAIPanelOpen) {
-            setTimeout(() => TermoveAIModel.getInstance().focusInput(), 50);
+    fireAndForget(async () => {
+        if (blockData?.meta?.view === "term") {
+            const confirmFn = getApi().confirmCloseBlock;
+            if (confirmFn) {
+                const allowed = await confirmFn(blockId);
+                if (!allowed) {
+                    return;
+                }
+            }
         }
-    }
+        const layoutModel = getLayoutModelForStaticTab();
+        const node = layoutModel.getNodeByBlockId(blockId);
+        if (node) {
+            await layoutModel.closeNode(node.id);
+            if (isAIFileDiff && isAIPanelOpen) {
+                setTimeout(() => TermoveAIModel.getInstance().focusInput(), 50);
+            }
+        }
+    });
 }
 
 function genericClose() {
@@ -217,15 +280,11 @@ function genericClose() {
     const layoutModel = getLayoutModelForStaticTab();
     const focusedNode = globalStore.get(layoutModel.focusedNode);
     const blockId = focusedNode?.data?.blockId;
-    const blockAtom = blockId ? WOS.getTermoveObjectAtom<Block>(WOS.makeORef("block", blockId)) : null;
-    const blockData = blockAtom ? globalStore.get(blockAtom) : null;
-    const isAIFileDiff = blockData?.meta?.view === "aifilediff";
-
-    fireAndForget(layoutModel.closeFocusedNode.bind(layoutModel));
-
-    if (isAIFileDiff && isAIPanelOpen) {
-        setTimeout(() => TermoveAIModel.getInstance().focusInput(), 50);
+    if (blockId) {
+        uxCloseBlock(blockId);
+        return;
     }
+    fireAndForget(layoutModel.closeFocusedNode.bind(layoutModel));
 }
 
 function switchBlockByBlockNum(index: number) {
@@ -428,6 +487,10 @@ function appHandleKeyDown(waveEvent: TermoveKeyboardEvent): boolean {
     if (chordKeyMatch) {
         setActiveChord(chordKeyMatch);
         return true;
+    }
+
+    if (shouldYieldAltToTerminal(waveEvent)) {
+        return false;
     }
 
     const [, globalHandler] = checkKeyMap(waveEvent, globalKeyMap);
@@ -739,6 +802,71 @@ function registerGlobalKeys() {
         WorkspaceLayoutModel.getInstance().setAIPanelVisible(!currentVisible);
         return true;
     });
+    if (!isMacOS()) {
+        globalKeyMap.set("Ctrl:Shift:d", () => {
+            handleSplitHorizontal("after");
+            return true;
+        });
+        globalKeyMap.set("Ctrl:Shift:e", () => {
+            handleSplitVertical("after");
+            return true;
+        });
+        globalKeyMap.set("Ctrl:Shift:f", () => {
+            const bcm = getBlockComponentModel(getFocusedBlockInStaticTab());
+            if (bcm?.viewModel?.searchAtoms) {
+                if (globalStore.get(bcm.viewModel.searchAtoms.isOpen)) {
+                    const cur = globalStore.get(bcm.viewModel.searchAtoms.focusInput) as number;
+                    globalStore.set(bcm.viewModel.searchAtoms.focusInput, cur + 1);
+                } else {
+                    globalStore.set(bcm.viewModel.searchAtoms.isOpen, true);
+                }
+                return true;
+            }
+            return false;
+        });
+        globalKeyMap.set("Ctrl:Shift:w", () => {
+            genericClose();
+            return true;
+        });
+        globalKeyMap.set("Ctrl:Shift:t", () => {
+            createTab();
+            return true;
+        });
+        globalKeyMap.set("Ctrl:Shift:n", () => {
+            handleCmdN();
+            return true;
+        });
+        globalKeyMap.set("Ctrl:Shift:g", () => {
+            const bcm = getBlockComponentModel(getFocusedBlockInStaticTab());
+            if (bcm?.openSwitchConnection != null) {
+                recordTEvent("action:other", { "action:type": "conndropdown", "action:initiator": "keyboard" });
+                bcm.openSwitchConnection();
+                return true;
+            }
+            return false;
+        });
+        globalKeyMap.set("Ctrl:Shift:m", () => {
+            const layoutModel = getLayoutModelForStaticTab();
+            const focusedNode = globalStore.get(layoutModel.focusedNode);
+            if (focusedNode != null) {
+                layoutModel.magnifyNodeToggle(focusedNode.id);
+            }
+            return true;
+        });
+        globalKeyMap.set("Ctrl:Shift:a", () => {
+            const currentVisible = WorkspaceLayoutModel.getInstance().getAIPanelVisible();
+            WorkspaceLayoutModel.getInstance().setAIPanelVisible(!currentVisible);
+            return true;
+        });
+        globalKeyMap.set("Ctrl:Tab", () => {
+            switchTab(1);
+            return true;
+        });
+        globalKeyMap.set("Ctrl:Shift:Tab", () => {
+            switchTab(-1);
+            return true;
+        });
+    }
     const allKeys = Array.from(globalKeyMap.keys());
     // special case keys, handled by web view
     allKeys.push("Cmd:l", "Cmd:r", "Cmd:ArrowRight", "Cmd:ArrowLeft", "Cmd:o");

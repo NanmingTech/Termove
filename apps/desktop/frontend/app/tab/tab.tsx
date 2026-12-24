@@ -48,6 +48,7 @@ interface TabVProps {
     onDragStart: (event: React.MouseEvent<HTMLDivElement, MouseEvent>) => void;
     onContextMenu: (e: React.MouseEvent<HTMLDivElement>) => void;
     onRename: (newName: string) => void;
+    onTabKeyDown?: (event: React.KeyboardEvent<HTMLDivElement>) => void;
     /** Optional ref that TabV populates with a startRename() function for external callers */
     renameRef?: React.RefObject<(() => void) | null>;
 }
@@ -68,6 +69,7 @@ const TabV = forwardRef<HTMLDivElement, TabVProps>((props, ref) => {
         onDragStart,
         onContextMenu,
         onRename,
+        onTabKeyDown,
         renameRef,
     } = props;
     const t = useUiText();
@@ -174,6 +176,9 @@ const TabV = forwardRef<HTMLDivElement, TabVProps>((props, ref) => {
     return (
         <div
             ref={tabRef}
+            role="tab"
+            aria-selected={active}
+            tabIndex={active ? 0 : -1}
             className={clsx("tab", {
                 active,
                 dragging: isDragging,
@@ -181,6 +186,15 @@ const TabV = forwardRef<HTMLDivElement, TabVProps>((props, ref) => {
             })}
             onMouseDown={onDragStart}
             onClick={onClick}
+            onKeyDown={(event) => {
+                if (isEditable) return;
+                if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    onClick();
+                    return;
+                }
+                onTabKeyDown?.(event);
+            }}
             onContextMenu={onContextMenu}
             data-tab-id={tabId}
         >
@@ -204,8 +218,9 @@ const TabV = forwardRef<HTMLDivElement, TabVProps>((props, ref) => {
                     onClick={onClose}
                     onMouseDown={handleMouseDownOnClose}
                     title={t("Close Tab", "关闭标签页")}
+                    aria-label={t(`Close tab ${displayName}`, `关闭标签页 ${displayName}`)}
                 >
-                    <i className="fa fa-solid fa-xmark" />
+                    <i className="fa fa-solid fa-xmark" aria-hidden="true" />
                 </Button>
             </div>
         </div>
@@ -225,10 +240,23 @@ interface TabProps {
     onClose: (event: React.MouseEvent<HTMLButtonElement, MouseEvent> | null) => void;
     onDragStart: (event: React.MouseEvent<HTMLDivElement, MouseEvent>) => void;
     onLoaded: () => void;
+    onTabKeyDown?: (event: React.KeyboardEvent<HTMLDivElement>) => void;
 }
 
 const TabInner = forwardRef<HTMLDivElement, TabProps>((props, ref) => {
-    const { id, active, showDivider, isDragging, tabWidth, isNew, onLoaded, onSelect, onClose, onDragStart } = props;
+    const {
+        id,
+        active,
+        showDivider,
+        isDragging,
+        tabWidth,
+        isNew,
+        onLoaded,
+        onSelect,
+        onClose,
+        onDragStart,
+        onTabKeyDown,
+    } = props;
     const env = useTermoveEnv<TabEnv>();
     const [tabData, _] = env.wos.useTermoveObjectValue<Tab>(makeORef("tab", id));
     const badges = useAtomValue(getTabBadgeAtom(id, env));
@@ -303,6 +331,7 @@ const TabInner = forwardRef<HTMLDivElement, TabProps>((props, ref) => {
             onDragStart={onDragStart}
             onContextMenu={handleContextMenu}
             onRename={handleRename}
+            onTabKeyDown={onTabKeyDown}
             renameRef={renameRef}
         />
     );

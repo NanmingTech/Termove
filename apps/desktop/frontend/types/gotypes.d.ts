@@ -211,6 +211,12 @@ declare global {
         secretbindingscomplete: boolean;
     };
 
+    // wshrpc.ClearTerminalHistoryRtnData
+    type ClearTerminalHistoryRtnData = {
+        clearedblocks: number;
+        waltruncated: boolean;
+    };
+
     // waveobj.Client
     type Client = TermoveObj & {
         windowids: string[];
@@ -276,6 +282,12 @@ declare global {
         gopath: string;
         goversion: string;
         errorstring?: string;
+    };
+
+    // wshrpc.CommandClearTerminalHistoryData
+    type CommandClearTerminalHistoryData = {
+        blockid?: string;
+        all?: boolean;
     };
 
     // wshrpc.CommandConnServerInitData
@@ -549,6 +561,13 @@ declare global {
         entrycount: number;
         totalentries: number;
         truncated?: boolean;
+    };
+
+    // wshrpc.CommandListRunningTasksData
+    type CommandListRunningTasksData = {
+        tabid?: string;
+        workspaceid?: string;
+        blockid?: string;
     };
 
     // wshrpc.CommandMakeDraftFromLocalData
@@ -1287,8 +1306,16 @@ declare global {
         "term:bellsound"?: boolean;
         "term:bellindicator"?: boolean;
         "term:osc52"?: string;
+        "term:persistoutput"?: boolean;
         "term:durable"?: boolean;
         "session:relayattach"?: string;
+        "session:shared"?: boolean;
+        "session:id"?: string;
+        "session:name"?: string;
+        "session:hostlabel"?: string;
+        "session:action"?: string;
+        "session:helper"?: string;
+        "preview:followtermblockid"?: string;
         "web:zoom"?: number;
         "web:hidenav"?: boolean;
         "web:partition"?: string;
@@ -1473,6 +1500,24 @@ declare global {
         route?: string;
     };
 
+    // wshrpc.RunningTaskItem
+    type RunningTaskItem = {
+        blockid: string;
+        tabid?: string;
+        title?: string;
+        connection?: string;
+        kind: string;
+        command?: string;
+        willterminate: boolean;
+        sessionid?: string;
+        sessionname?: string;
+    };
+
+    // wshrpc.RunningTasksSummary
+    type RunningTasksSummary = {
+        tasks: RunningTaskItem[];
+    };
+
     // waveobj.RuntimeOpts
     type RuntimeOpts = {
         termsize?: TermSize;
@@ -1569,6 +1614,7 @@ declare global {
         "app:hidestatusbar"?: boolean;
         "app:language"?: string;
         "app:tabbar"?: string;
+        "app:shortcutscheme"?: string;
         "feature:waveappbuilder"?: boolean;
         "ai:*"?: boolean;
         "ai:preset"?: string;
@@ -1605,6 +1651,7 @@ declare global {
         "term:bellsound"?: boolean;
         "term:bellindicator"?: boolean;
         "term:osc52"?: string;
+        "term:persistoutput"?: boolean;
         "term:durable"?: boolean;
         "term:showsplitbuttons"?: boolean;
         "term:trimtrailingwhitespace"?: boolean;
@@ -1629,10 +1676,12 @@ declare global {
         "preview:directoryviewmode"?: string;
         "tab:preset"?: string;
         "tab:confirmclose"?: boolean;
+        "tab:protectrunningtasks"?: boolean;
         "tab:background"?: string;
         "widget:*"?: boolean;
         "widget:showhelp"?: boolean;
         "window:*"?: boolean;
+        "window:theme"?: string;
         "window:fullscreenonlaunch"?: boolean;
         "window:transparent"?: boolean;
         "window:blur"?: boolean;

@@ -10,6 +10,21 @@ const KeyTypeCode = "code";
 let PLATFORM: NodeJS.Platform = "darwin";
 const PlatformMacOS = "darwin";
 
+export type ShortcutScheme = "terminal-first" | "legacy-alt";
+let SHORTCUT_SCHEME: ShortcutScheme = "terminal-first";
+
+function setShortcutScheme(scheme?: string) {
+    SHORTCUT_SCHEME = scheme === "legacy-alt" ? "legacy-alt" : "terminal-first";
+}
+
+function getShortcutScheme(): ShortcutScheme {
+    return SHORTCUT_SCHEME;
+}
+
+function isAltOnlyShortcut(event: TermoveKeyboardEvent): boolean {
+    return PLATFORM !== PlatformMacOS && Boolean(event.alt) && !event.control && !event.meta;
+}
+
 function setKeyUtilPlatform(platform: NodeJS.Platform) {
     PLATFORM = platform;
 }
@@ -326,11 +341,14 @@ export {
     adaptFromReactOrNativeKeyEvent,
     checkKeyPressed,
     getKeyUtilPlatform,
+    getShortcutScheme,
+    isAltOnlyShortcut,
     isCharacterKeyEvent,
     isInputEvent,
     keyboardEventToASCII,
     keydownWrapper,
     parseKeyDescription,
     setKeyUtilPlatform,
+    setShortcutScheme,
     waveEventToKeyDesc,
 };

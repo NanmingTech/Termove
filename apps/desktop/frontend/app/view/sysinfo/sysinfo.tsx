@@ -9,6 +9,7 @@ import { useIsUiChinese } from "@/app/store/ui-language";
 import { makeORef } from "@/app/store/wos";
 import { waveEventSubscribeSingle } from "@/app/store/wps";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
+import { PLATFORM } from "@/util/platformutil";
 import * as Plot from "@observablehq/plot";
 import clsx from "clsx";
 import dayjs from "dayjs";
@@ -296,11 +297,18 @@ function MetricValue({ reading }: MetricValueProps) {
     );
 }
 
+export function isWindowsLocalLoadMetric(connName: string | undefined, yval: string, platform = PLATFORM): boolean {
+    if (platform !== "win32") return false;
+    if (connName && connName !== "local") return false;
+    return yval === "load:1" || yval === "load:5" || yval === "load:15";
+}
+
 type SysinfoMetricCardProps = {
     plotData: DataItem[];
     yval: string;
     yvalMeta: TimeSeriesMeta;
     blockId: string;
+    connName: string;
     targetLen: number;
     expanded: boolean;
     onToggle: (metric: string) => void;
@@ -311,6 +319,7 @@ function SysinfoMetricCard({
     yval,
     yvalMeta,
     blockId,
+    connName,
     targetLen,
     expanded,
     onToggle,
@@ -327,6 +336,12 @@ function SysinfoMetricCard({
           ? "显示趋势图"
           : "Show trend";
     const localizedName = localizeMetricName(yval, reading.name, isChinese);
+    const isWindowsLocalLoad = isWindowsLocalLoadMetric(connName, yval);
+    const metricNote = isWindowsLocalLoad
+        ? isChinese
+            ? "Windows 本机处理器队列估算（仅反映已采集样本；缺样时显示 --）"
+            : "Local Windows processor queue estimate (shown only when sampled; missing samples show --)"
+        : "";
 
     return (
         <section
@@ -334,9 +349,17 @@ function SysinfoMetricCard({
                 "min-w-0 [container-type:inline-size] rounded-[8px] border border-border bg-black/10 px-3 py-2 transition-colors",
                 expanded && "border-accent/70 bg-accent/5"
             )}
+            title={metricNote || undefined}
         >
             <div className="mb-2 flex min-w-0 items-center justify-between gap-2">
-                <div className="min-w-0 truncate text-[11px] font-medium text-secondary">{localizedName}</div>
+                <div className="min-w-0 truncate text-[11px] font-medium text-secondary">
+                    {localizedName}
+                    {isWindowsLocalLoad && (
+                        <span className="ml-1 text-muted">
+                            ({isChinese ? "队列估算" : "queue est."})
+                        </span>
+                    )}
+                </div>
                 <Tooltip content={chartTitle} placement="left" openDelay={200}>
                     <button
                         type="button"
@@ -384,10 +407,11 @@ type SysinfoMetricDashboardProps = {
     yvals: string[];
     plotMeta: Map<string, TimeSeriesMeta>;
     blockId: string;
+    connName: string;
     targetLen: number;
 };
 
-function SysinfoMetricDashboard({ plotData, yvals, plotMeta, blockId, targetLen }: SysinfoMetricDashboardProps) {
+function SysinfoMetricDashboard({ plotData, yvals, plotMeta, blockId, connName, targetLen }: SysinfoMetricDashboardProps) {
     const isChinese = useIsUiChinese();
     const [expandedMetrics, setExpandedMetrics] = React.useState<Set<string>>(new Set());
     const availableMetricKey = yvals.join("|");
@@ -433,6 +457,7 @@ function SysinfoMetricDashboard({ plotData, yvals, plotMeta, blockId, targetLen 
                         yval={yval}
                         yvalMeta={plotMeta.get(yval)}
                         blockId={blockId}
+                        connName={connName}
                         targetLen={targetLen}
                         expanded={expandedMetrics.has(yval)}
                         onToggle={toggleMetric}
@@ -445,6 +470,7 @@ function SysinfoMetricDashboard({ plotData, yvals, plotMeta, blockId, targetLen 
 
 const SysinfoViewInner = React.memo(({ model }: SysinfoViewProps) => {
     const isChinese = useIsUiChinese();
+    const connName = jotai.useAtomValue(model.connection);
     const plotData = jotai.useAtomValue(model.dataAtom);
     const yvals = jotai.useAtomValue(model.metrics);
     const plotMeta = jotai.useAtomValue(model.plotMetaAtom);
@@ -474,6 +500,7 @@ const SysinfoViewInner = React.memo(({ model }: SysinfoViewProps) => {
                     yvals={yvals}
                     plotMeta={plotMeta}
                     blockId={model.blockId}
+                    connName={connName}
                     targetLen={targetLen}
                 />
             )}

@@ -7,6 +7,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"runtime"
 	"time"
 
@@ -68,6 +70,8 @@ func recordUsage(ctx context.Context, event *telemetrydata.TEvent) error {
 }
 
 func ClearUsage(ctx context.Context) error {
+	// A failed first-open request must not be retried after opting out.
+	_ = os.Remove(filepath.Join(wavebase.GetTermoveDataDir(), firstOpenFile))
 	return wstore.WithTx(ctx, func(tx *wstore.TxWrap) error {
 		tx.Exec("DELETE FROM db_usage_daily")
 		tx.Exec("DELETE FROM db_usage_install")

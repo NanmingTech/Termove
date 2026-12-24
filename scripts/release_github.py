@@ -89,6 +89,10 @@ def deliver(bundle, files, version, commit, formal, notes_dir):
     try:
         notes = notes_dir / f"v{version}.md"
         body = notes.read_text(encoding="utf-8") if notes.is_file() else f"Termove {version} by Nanming Tech for macOS, Windows, Linux and Android."
+        # These hashes are only known after building the clean source commit.
+        body += "\n\n## SHA-256\n\n```text\n"
+        body += "".join(f"{digest.removeprefix('sha256:')}  {name}\n" for name, digest in sorted(expected.items()))
+        body += "```\n"
         url = f"https://github.com/{REPO}/releases/download/{tag}"
         body += (f"\n\n[Android GPL-3.0 corresponding source]({url}/Termove-Android-source.tar.gz) · "
                  f"[Desktop licenses and NOTICE]({url}/Termove-desktop-notices.zip) · "

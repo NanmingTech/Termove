@@ -24,6 +24,7 @@ import (
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/util/shellutil"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wavebase"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/waveobj"
+	"github.com/NanmingTech/Termove/apps/desktop/pkg/wconfig"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wps"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wshrpc/wshclient"
 	"github.com/NanmingTech/Termove/apps/desktop/pkg/wslconn"
@@ -80,7 +81,39 @@ var (
 	controllerRegistry  = make(map[string]Controller)
 	registryLock        sync.RWMutex
 	blockResyncMutexMap = ds.MakeSyncMap[*sync.Mutex]()
+	volatileOffsets     = make(map[string]int64)
+	volatileOffsetLock  sync.Mutex
 )
+
+func ShouldPersistOutput(blockMeta waveobj.MetaMapType) bool {
+	if blockMeta != nil {
+		if raw, ok := blockMeta["term:persistoutput"]; ok && raw != nil {
+			if val, isBool := raw.(bool); isBool {
+				return val
+			}
+		}
+	}
+	settings := wconfig.GetWatcher().GetFullConfig().Settings
+	if settings.TermPersistOutput != nil {
+		return *settings.TermPersistOutput
+	}
+	return true
+}
+
+func nextVolatileOffset(blockId string, blockFile string, n int64) int64 {
+	volatileOffsetLock.Lock()
+	defer volatileOffsetLock.Unlock()
+	key := blockId + ":" + blockFile
+	off := volatileOffsets[key]
+	volatileOffsets[key] = off + n
+	return off
+}
+
+func resetVolatileOffset(blockId string, blockFile string) {
+	volatileOffsetLock.Lock()
+	defer volatileOffsetLock.Unlock()
+	delete(volatileOffsets, blockId+":"+blockFile)
+}
 
 func getBlockResyncMutex(blockId string) *sync.Mutex {
 	return blockResyncMutexMap.GetOrCreate(blockId, func() *sync.Mutex {
@@ -302,6 +335,7 @@ func DestroyBlockController(blockId string) {
 	}
 	controller.Stop(true, Status_Done, true)
 	wstore.DeleteRTInfo(waveobj.MakeORef(waveobj.OType_Block, blockId))
+	resetVolatileOffset(blockId, wavebase.BlockFile_Term)
 	deleteController(blockId)
 }
 
@@ -373,11 +407,21 @@ func getTermSize(bdata *waveobj.Block) waveobj.TermSize {
 }
 
 func HandleAppendBlockFile(blockId string, blockFile string, data []byte) error {
-	ctx, cancelFn := context.WithTimeout(context.Background(), DefaultTimeout)
-	defer cancelFn()
-	offset, err := filestore.WFS.AppendDataWithOffset(ctx, blockId, blockFile, data)
-	if err != nil {
-		return fmt.Errorf("error appending to blockfile: %w", err)
+	return HandleAppendBlockFileWithPersistence(blockId, blockFile, data, true)
+}
+
+func HandleAppendBlockFileWithPersistence(blockId string, blockFile string, data []byte, persist bool) error {
+	var offset int64
+	if persist {
+		ctx, cancelFn := context.WithTimeout(context.Background(), DefaultTimeout)
+		defer cancelFn()
+		var err error
+		offset, err = filestore.WFS.AppendDataWithOffset(ctx, blockId, blockFile, data)
+		if err != nil {
+			return fmt.Errorf("error appending to blockfile: %w", err)
+		}
+	} else {
+		offset = nextVolatileOffset(blockId, blockFile, int64(len(data)))
 	}
 	wps.Broker.Publish(wps.TermoveEvent{
 		Event: wps.Event_BlockFile,
@@ -396,6 +440,7 @@ func HandleAppendBlockFile(blockId string, blockFile string, data []byte) error 
 }
 
 func HandleTruncateBlockFile(blockId string) error {
+	resetVolatileOffset(blockId, wavebase.BlockFile_Term)
 	ctx, cancelFn := context.WithTimeout(context.Background(), DefaultTimeout)
 	defer cancelFn()
 	err := filestore.WFS.WriteFile(ctx, blockId, wavebase.BlockFile_Term, nil)

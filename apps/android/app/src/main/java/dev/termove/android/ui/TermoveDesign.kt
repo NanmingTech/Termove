@@ -33,16 +33,16 @@ import java.io.File
 
 internal val WorkspaceColor = Color(0xFF101216)
 internal val SurfaceColor = Color(0xFF181B21)
-internal val AccentColor = Color(0xFF8BAAFF)
+internal val AccentColor = Color(0xFF58C142)
 internal val MutedColor = Color(0xFF9DA3AF)
 
 @Composable
 fun TermoveTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = darkColorScheme(
         primary = AccentColor, onPrimary = WorkspaceColor,
-        primaryContainer = Color(0xFF263652), onPrimaryContainer = AccentColor,
+        primaryContainer = Color(0xFF1E3A1E), onPrimaryContainer = AccentColor,
         secondary = MutedColor, onSecondary = WorkspaceColor,
-        secondaryContainer = Color(0xFF263652), onSecondaryContainer = AccentColor,
+        secondaryContainer = Color(0xFF1E3A1E), onSecondaryContainer = AccentColor,
         tertiary = MutedColor, background = WorkspaceColor, surface = SurfaceColor,
         surfaceVariant = Color(0xFF22262E), onSurfaceVariant = MutedColor,
         onBackground = Color(0xFFE6E8ED), onSurface = Color(0xFFE6E8ED),

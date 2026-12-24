@@ -55,4 +55,34 @@ final class ViewerTests: XCTestCase {
     XCTAssertFalse(isValidPairingHost("user@host"))
     XCTAssertFalse(isValidPairingHost(""))
   }
+
+  func testControllerAndFriendlyHostNames() throws {
+    let unclaimed = RemoteSession(
+      id: UUID().uuidString,
+      name: "build",
+      device: "",
+      claimed: false,
+      running: true,
+      exitcode: nil,
+      pendingapprovals: nil
+    )
+    XCTAssertFalse(unclaimed.controller.lowercased().contains("unknown"))
+    XCTAssertTrue(unclaimed.status.contains("No active controller") || !unclaimed.status.contains("Unknown"))
+
+    let claimedUnnamed = RemoteSession(
+      id: UUID().uuidString,
+      name: "build",
+      device: "Unknown",
+      claimed: true,
+      running: true,
+      exitcode: nil,
+      pendingapprovals: nil
+    )
+    XCTAssertFalse(claimedUnnamed.controller.lowercased().contains("unknown"))
+
+    let origin = try Relay.canonicalOrigin("https://macmini.local:9443")
+    XCTAssertEqual(friendlyHostDisplayName(savedName: nil, origin: origin), "macmini.local")
+    XCTAssertEqual(friendlyHostDisplayName(savedName: "https://macmini.local:9443", origin: origin), "macmini.local")
+    XCTAssertEqual(friendlyHostDisplayName(savedName: "Work Mac", origin: origin), "Work Mac")
+  }
 }

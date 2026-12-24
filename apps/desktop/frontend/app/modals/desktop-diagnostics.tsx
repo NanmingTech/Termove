@@ -144,7 +144,23 @@ export function DesktopDiagnostics() {
                     openTabs: workspace?.tabids?.length ?? 0,
                     firstWindowMs: stats.firstWindowMs,
                     rendererFirstPaintMs: paint ? Math.round(paint.startTime) : null,
-                    memoryKiB: stats.processes.map(({ role, rssKiB }) => ({ role, rssKiB })),
+                    memoryKiB: stats.processes.map(({ role, rssKiB, privateKiB }) => ({
+                        role,
+                        privateKiB: privateKiB ?? null,
+                        rssKiB,
+                    })),
+                    memoryTotalsMiB: {
+                        privateMiB: stats.processes.some((p) => p.privateKiB != null)
+                            ? Number(
+                                  (
+                                      stats.processes.reduce((sum, p) => sum + (p.privateKiB ?? 0), 0) / 1024
+                                  ).toFixed(1)
+                              )
+                            : null,
+                        workingSetSumMiB: Number(
+                            (stats.processes.reduce((sum, p) => sum + (p.rssKiB ?? 0), 0) / 1024).toFixed(1)
+                        ),
+                    },
                     scrollFrameSample: scroll,
                 },
                 null,
@@ -214,20 +230,26 @@ export function DesktopDiagnostics() {
                                 `首窗显示耗时 ${stats.firstWindowMs == null ? "不可用" : stats.firstWindowMs + " ms"} · 当前已打开 ${workspace?.tabids?.length || 0} 个标签页`
                             )}
                         </p>
-                        <table>
+                        <table className="w-full text-sm">
                             <thead>
-                                <tr>
-                                    <th className="text-left">{t("Process", "进程")}</th>
-                                    <th className="text-left">PID</th>
-                                    <th className="text-left">{t("Working set", "内存占用")}</th>
+                                <tr className="border-b border-border text-secondary">
+                                    <th className="py-1 text-left">{t("Process", "进程")}</th>
+                                    <th className="py-1 text-left">PID</th>
+                                    <th className="py-1 text-right">{t("Private", "独占内存")}</th>
+                                    <th className="py-1 text-right">{t("Working set", "工作集 (RSS)")}</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {stats.processes.map((p) => (
-                                    <tr key={p.pid}>
-                                        <td>{localizeProcessRole(p.role, t)}</td>
-                                        <td>{p.pid}</td>
-                                        <td>
+                                    <tr key={p.pid} className="border-b border-border/40">
+                                        <td className="py-1">{localizeProcessRole(p.role, t)}</td>
+                                        <td className="py-1 font-mono text-xs">{p.pid}</td>
+                                        <td className="py-1 text-right font-mono text-xs">
+                                            {p.privateKiB == null
+                                                ? "—"
+                                                : (p.privateKiB / 1024).toFixed(1) + " MiB"}
+                                        </td>
+                                        <td className="py-1 text-right font-mono text-xs">
                                             {p.rssKiB == null
                                                 ? t("Unavailable", "不可用")
                                                 : (p.rssKiB / 1024).toFixed(1) + " MiB"}
@@ -235,7 +257,33 @@ export function DesktopDiagnostics() {
                                     </tr>
                                 ))}
                             </tbody>
+                            <tfoot>
+                                <tr className="font-semibold">
+                                    <td className="pt-1.5" colSpan={2}>
+                                        {t("Total", "合计")}
+                                    </td>
+                                    <td className="pt-1.5 text-right font-mono text-xs">
+                                        {stats.processes.some((p) => p.privateKiB != null)
+                                            ? (
+                                                  stats.processes.reduce((sum, p) => sum + (p.privateKiB ?? 0), 0) /
+                                                  1024
+                                              ).toFixed(1) + " MiB"
+                                            : "—"}
+                                    </td>
+                                    <td className="pt-1.5 text-right font-mono text-xs">
+                                        {(
+                                            stats.processes.reduce((sum, p) => sum + (p.rssKiB ?? 0), 0) / 1024
+                                        ).toFixed(1) + " MiB"}
+                                    </td>
+                                </tr>
+                            </tfoot>
                         </table>
+                        <p className="text-xs text-secondary">
+                            {t(
+                                "Note: Chromium processes share binary and GPU pages, so summing Working Set (RSS) overstates true exclusive RAM; Private memory reflects exclusive footprint.",
+                                "说明：Chromium 多进程会共享只读代码段与 GPU 内存页，工作集直接相加会高于实际独占内存；独占内存更接近真实额外占用。"
+                            )}
+                        </p>
                     </>
                 )}
                 <div className="flex flex-wrap gap-2">

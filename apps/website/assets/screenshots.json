@@ -56,28 +56,28 @@
     "sha256": "3b81c1f31ca116dbb156f09b35373b3e64c2d9779a2c4a24b23772eee53c8d74"
   },
   "desktop-workspace.png": {
-    "source": "Termove desktop, local build on 2026-12-07.",
-    "capture": "macOS ARM64 Electron window, isolated demo workspace, original renderer screenshot.",
-    "review": "Demo files and local test configuration only.",
+    "source": "Termove desktop development build (post-0.4.2 branch), local Windows x64 build on 2026-12-23.",
+    "capture": "Windows x64 Electron 45.8.2 development window (English UI), isolated demo workspace at D:/demo, original renderer screenshot.",
+    "review": "Fixed non-identifying demo path (D:/demo) and local test configuration only; no usernames, temp paths or credentials. Shows v0.4.2 badge and Sessions sidebar entry.",
     "width": 1280,
     "height": 760,
-    "sha256": "98dd644a7b51da3af69bbe3da02fafebff52316fb4192ea0ec7b353459a9021a"
+    "sha256": "46ffc68a439e4e8714059e655504c972ffaeda67eb3c0b73d35eab79c2380640"
   },
   "desktop-ai.png": {
-    "source": "Termove desktop, local build on 2026-12-07.",
-    "capture": "macOS ARM64 Electron window, isolated demo workspace, original renderer screenshot.",
-    "review": "Demo files and local test configuration only.",
+    "source": "Termove desktop development build (post-0.4.2 branch), local Windows x64 build on 2026-12-23.",
+    "capture": "Windows x64 Electron 45.8.2 development window (English UI), isolated demo workspace at D:/demo with local deterministic AI fixture, original renderer screenshot.",
+    "review": "Fixed non-identifying demo path (D:/demo) and local test configuration only; no usernames, temp paths or credentials. Shows v0.4.2 badge and Sessions sidebar entry.",
     "width": 1280,
     "height": 760,
-    "sha256": "f5c870c5d447e71708d21d97b88ba2cb6bafe3aa1485b7a1c36b1cced359f903"
+    "sha256": "21a78cbe90d410c9d7cd60ee6318ca5349457e9a0d4927633ddd63ad21767468"
   },
   "desktop-sessions.png": {
-    "width": 391,
-    "height": 650,
-    "source": "Termove desktop v0.14.17, macOS ARM64, 2026-12-08.",
-    "capture": "Original application panel captured in an isolated demo profile.",
-    "review": "Local host and a disposable demo session only. No account, keys or real host address.",
-    "sha256": "b2e5aa68909a9dc0e28c9ec3f6399af63c51d1b501d55157dd402364d26ce1c2"
+    "source": "Termove desktop development build (post-0.4.2 branch), local Windows x64 build on 2026-12-23.",
+    "capture": "Windows x64 Electron 45.8.2 Cross-device sessions panel (English UI) captured in an isolated demo profile.",
+    "review": "Local host selector only; no saved remote hosts, usernames, accounts, keys or real host addresses.",
+    "width": 371,
+    "height": 606,
+    "sha256": "ec3bb8d2d69b645eeb6135d32b18fc6b705d3cab554b8eb2d5786417a2cf23e0"
   },
   "android-selected.png": {
     "width": 1080,
@@ -85,11 +85,43 @@
     "source": "docs/dev/screenshots/2026-12-06-06-remote-connection-picker/android-selected.png"
   },
   "desktop-takeover.png": {
-    "width": 610,
-    "height": 60,
-    "source": "Termove desktop v0.14.17, macOS ARM64, 2026-12-08.",
-    "capture": "Original application panel captured in an isolated demo profile.",
-    "review": "Local host and a disposable demo session only. No account, keys or real host address.",
-    "sha256": "3f6c7fb4f00b77e0f5db0c61e0177c78825e538e86c1e3b03aa0edd2c2702d27"
+    "source": "Termove desktop development build (post-0.4.2 branch), local Windows x64 build on 2026-12-23.",
+    "capture": "Windows x64 Electron 45.8.2 running Demo workspace session card at D:\\demo (English UI) captured in an isolated demo profile.",
+    "review": "Fixed non-identifying demo path (D:\\demo) and disposable local demo session only; no usernames, temp paths, accounts or keys.",
+    "width": 760,
+    "height": 184,
+    "sha256": "5bd45027aa3997cd905e5cea77819aa99e4a2ec2795c30298d44a6a8e374a574"
+  },
+  "zh-desktop-workspace.png": {
+    "source": "Termove desktop development build (post-0.4.2 branch), local Windows x64 build on 2026-12-23.",
+    "capture": "Windows x64 Electron 45.8.2 development window (Chinese UI), isolated demo workspace at D:/demo, original renderer screenshot.",
+    "review": "Fixed non-identifying demo path (D:/demo), Chinese demo files and local test configuration only; no overseas tool names, usernames, temp paths or credentials.",
+    "width": 1280,
+    "height": 760,
+    "sha256": "19ee3eb1be73b81635fdcdaf629fcb159b7e34f4fe701384825d3eccac800a1f"
+  },
+  "zh-desktop-ai.png": {
+    "source": "Termove desktop development build (post-0.4.2 branch), local Windows x64 build on 2026-12-23.",
+    "capture": "Windows x64 Electron 45.8.2 development window (Chinese UI), isolated demo workspace at D:/demo with local deterministic AI fixture, original renderer screenshot.",
+    "review": "Fixed non-identifying demo path (D:/demo), Chinese demo files and local test configuration only; no overseas tool names, usernames, temp paths or credentials.",
+    "width": 1280,
+    "height": 760,
+    "sha256": "4a220a018152af9d12f78da2e8df6a16bea15b1130a205eb6f57def424450511"
+  },
+  "zh-desktop-sessions.png": {
+    "source": "Termove desktop development build (post-0.4.2 branch), local Windows x64 build on 2026-12-23.",
+    "capture": "Windows x64 Electron 45.8.2 Cross-device sessions panel (Chinese UI) captured in an isolated demo profile.",
+    "review": "Chinese local host selector only; no overseas tool names, usernames, saved remote hosts, accounts or keys.",
+    "width": 371,
+    "height": 571,
+    "sha256": "813a4570debf0bee431fe8d3c8efce51563a001323ce8ebbf6e583666b018e8b"
+  },
+  "zh-desktop-takeover.png": {
+    "source": "Termove desktop development build (post-0.4.2 branch), local Windows x64 build on 2026-12-23.",
+    "capture": "Windows x64 Electron 45.8.2 running Chinese Demo workspace session card at D:\\demo (Chinese UI) captured in an isolated demo profile.",
+    "review": "Fixed non-identifying demo path (D:\\demo) and Chinese disposable demo session only; no overseas tool names, usernames, temp paths, accounts or keys.",
+    "width": 760,
+    "height": 187,
+    "sha256": "283280797c8c2d52b7d95b0260b5b22a09d8fbc3a036b7294c1d439d74ce16df"
   }
 }

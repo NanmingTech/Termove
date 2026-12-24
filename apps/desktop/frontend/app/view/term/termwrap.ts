@@ -50,6 +50,9 @@ const dlog = makeDebugLog("wave:termwrap");
 const TermFileName = "term";
 const TermCacheFileName = "cache:term:full";
 const MinDataProcessedForCache = 100 * 1024;
+const MaxLiveWriteBytesPerFrame = 64 * 1024;
+const MaxLiveWriteQueueBytes = 1024 * 1024;
+const HighThroughputLiveWriteBytesPerFrame = 256 * 1024;
 export const SupportsImageInput = true;
 const MaxRepaintTransactionMs = 2000;
 
@@ -114,6 +117,7 @@ type TermWrapOptions = {
     keydownHandler?: (e: KeyboardEvent) => boolean;
     useWebGl?: boolean;
     sendDataHandler?: (data: string) => void;
+    isInputBlocked?: () => boolean;
     nodeModel?: BlockNodeModel;
 };
 
@@ -135,6 +139,7 @@ export class TermWrap {
     hasResized: boolean;
     multiInputCallback: (data: string) => void;
     sendDataHandler: (data: string) => void;
+    isInputBlocked?: () => boolean;
     onSearchResultsDidChange?: (result: { resultIndex: number; resultCount: number }) => void;
     toDispose: TermTypes.IDisposable[] = [];
     webglAddon: WebglAddon | null = null;
@@ -172,6 +177,13 @@ export class TermWrap {
     initialResyncPromise: Promise<void> | null = null;
     lastFitWidth: number = 0;
     lastFitHeight: number = 0;
+    liveWriteQueue: HeldTermChunk[] = [];
+    liveWriteQueuedBytes: number = 0;
+    liveWriteFlushRafId: number | null = null;
+    liveWriteFlushTimerId: ReturnType<typeof setTimeout> | null = null;
+    liveWriteInFlight: boolean = false;
+    liveWriteInFlightOffset: number | null = null;
+    liveWriteToken: number = 0;
 
     constructor(
         tabId: string,
@@ -184,6 +196,7 @@ export class TermWrap {
         this.tabId = tabId;
         this.blockId = blockId;
         this.sendDataHandler = waveOptions.sendDataHandler;
+        this.isInputBlocked = waveOptions.isInputBlocked;
         this.nodeModel = waveOptions.nodeModel;
         this.ptyOffset = 0;
         this.dataBytesProcessed = 0;
@@ -368,9 +381,14 @@ export class TermWrap {
         this.handleResize();
         const pasteHandler = this.pasteHandler.bind(this);
         this.connectElem.addEventListener("paste", pasteHandler, true);
+        const wheelHandler = () => {
+            this.lastScrollTs = Date.now();
+        };
+        this.connectElem.addEventListener("wheel", wheelHandler, { passive: true });
         this.toDispose.push({
             dispose: () => {
                 this.connectElem.removeEventListener("paste", pasteHandler, true);
+                this.connectElem.removeEventListener("wheel", wheelHandler);
             },
         });
     }
@@ -605,6 +623,12 @@ export class TermWrap {
             window.cancelIdleCallback(this.idleCallbackId);
             this.idleCallbackId = null;
         }
+        this.cancelScheduledLiveWriteFlush();
+        this.liveWriteQueue = [];
+        this.liveWriteQueuedBytes = 0;
+        this.liveWriteInFlight = false;
+        this.liveWriteInFlightOffset = null;
+        this.liveWriteToken++;
         (this.handleResize_debounced as { cancel?: () => void })?.cancel?.();
         if ((window as any).term === this) {
             (window as any).term = null;
@@ -642,6 +666,9 @@ export class TermWrap {
         if (!this.loaded) {
             return;
         }
+        if (this.isInputBlocked?.()) {
+            return;
+        }
 
         this.sendDataHandler?.(data);
         this.multiInputCallback?.(data);
@@ -651,10 +678,162 @@ export class TermWrap {
         this.terminal.textarea.addEventListener("focus", focusFn);
     }
 
+    cancelScheduledLiveWriteFlush() {
+        if (this.liveWriteFlushRafId != null && typeof window.cancelAnimationFrame === "function") {
+            window.cancelAnimationFrame(this.liveWriteFlushRafId);
+            this.liveWriteFlushRafId = null;
+        }
+        if (this.liveWriteFlushTimerId != null) {
+            clearTimeout(this.liveWriteFlushTimerId);
+            this.liveWriteFlushTimerId = null;
+        }
+    }
+
+    getLiveHighWaterOffset(): number {
+        let highWater = this.ptyOffset;
+        if (this.liveWriteInFlightOffset != null && this.liveWriteInFlightOffset > highWater) {
+            highWater = this.liveWriteInFlightOffset;
+        }
+        for (let i = this.liveWriteQueue.length - 1; i >= 0; i--) {
+            const qOff = this.liveWriteQueue[i].offset;
+            if (qOff != null) {
+                if (qOff > highWater) {
+                    highWater = qOff;
+                }
+                break;
+            }
+        }
+        return highWater;
+    }
+
+    dispatchLiveWrite(data: Uint8Array, offset?: number) {
+        const token = ++this.liveWriteToken;
+        this.liveWriteInFlight = true;
+        this.liveWriteInFlightOffset = offset ?? this.getLiveHighWaterOffset() + data.byteLength;
+        void this.doTerminalWrite(data, offset).finally(() => {
+            if (this.liveWriteToken !== token) {
+                return;
+            }
+            this.liveWriteInFlight = false;
+            this.liveWriteInFlightOffset = null;
+            if (!this.disposed && this.liveWriteQueue.length > 0) {
+                this.scheduleLiveWriteFlush();
+            }
+        });
+    }
+
+    enqueueLiveChunk(data: Uint8Array, offset?: number) {
+        if (this.disposed || data.byteLength === 0) {
+            return;
+        }
+        // Fast path: keep small interactive chunks (echoes/keystrokes) zero-latency when queue is idle.
+        if (
+            !this.liveWriteInFlight &&
+            this.liveWriteQueue.length === 0 &&
+            this.liveWriteFlushRafId == null &&
+            this.liveWriteFlushTimerId == null &&
+            data.byteLength <= 4096
+        ) {
+            this.dispatchLiveWrite(data, offset);
+            return;
+        }
+        this.liveWriteQueue.push({ data, offset });
+        this.liveWriteQueuedBytes += data.byteLength;
+        this.scheduleLiveWriteFlush();
+    }
+
+    scheduleLiveWriteFlush() {
+        if (
+            this.disposed ||
+            this.liveWriteInFlight ||
+            this.liveWriteFlushRafId != null ||
+            this.liveWriteFlushTimerId != null
+        ) {
+            return;
+        }
+        const hidden = typeof document !== "undefined" && document.hidden;
+        const useTimer =
+            hidden ||
+            this.liveWriteQueuedBytes >= MaxLiveWriteQueueBytes ||
+            typeof window.requestAnimationFrame !== "function";
+        if (useTimer) {
+            this.liveWriteFlushTimerId = setTimeout(() => {
+                this.liveWriteFlushTimerId = null;
+                this.flushLiveWriteQueue();
+            }, hidden ? 16 : 0);
+            return;
+        }
+        this.liveWriteFlushRafId = window.requestAnimationFrame(() => {
+            this.liveWriteFlushRafId = null;
+            this.flushLiveWriteQueue();
+        });
+    }
+
+    flushLiveWriteQueue() {
+        if (this.disposed || this.liveWriteInFlight || this.liveWriteQueue.length === 0) {
+            return;
+        }
+        // Coalesce queued chunks up to MaxLiveWriteBytesPerFrame so large bursts
+        // (e.g. 3,000-line output) yield between frames instead of starving scroll input.
+        // Raise batch size under high queue pressure so background/flood streams stay bounded in memory.
+        const byteBudget =
+            this.liveWriteQueuedBytes >= MaxLiveWriteQueueBytes
+                ? HighThroughputLiveWriteBytesPerFrame
+                : MaxLiveWriteBytesPerFrame;
+        const batch: Uint8Array[] = [];
+        let batchBytes = 0;
+        let finalOffset: number | undefined = undefined;
+        while (this.liveWriteQueue.length > 0 && batchBytes < byteBudget) {
+            const head = this.liveWriteQueue[0];
+            if (batchBytes > 0 && batchBytes + head.data.byteLength > byteBudget) {
+                break;
+            }
+            this.liveWriteQueue.shift();
+            if (head.data.byteLength > byteBudget && batch.length === 0) {
+                const slice = head.data.subarray(0, byteBudget);
+                const rest = head.data.subarray(byteBudget);
+                const sliceOffset = head.offset != null ? head.offset - rest.byteLength : undefined;
+                this.liveWriteQueue.unshift({ data: rest, offset: head.offset });
+                batch.push(slice);
+                batchBytes += slice.byteLength;
+                this.liveWriteQueuedBytes = Math.max(0, this.liveWriteQueuedBytes - slice.byteLength);
+                finalOffset = sliceOffset;
+                break;
+            }
+            batch.push(head.data);
+            batchBytes += head.data.byteLength;
+            this.liveWriteQueuedBytes = Math.max(0, this.liveWriteQueuedBytes - head.data.byteLength);
+            if (head.offset != null) {
+                finalOffset = head.offset;
+            }
+        }
+        if (batch.length === 0) {
+            return;
+        }
+        let payload: Uint8Array;
+        if (batch.length === 1) {
+            payload = batch[0];
+        } else {
+            payload = new Uint8Array(batchBytes);
+            let pos = 0;
+            for (const part of batch) {
+                payload.set(part, pos);
+                pos += part.byteLength;
+            }
+        }
+        this.dispatchLiveWrite(payload, finalOffset);
+    }
+
     handleNewFileSubjectData(msg: WSFileEventData) {
         if (msg.fileop == "truncate") {
             this.truncateEpoch++;
             this.ptyOffset = 0;
+            this.cancelScheduledLiveWriteFlush();
+            this.liveWriteQueue = [];
+            this.liveWriteQueuedBytes = 0;
+            this.liveWriteInFlight = false;
+            this.liveWriteInFlightOffset = null;
+            this.liveWriteToken++;
             this.terminal.clear();
             this.heldData = [];
         } else if (msg.fileop == "append") {
@@ -663,20 +842,21 @@ export class TermWrap {
             if (this.loaded) {
                 if (offset != null) {
                     const end = offset + decodedData.byteLength;
-                    if (end <= this.ptyOffset) {
+                    const highWater = this.getLiveHighWaterOffset();
+                    if (end <= highWater) {
                         return;
                     }
-                    if (offset < this.ptyOffset) {
-                        const slice = decodedData.subarray(this.ptyOffset - offset);
-                        this.doTerminalWrite(slice, end);
+                    if (offset < highWater) {
+                        const slice = decodedData.subarray(highWater - offset);
                         this.dataBytesProcessed += slice.byteLength;
+                        this.enqueueLiveChunk(slice, end);
                         return;
                     }
-                    this.doTerminalWrite(decodedData, end);
                     this.dataBytesProcessed += decodedData.byteLength;
+                    this.enqueueLiveChunk(decodedData, end);
                     return;
                 }
-                this.doTerminalWrite(decodedData, null);
+                this.enqueueLiveChunk(decodedData, undefined);
             } else {
                 this.heldData.push({ data: decodedData, offset });
             }
@@ -694,24 +874,35 @@ export class TermWrap {
                 this.recentWrites.shift();
             }
         }
+        const writeEpoch = this.truncateEpoch;
         let resolve: () => void = null;
         const prtn = new Promise<void>((presolve, _) => {
             resolve = presolve;
         });
         this.terminal.write(data, () => {
-            if (setPtyOffset != null) {
-                this.ptyOffset = setPtyOffset;
-            } else {
-                this.ptyOffset += data.length;
-                this.dataBytesProcessed += data.length;
+            if (this.truncateEpoch === writeEpoch) {
+                if (setPtyOffset != null) {
+                    this.ptyOffset = setPtyOffset;
+                } else {
+                    this.ptyOffset += data.length;
+                    this.dataBytesProcessed += data.length;
+                }
+                this.lastUpdated = Date.now();
             }
-            this.lastUpdated = Date.now();
             resolve();
         });
         return prtn;
     }
 
+    isOutputPersistenceEnabled(): boolean {
+        const persist = globalStore.get(getOverrideConfigAtom(this.blockId, "term:persistoutput"));
+        return persist !== false;
+    }
+
     async loadInitialTerminalData(): Promise<{ snapshotData: Uint8Array | null; snapshotEnd: number; epoch: number }> {
+        if (!this.isOutputPersistenceEnabled()) {
+            return { snapshotData: null, snapshotEnd: 0, epoch: this.truncateEpoch };
+        }
         const startTs = Date.now();
         const zoneId = this.getZoneId();
         const { data: cacheData, fileInfo: cacheFile } = await fetchTermoveFile(zoneId, TermCacheFileName);
@@ -814,12 +1005,22 @@ export class TermWrap {
         }
     }
 
-    processAndCacheData() {
+    processAndCacheData(idleDeadline?: IdleDeadline) {
+        if (!this.isOutputPersistenceEnabled()) {
+            this.dataBytesProcessed = 0;
+            return;
+        }
         if (this.dataBytesProcessed < MinDataProcessedForCache) {
             return;
         }
+        if (this.liveWriteInFlight || this.liveWriteQueue.length > 0) {
+            return;
+        }
         const now = Date.now();
-        if (now - this.lastScrollTs < 2500 || now - this.lastUpdated < 1500) {
+        if (now - this.lastScrollTs < 4000 || now - this.lastUpdated < 2000) {
+            return;
+        }
+        if (idleDeadline && typeof idleDeadline.timeRemaining === "function" && idleDeadline.timeRemaining() < 12) {
             return;
         }
         const serializedOutput = this.serializeAddon.serialize();
@@ -840,18 +1041,23 @@ export class TermWrap {
             if (this.disposed) {
                 return;
             }
-            this.idleCallbackId = window.requestIdleCallback(() => {
+            this.idleCallbackId = window.requestIdleCallback((deadline) => {
                 this.idleCallbackId = null;
                 if (this.disposed) {
                     return;
                 }
-                this.processAndCacheData();
+                this.processAndCacheData(deadline);
                 this.runProcessIdleTimeout();
             });
         }, 5000);
     }
 
     async pasteHandler(e?: ClipboardEvent): Promise<void> {
+        if (this.isInputBlocked?.()) {
+            e?.preventDefault();
+            e?.stopPropagation();
+            return;
+        }
         this.pasteActive = true;
         e?.preventDefault();
         e?.stopPropagation();

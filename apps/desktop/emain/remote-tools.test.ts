@@ -29,6 +29,26 @@ it("diagnoses only a concrete host and reachable port", async () => {
     }
 });
 
+it("probes Personal Relay over main-process HTTPS with strict TLS verification and rejects non-HTTPS", async () => {
+    await expect(request({ op: "probe-relay", url: "http://127.0.0.1:9443" })).rejects.toThrow("https://");
+    await expect(request({ op: "probe-relay", url: "https://user:pass@127.0.0.1:9443" })).rejects.toThrow("https://");
+
+    // Plain TCP server speaking non-TLS should fail TLS handshake cleanly without bypassing certs
+    const plainTcp = net.createServer((socket) => {
+        socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
+        socket.end();
+    });
+    await new Promise<void>((resolve) => plainTcp.listen(0, "127.0.0.1", resolve));
+    try {
+        const port = (plainTcp.address() as net.AddressInfo).port;
+        const res = await request({ op: "probe-relay", url: `https://127.0.0.1:${port}` });
+        expect(res.probeOk).toBe(false);
+        expect(res.message).toMatch(/HTTPS\/TLS/i);
+    } finally {
+        plainTcp.close();
+    }
+});
+
 it.skipIf(!process.env.TERMOVE_TEST_SSH_HOST)(
     "runs a confirmed command and forwards a local port through the selected OpenSSH host",
     async () => {

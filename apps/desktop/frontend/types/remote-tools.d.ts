@@ -8,6 +8,7 @@ type RemoteToolAction =
     | { op: "vnc-open"; host: string; port: number }
     | { op: "vnc-close"; id: string }
     | { op: "diagnose"; host: string; port: number }
+    | { op: "probe-relay"; url: string }
     | { op: "forward"; host: string; localPort: number; destination: string; remotePort: number; config?: string }
     | { op: "tunnels" }
     | { op: "show-tunnel-owner"; id: string }
@@ -26,6 +27,8 @@ type RemoteToolResult = {
     vncId?: string;
     vncUrl?: string;
     message?: string;
+    probeOk?: boolean;
+    probeStatus?: number;
     exit?: number;
     tunnels?: {
         id: string;

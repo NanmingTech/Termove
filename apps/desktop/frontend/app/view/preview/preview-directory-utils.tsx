@@ -30,20 +30,20 @@ type NativePreviewElectron = {
 };
 
 export const displaySuffixes = {
-    B: "b",
-    kB: "k",
-    MB: "m",
-    GB: "g",
-    TB: "t",
-    KiB: "k",
-    MiB: "m",
-    GiB: "g",
-    TiB: "t",
+    B: " B",
+    kB: " KB",
+    MB: " MB",
+    GB: " GB",
+    TB: " TB",
+    KiB: " KB",
+    MiB: " MB",
+    GiB: " GB",
+    TiB: " TB",
 };
 
 export function getBestUnit(bytes: number, si = false, sigfig = 3): string {
     if (bytes == null || !Number.isFinite(bytes) || bytes < 0) return "-";
-    if (bytes === 0) return "0B";
+    if (bytes === 0) return "0 B";
 
     const units = si ? ["kB", "MB", "GB", "TB"] : ["KiB", "MiB", "GiB", "TiB"];
     const divisor = si ? 1000 : 1024;

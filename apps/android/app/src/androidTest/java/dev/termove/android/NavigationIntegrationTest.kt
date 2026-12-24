@@ -64,22 +64,35 @@ class NavigationIntegrationTest {
     private fun swipe(fromX: Float, toX: Float, fromY: Float = 0.4f, toY: Float = fromY) {
         val display = instrumentation.targetContext.resources.displayMetrics
         val start = SystemClock.uptimeMillis()
-        fun touch(action: Int, fraction: Float) {
+        val steps = 12
+        val stepMs = 10L
+        var lastEventTime = start
+        fun touch(action: Int, fraction: Float, eventTime: Long, sync: Boolean) {
             val x = display.widthPixels * (fromX + (toX - fromX) * fraction)
             val y = display.heightPixels * (fromY + (toY - fromY) * fraction)
             // The short obtain() overload reports TOOL_TYPE_UNKNOWN even for a touchscreen.
             val finger = MotionEvent.PointerProperties().apply { id = 0; toolType = MotionEvent.TOOL_TYPE_FINGER }
             val point = MotionEvent.PointerCoords().apply { this.x = x; this.y = y; pressure = 1f; size = 1f }
-            val event = MotionEvent.obtain(start, SystemClock.uptimeMillis(), action, 1, arrayOf(finger),
+            val event = MotionEvent.obtain(start, eventTime, action, 1, arrayOf(finger),
                 arrayOf(point), 0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0)
-            try { assertTrue(instrumentation.uiAutomation.injectInputEvent(event, true)) } finally { event.recycle() }
+            try { assertTrue(instrumentation.uiAutomation.injectInputEvent(event, sync)) } finally { event.recycle() }
         }
-        touch(MotionEvent.ACTION_DOWN, 0f)
-        for (step in 1..12) {
-            SystemClock.sleep(20)
-            touch(MotionEvent.ACTION_MOVE, step / 12f)
+        // Inject down/move asynchronously with bounded gesture timestamps so emulator load
+        // does not stretch a swipe or short drag past the system long-press timeout.
+        touch(MotionEvent.ACTION_DOWN, 0f, start, sync = false)
+        for (step in 1..steps) {
+            val targetTime = start + step * stepMs
+            val remaining = targetTime - SystemClock.uptimeMillis()
+            if (remaining > 0) SystemClock.sleep(remaining)
+            val eventTime = maxOf(lastEventTime, minOf(SystemClock.uptimeMillis(), targetTime))
+            lastEventTime = eventTime
+            touch(MotionEvent.ACTION_MOVE, step / steps.toFloat(), eventTime, sync = false)
         }
-        touch(MotionEvent.ACTION_UP, 1f)
+        val targetUpTime = start + (steps + 1) * stepMs
+        val remaining = targetUpTime - SystemClock.uptimeMillis()
+        if (remaining > 0) SystemClock.sleep(remaining)
+        val upTime = maxOf(lastEventTime, minOf(SystemClock.uptimeMillis(), targetUpTime))
+        touch(MotionEvent.ACTION_UP, 1f, upTime, sync = true)
         settleUi()
     }
     private fun settleUi() {
@@ -262,6 +275,7 @@ class NavigationIntegrationTest {
             val session = main { workspace.create() }
             try {
                 await("Shell not ready") { main { session.promptReady } && visible("打开导航抽屉") }
+                settleUi()
                 swipe(0.25f, 0.48f, 0.25f, 0.60f)
                 assertFalse("Vertical scroll opened drawer", visible("会话"))
                 swipe(0.42f, 0.47f)

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { migrateEncryptedSettings } from "./keyringmigration";
+import { waveEventSubscribeSingle } from "@/app/store/wps";
 import { RpcApi } from "@/app/store/wshclientapi";
 import * as electron from "electron";
 import { focusedBuilderWindow, getAllBuilderWindows, getBuilderWindowByWebContentsId } from "emain/emain-builder";
@@ -30,6 +31,7 @@ import {
 import { emainText } from "./emain-i18n";
 import { initIpcHandlers } from "./emain-ipc";
 import { log } from "./emain-log";
+import { evaluateTaskCloseGuard } from "./emain-taskguard";
 import { initMenuEventSubscriptions, makeAndSetAppMenu, makeDockTaskbar } from "./emain-menu";
 import {
     checkIfRunningUnderARM64Translation,
@@ -50,6 +52,7 @@ import {
 import { getIsTermoveSrvDead, getTermoveSrvProc, getTermoveSrvReady, runTermoveSrv } from "./emain-wavesrv";
 import {
     anyTermoveWindowHasActiveTransfersSync,
+    applyThemeToAllWindows,
     cancelAndCleanupAllWindowsTransfers,
     createBrowserWindow,
     createNewTermoveWindow,
@@ -70,11 +73,27 @@ import { configureAutoUpdater, updater } from "./updater";
 const electronApp = electron.app;
 
 let confirmQuit = true;
+let quitConfirmationInProgress = false;
 
 const waveDataDir = getTermoveDataDir();
 const waveConfigDir = getTermoveConfigDir();
 
+let currentWindowThemeSetting: "system" | "dark" | "light" = "dark";
+
+function syncNativeThemeFromSetting(themeSetting?: string) {
+    const normalized: "system" | "dark" | "light" =
+        themeSetting === "light" || themeSetting === "dark" || themeSetting === "system" ? themeSetting : "dark";
+    currentWindowThemeSetting = normalized;
+    electron.nativeTheme.themeSource = normalized;
+    applyThemeToAllWindows(normalized);
+}
+
 electron.nativeTheme.themeSource = "dark";
+electron.nativeTheme.on("updated", () => {
+    if (currentWindowThemeSetting === "system") {
+        applyThemeToAllWindows("system");
+    }
+});
 
 console.log = log;
 console.log(
@@ -311,7 +330,6 @@ electronApp.on("before-quit", (e) => {
         return;
     }
     if (
-        confirmQuit &&
         !getForceQuit() &&
         !getUserConfirmedQuit() &&
         (allWindows.length > 0 || allBuilders.length > 0) &&
@@ -319,19 +337,62 @@ electronApp.on("before-quit", (e) => {
         !process.env.TERMOVE_NOCONFIRMQUIT
     ) {
         e.preventDefault();
-        const choice = electron.dialog.showMessageBoxSync(null, {
-            type: "question",
-            buttons: [emainText("Cancel", "取消"), emainText("Quit", "退出")],
-            title: emainText("Confirm Quit", "确认退出"),
-            message: emainText("Are you sure you want to quit Termove?", "确定要退出 Termove 吗？"),
-            defaultId: 0,
-            cancelId: 0,
-        });
-        if (choice === 0) {
+        if (quitConfirmationInProgress) {
             return;
         }
-        setUserConfirmedQuit(true);
-        electronApp.quit();
+        quitConfirmationInProgress = true;
+        fireAndForget(async () => {
+            try {
+                let fullConfig: FullConfigType = null;
+                let runningTasks: RunningTaskItem[] = [];
+                let statusUnknown = false;
+                try {
+                    fullConfig = await RpcApi.GetFullConfigCommand(ElectronWshClient, { timeout: 2000 });
+                } catch {
+                    // Use current in-memory confirmQuit fallback.
+                }
+                const effectiveConfirmQuit = fullConfig?.settings?.["app:confirmquit"] ?? confirmQuit;
+                const protectRunningTasks = fullConfig?.settings?.["tab:protectrunningtasks"] ?? true;
+                if (protectRunningTasks) {
+                    try {
+                        const summary = await RpcApi.ListRunningTasksCommand(ElectronWshClient, {}, { timeout: 2000 });
+                        runningTasks = summary?.tasks ?? [];
+                    } catch (err) {
+                        console.log("before-quit: error listing running tasks", err);
+                        statusUnknown = true;
+                    }
+                }
+                const decision = evaluateTaskCloseGuard({
+                    scope: "quit",
+                    protectRunningTasks,
+                    alwaysConfirm: effectiveConfirmQuit,
+                    tasks: runningTasks,
+                    statusUnknown,
+                    fullConfig,
+                });
+                if (decision.shouldPrompt && decision.prompt) {
+                    const targetWin =
+                        (focusedTermoveWindow && !focusedTermoveWindow.isDestroyed() ? focusedTermoveWindow : null) ??
+                        allWindows.find((w) => w && !w.isDestroyed()) ??
+                        null;
+                    const choice = electron.dialog.showMessageBoxSync(targetWin, {
+                        type: decision.prompt.type,
+                        buttons: [decision.prompt.cancelButtonLabel, decision.prompt.confirmButtonLabel],
+                        title: decision.prompt.title,
+                        message: decision.prompt.message,
+                        defaultId: decision.prompt.defaultId,
+                        cancelId: decision.prompt.cancelId,
+                    });
+                    if (choice === 0) {
+                        return;
+                    }
+                }
+                setUserConfirmedQuit(true);
+                electronApp.quit();
+            } finally {
+                quitConfirmationInProgress = false;
+            }
+        });
         return;
     }
     setGlobalIsQuitting(true);
@@ -418,6 +479,7 @@ globalEvents.on("windows-updated", () => {
 async function appMain() {
     // Set disableHardwareAcceleration as early as possible, if required.
     const launchSettings = getLaunchSettings();
+    syncNativeThemeFromSetting(launchSettings?.["window:theme"]);
     if (launchSettings?.["window:disablehardwareacceleration"]) {
         console.log("disabling hardware acceleration, per launch settings");
         electronApp.disableHardwareAcceleration();
@@ -480,10 +542,23 @@ async function appMain() {
         console.log("error initializing wshrpc", e);
     }
     const fullConfig = await RpcApi.GetFullConfigCommand(ElectronWshClient);
+    syncNativeThemeFromSetting(fullConfig?.settings?.["window:theme"]);
     checkIfRunningUnderARM64Translation(fullConfig);
     if (fullConfig?.settings?.["app:confirmquit"] != null) {
         confirmQuit = fullConfig.settings["app:confirmquit"];
     }
+    waveEventSubscribeSingle({
+        eventType: "config",
+        handler: (event: any) => {
+            const nextSettings = event?.data?.fullconfig?.settings;
+            if (nextSettings != null) {
+                syncNativeThemeFromSetting(nextSettings["window:theme"]);
+                if (nextSettings["app:confirmquit"] != null) {
+                    confirmQuit = nextSettings["app:confirmquit"];
+                }
+            }
+        },
+    });
     await relaunchBrowserWindows();
     disposeUnusedPrewarmedTabView();
     setTimeout(runActiveTimer, 60000); // record first 1-minute activity sample after 60s

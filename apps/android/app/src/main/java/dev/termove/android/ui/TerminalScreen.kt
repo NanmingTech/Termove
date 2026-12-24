@@ -34,8 +34,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.termux.terminal.KeyHandler
 import com.termux.view.TerminalView
+import dev.termove.android.remote.RemoteConnections
+import dev.termove.android.remote.SshSessionManager
 import dev.termove.android.terminal.TerminalContext
 import dev.termove.android.terminal.TerminalWorkspace
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 
 private val Canvas = WorkspaceColor
@@ -46,20 +49,24 @@ private val Muted = MutedColor
 // Observe before AndroidView handles the event. Leave taps, scrolling, selection
 // and pinch gestures with TerminalView, including a scroll that later turns right.
 private fun Modifier.swipeToOpenDrawer(
-    open: (() -> Unit)?,
+    enabled: Boolean,
+    open: () -> Unit,
     selecting: () -> Boolean,
-): Modifier = if (open == null) this else pointerInput(open) {
+): Modifier = if (!enabled) this else pointerInput(Unit) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
         if (down.type != PointerType.Touch || selecting()) return@awaitEachGesture
         var dragging = false
         while (true) {
             val change = awaitPointerEvent(PointerEventPass.Initial).changes.singleOrNull() ?: break
-            if (!change.pressed || change.isConsumed || selecting()) break
+            if (change.id != down.id || change.isConsumed || selecting()) break
             val delta = change.position - down.position
             if (!dragging) {
                 if (change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis) break
-                if (delta.getDistance() < viewConfiguration.touchSlop) continue
+                if (delta.getDistance() < viewConfiguration.touchSlop) {
+                    if (!change.pressed) break
+                    continue
+                }
                 if (delta.x <= abs(delta.y)) break
                 dragging = true
             }
@@ -68,6 +75,7 @@ private fun Modifier.swipeToOpenDrawer(
                 open()
                 break
             }
+            if (!change.pressed) break
         }
     }
 }
@@ -112,10 +120,20 @@ fun TerminalScreen(
     var pasteExpanded by remember { mutableStateOf(false) }
     var search by remember { mutableStateOf<String?>(null) }
     var pasteText by remember { mutableStateOf<String?>(null) }
+    var confirmEndRemoteTask by remember { mutableStateOf(false) }
+    var remoteActionNotice by remember { mutableStateOf<String?>(null) }
+    var remoteActionError by remember { mutableStateOf<String?>(null) }
+    var remoteHistoryText by remember { mutableStateOf<String?>(null) }
+    var remoteActionBusy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val selected = workspace?.selected
     LaunchedEffect(selected?.terminal?.mHandle) {
         input.control = false
         aiError = null
+        remoteActionNotice = null
+        remoteActionError = null
+        remoteHistoryText = null
+        confirmEndRemoteTask = false
         if (aiContext?.sessionId != selected?.terminal?.mHandle) aiContext = null
     }
     fun previewPaste() {
@@ -129,12 +147,15 @@ fun TerminalScreen(
         onDispose { if (workspace?.requestPaste === callback) workspace.requestPaste = null }
     }
 
+    val currentOnOpenDrawer by rememberUpdatedState(onOpenDrawer)
     TermoveTheme {
         Surface(Modifier.fillMaxSize(), color = Canvas) {
             Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-                val viewport = Modifier.weight(1f).fillMaxWidth().swipeToOpenDrawer(onOpenDrawer) {
-                    terminalView?.isSelectingText == true
-                }
+                val viewport = Modifier.weight(1f).fillMaxWidth().swipeToOpenDrawer(
+                    enabled = onOpenDrawer != null,
+                    open = { currentOnOpenDrawer?.invoke() },
+                    selecting = { terminalView?.isSelectingText == true },
+                )
                 if (selected != null) {
                     val revision = selected.revision
                     AndroidView(
@@ -220,6 +241,84 @@ fun TerminalScreen(
                 }
                 if (selected?.terminal?.emulator?.isAlternateBufferActive != true) QuietButton(onClick = { openAi(false) }, enabled = selected?.running == true,
                     modifier = Modifier.padding(horizontal = 8.dp)) { TermoveIcon("chat"); Spacer(Modifier.width(8.dp)); Text(stringResource(R.string.mobile_ask_ai_for_a_command), fontSize=12.sp) }
+                remoteActionNotice?.let { notice ->
+                    Text(
+                        notice,
+                        color = Accent,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+                    )
+                }
+                remoteActionError?.let { err ->
+                    Text(
+                        err,
+                        color = MaterialTheme.colorScheme.error,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+                    )
+                }
+                if (selected?.remote == true && selected.running) {
+                    val isEn = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]?.language == "en"
+                    val attachedHost = selected.attachedHost
+                    val attachedSessionId = selected.attachedSessionId
+                    val verifiedPersistent = selected.isPersistentAttach && attachedHost != null && attachedSessionId != null
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Row(
+                        Modifier.fillMaxWidth().background(Panel).horizontalScroll(rememberScrollState()).padding(horizontal = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (verifiedPersistent) {
+                            Text(
+                                selected.attachedSessionName ?: attachedSessionId!!.take(8),
+                                fontSize = 11.sp,
+                                color = Muted,
+                                modifier = Modifier.padding(horizontal = 4.dp),
+                            )
+                            QuietButton(
+                                onClick = {
+                                    // Close only the local SSH client: sessioncmd/attach handles SIGHUP/EOF
+                                    // cleanly and detaches without injecting control bytes into the remote PTY.
+                                    workspace?.close(selected)
+                                    onRemoteList()
+                                },
+                                enabled = !remoteActionBusy,
+                            ) {
+                                Text(if (isEn) "Disconnect (keep running)" else "仅断开（保留任务）", fontSize = 12.sp)
+                            }
+                            QuietButton(
+                                onClick = {
+                                    if (workspace == null) return@QuietButton
+                                    scope.launch {
+                                        remoteActionBusy = true
+                                        remoteActionError = null
+                                        val store = RemoteConnections(context, workspace.runtime.home)
+                                        val res = runCatching { store.prepare(attachedHost!!) }.fold(
+                                            onSuccess = { cfg -> SshSessionManager.fetchHistory(workspace.runtime, attachedHost!!, cfg, attachedSessionId!!, isEn) },
+                                            onFailure = { Result.failure(it) },
+                                        )
+                                        remoteActionBusy = false
+                                        res.onSuccess { text -> remoteHistoryText = text }
+                                            .onFailure { err -> remoteActionError = err.message }
+                                    }
+                                },
+                                enabled = !remoteActionBusy,
+                            ) {
+                                Text(if (isEn) "History" else "历史", fontSize = 12.sp)
+                            }
+                            QuietButton(
+                                onClick = { confirmEndRemoteTask = true },
+                                enabled = !remoteActionBusy,
+                                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            ) {
+                                Text(if (isEn) "End task…" else "结束任务…", fontSize = 12.sp)
+                            }
+                        }
+                        QuietButton(onClick = { onRemoteList() }) {
+                            Text(if (isEn) "Hosts & Sessions" else "主机与会话", fontSize = 12.sp)
+                        }
+                    }
+                }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Row(Modifier.fillMaxWidth().background(Panel).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.mobile_swipe), fontSize = 10.sp, color = Muted)
@@ -295,6 +394,77 @@ fun TerminalScreen(
                     pasteText = null
                 }) { Text(stringResource(R.string.mobile_paste)) } },
                 dismissButton = { QuietButton(onClick = { pasteText = null }) { Text(stringResource(R.string.mobile_cancel)) } })
+        }
+        remoteHistoryText?.let { hist ->
+            val isEn = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]?.language == "en"
+            AlertDialog(
+                onDismissRequest = { remoteHistoryText = null },
+                title = { Text("${selected?.attachedSessionName ?: ""} · ${if (isEn) "History" else "会话历史"}") },
+                text = {
+                    Text(
+                        hist.ifBlank { if (isEn) "(No output captured yet)" else "（暂无历史输出）" },
+                        modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()),
+                        fontFamily = FontFamily.Monospace,
+                        fontSize = 12.sp,
+                    )
+                },
+                confirmButton = {
+                    QuietButton(onClick = { remoteHistoryText = null }) {
+                        Text(if (isEn) "Close" else "关闭")
+                    }
+                },
+            )
+        }
+        if (confirmEndRemoteTask && selected?.isPersistentAttach == true && selected.attachedHost != null && selected.attachedSessionId != null) {
+            val isEn = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]?.language == "en"
+            val host = selected.attachedHost!!
+            val targetId = selected.attachedSessionId!!
+            val targetName = selected.attachedSessionName ?: targetId.take(8)
+            AlertDialog(
+                onDismissRequest = { confirmEndRemoteTask = false },
+                title = { Text(if (isEn) "End persistent session \"$targetName\"?" else "确认结束持久会话「$targetName」？") },
+                text = {
+                    Text(
+                        if (isEn) {
+                            "Target session ID: $targetId on ${host.label}. This ends the persistent session directly through the session host (never injecting text into active programs). To keep the task running, cancel and tap Disconnect."
+                        } else {
+                            "目标会话 ID：$targetId（主机 ${host.label}）。此操作通过会话宿主精确终止该任务（不会向终端盲发命令）。若想保留任务继续运行，请点取消并选择「仅断开」。"
+                        }
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            confirmEndRemoteTask = false
+                            if (workspace == null) return@Button
+                            scope.launch {
+                                remoteActionBusy = true
+                                remoteActionError = null
+                                remoteActionNotice = null
+                                val store = RemoteConnections(context, workspace.runtime.home)
+                                val res = runCatching { store.prepare(host) }.fold(
+                                    onSuccess = { cfg -> SshSessionManager.endSession(workspace.runtime, host, cfg, targetId, isEn) },
+                                    onFailure = { Result.failure(it) },
+                                )
+                                remoteActionBusy = false
+                                res.onSuccess {
+                                    remoteActionNotice = if (isEn) "Confirmed: session \"$targetName\" ended on host." else "已确认：主机上的会话「$targetName」已结束。"
+                                }.onFailure { err ->
+                                    remoteActionError = err.message ?: if (isEn) "Could not confirm ending session." else "无法确认结束会话，请检查连接状态。"
+                                }
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    ) {
+                        Text(if (isEn) "End session" else "确认结束会话")
+                    }
+                },
+                dismissButton = {
+                    QuietButton(onClick = { confirmEndRemoteTask = false }) {
+                        Text(stringResource(R.string.mobile_cancel))
+                    }
+                },
+            )
         }
     }
 }

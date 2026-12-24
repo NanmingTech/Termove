@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { Tooltip } from "@/app/element/tooltip";
+import { announceLiveStatus } from "@/app/store/a11y-announce";
+import { getPlacementForBlockDef } from "@/app/store/block-placement";
+import { createBlock } from "@/app/store/global";
 import { useIsUiChinese, useUiText } from "@/app/store/ui-language";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { useTermoveEnv } from "@/app/waveenv/waveenv";
@@ -52,6 +55,7 @@ const TermoveAIButton = memo(({ divRef }: { divRef?: React.RefObject<HTMLDivElem
     const env = useTermoveEnv<TabBarEnv>();
     const aiPanelOpen = useAtomValue(WorkspaceLayoutModel.getInstance().panelVisibleAtom);
     const hideAiButton = useAtomValue(env.getSettingsKeyAtom("app:hideaibutton"));
+    const shortcutScheme = useAtomValue(env.getSettingsKeyAtom("app:shortcutscheme")) ?? "terminal-first";
 
     const onClick = () => {
         const currentVisible = WorkspaceLayoutModel.getInstance().getAIPanelVisible();
@@ -62,7 +66,11 @@ const TermoveAIButton = memo(({ divRef }: { divRef?: React.RefObject<HTMLDivElem
         return null;
     }
 
-    const shortcut = env.isMacOS() ? "⌘⇧A" : "Alt+Shift+A";
+    const shortcut = env.isMacOS()
+        ? "⌘⇧A"
+        : shortcutScheme === "legacy-alt"
+          ? "Alt+Shift+A"
+          : "Ctrl+Shift+A";
     const tooltipText = aiPanelOpen
         ? t(`Hide Termove AI (${shortcut})`, `收起 Termove AI（${shortcut}）`)
         : t(`Open Termove AI (${shortcut})`, `打开 Termove AI（${shortcut}）`);
@@ -130,7 +138,7 @@ const TabBar = memo(({ workspace, noTabs }: TabBarProps) => {
     const tabBarRef = useRef<HTMLDivElement>(null);
     const tabsWrapperRef = useRef<HTMLDivElement>(null);
     const tabRefs = useRef<React.RefObject<HTMLDivElement>[]>([]);
-    const addBtnRef = useRef<HTMLButtonElement>(null);
+    const addBtnRef = useRef<HTMLDivElement>(null);
     const draggingRemovedRef = useRef(false);
     const draggingTabDataRef = useRef({
         tabId: "",
@@ -542,7 +550,33 @@ const TabBar = memo(({ workspace, noTabs }: TabBarProps) => {
     const handleSelectTab = (tabId: string) => {
         if (!draggingTabDataRef.current.dragged) {
             env.electron.setActiveTab(tabId);
+            const tabIdx = tabIds.indexOf(tabId);
+            announceLiveStatus(
+                text(
+                    `Switched to tab ${tabIdx >= 0 ? tabIdx + 1 : ""}`,
+                    `已切换到第 ${tabIdx >= 0 ? tabIdx + 1 : ""} 个标签页`
+                )
+            );
         }
+    };
+
+    const handleTabKeyDown = (event: React.KeyboardEvent<HTMLDivElement>, index: number) => {
+        if (tabIds.length === 0) return;
+        let nextIndex: number | null = null;
+        if (event.key === "ArrowRight") {
+            nextIndex = (index + 1) % tabIds.length;
+        } else if (event.key === "ArrowLeft") {
+            nextIndex = (index - 1 + tabIds.length) % tabIds.length;
+        } else if (event.key === "Home") {
+            nextIndex = 0;
+        } else if (event.key === "End") {
+            nextIndex = tabIds.length - 1;
+        }
+        if (nextIndex == null) return;
+        event.preventDefault();
+        const nextTabId = tabIds[nextIndex];
+        handleSelectTab(nextTabId);
+        tabRefs.current[nextIndex]?.current?.focus();
     };
 
     const updateScrollDebounced = useCallback(
@@ -569,6 +603,35 @@ const TabBar = memo(({ workspace, noTabs }: TabBarProps) => {
         updateScrollDebounced();
 
         setNewTabIdDebounced(null);
+    };
+
+    const handleNewSessionMenu = (e: React.MouseEvent) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const menu: ContextMenuItem[] = [
+            {
+                label: text("New local terminal tab (ends on quit)", "新建普通本地终端标签（退出应用后结束）"),
+                click: () => handleAddTab(),
+            },
+            {
+                label: text("New persistent session (continue on phone)…", "新建持久会话（可在手机继续）…"),
+                click: () => {
+                    const blockDef: BlockDef = { meta: { view: "sessions" } };
+                    fireAndForget(() => createBlock(blockDef, false, false, getPlacementForBlockDef(blockDef)));
+                },
+            },
+            {
+                label: text("New sensitive terminal (no disk output log)", "新建无历史敏感终端（不落盘输出）"),
+                click: () => {
+                    fireAndForget(() =>
+                        createBlock({
+                            meta: { view: "term", controller: "shell", "term:persistoutput": false },
+                        })
+                    );
+                },
+            },
+        ];
+        env.showContextMenu(menu, e);
     };
 
     const handleCloseTab = (event: React.MouseEvent<HTMLButtonElement, MouseEvent> | null, tabId: string) => {
@@ -660,6 +723,8 @@ const TabBar = memo(({ workspace, noTabs }: TabBarProps) => {
                 <div
                     className="tabs-wrapper"
                     ref={tabsWrapperRef}
+                    role="tablist"
+                    aria-label={text("Workspace tabs", "工作区标签页")}
                     style={{
                         width: noTabs ? 0 : tabsWrapperWidth,
                         ...(noTabs ? ({ WebkitAppRegion: "drag" } as React.CSSProperties) : {}),
@@ -680,6 +745,7 @@ const TabBar = memo(({ workspace, noTabs }: TabBarProps) => {
                                     onDragStart={(event) => handleDragStart(event, tabId, tabRefs.current[index])}
                                     onClose={(event) => handleCloseTab(event, tabId)}
                                     onLoaded={() => handleTabLoaded(tabId)}
+                                    onTabKeyDown={(event) => handleTabKeyDown(event, index)}
                                     isDragging={draggingTab === tabId}
                                     tabWidth={tabWidthRef.current}
                                     isNew={tabId === newTabId}
@@ -688,16 +754,38 @@ const TabBar = memo(({ workspace, noTabs }: TabBarProps) => {
                         })}
                 </div>
             </div>
-            <button
+            <div
                 ref={addBtnRef}
-                title={text("Add Tab", "新建标签页")}
-                aria-label={text("Add Tab", "新建标签页")}
-                className={`flex h-[22px] px-2 mb-1 mx-1 items-center rounded-md box-border cursor-pointer hover:bg-hoverbg transition-colors text-[12px] text-secondary hover:text-primary${noTabs ? " invisible" : ""}`}
+                className={`flex items-center mb-1 mx-1 shrink-0${noTabs ? " invisible" : ""}`}
                 style={{ WebkitAppRegion: "no-drag" } as React.CSSProperties}
-                onClick={handleAddTab}
             >
-                <i className="fa fa-solid fa-plus" />
-            </button>
+                <button
+                    type="button"
+                    title={text(
+                        "New local terminal tab (right-click for Persistent Session or No-History Terminal)",
+                        "新建普通本地终端标签（右键可新建持久会话或无历史敏感终端）"
+                    )}
+                    aria-label={text("Add Tab", "新建标签页")}
+                    className="flex h-[22px] px-2 items-center rounded-l-md box-border cursor-pointer hover:bg-hoverbg transition-colors text-[12px] text-secondary hover:text-primary"
+                    onClick={handleAddTab}
+                    onContextMenu={handleNewSessionMenu}
+                >
+                    <i className="fa fa-solid fa-plus" aria-hidden="true" />
+                </button>
+                <button
+                    type="button"
+                    title={text(
+                        "Choose new terminal type (Local vs Persistent Session)",
+                        "选择新建类型（普通终端 / 可在手机继续的持久会话 / 无历史敏感终端）"
+                    )}
+                    aria-label={text("New terminal or persistent session menu", "新建终端或持久会话菜单")}
+                    aria-haspopup="menu"
+                    className="flex h-[22px] px-1.5 items-center rounded-r-md box-border cursor-pointer hover:bg-hoverbg transition-colors text-[11px] text-secondary hover:text-primary"
+                    onClick={handleNewSessionMenu}
+                >
+                    <i className="fa fa-solid fa-chevron-down" aria-hidden="true" />
+                </button>
+            </div>
             <div className="flex-1" />
             <div ref={rightContainerRef} className="flex shrink-0 flex-row gap-1.5 items-end">
                 <AppVersionBadge version={appVersion} />

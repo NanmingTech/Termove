@@ -17,6 +17,17 @@
             }
         }
     },
+    "defwidget@sessions": {
+        "display:order": -4.5,
+        "icon": "laptop-mobile",
+        "label": "sessions",
+        "description": "Cross-device sessions: keep tasks running and continue on phone or desktop",
+        "blockdef": {
+            "meta": {
+                "view": "sessions"
+            }
+        }
+    },
     "defwidget@files": {
         "display:order": -4,
         "icon": "folder",

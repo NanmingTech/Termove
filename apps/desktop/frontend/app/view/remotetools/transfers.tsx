@@ -4,6 +4,7 @@
 import { bumpFilesRefreshVersion } from "@/app/store/files-refresh";
 import { uiText, useUiText } from "@/app/store/ui-language";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
+import { getBestUnit, getLastModifiedTime } from "@/app/view/preview/preview-directory-utils";
 import { savedSessionConnections } from "@/app/view/sessions/sessionconfig";
 import type { TermoveEnv } from "@/app/waveenv/waveenv";
 import { base64ToArray, cn } from "@/util/util";
@@ -73,11 +74,7 @@ function safeName(name: string) {
 }
 
 function formatBytes(size?: number): string {
-    const bytes = size ?? 0;
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-    return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+    return getBestUnit(size ?? 0);
 }
 
 export async function transferTree(env: TermoveEnv, job: Job, signal: AbortSignal, update: (text: string) => void) {
@@ -183,6 +180,7 @@ function TransferPane({
     onEditorStatusChange?: (id: string, state: { dirty: boolean; saving: boolean } | null) => void;
 }) {
     const ui = useUiText();
+    const isChinese = ui("en", "zh") === "zh";
     const [entries, setEntries] = useState<FileInfo[]>([]);
     const [error, setError] = useState("");
     const [path, setPath] = useState(location.dir);
@@ -613,17 +611,18 @@ function TransferPane({
                                     <i
                                         className={cn(
                                             "fa text-xs shrink-0",
-                                            entry.isdir ? "fa-folder text-amber-400/90" : "fa-file text-secondary/70"
+                                            entry.isdir ? "fa-folder" : "fa-file text-secondary/70"
                                         )}
+                                        style={entry.isdir ? { color: "var(--term-bright-blue)" } : undefined}
                                         aria-hidden="true"
                                     />
                                     <div className="min-w-0 flex-1">
                                         <div className="truncate text-xs text-primary" title={entry.name}>
                                             {entry.name}
                                         </div>
-                                        <div className="truncate text-[10px] text-muted">
+                                        <div className="truncate text-[11px] text-muted">
                                             {entry.isdir ? ui("Folder", "目录") : formatBytes(entry.size)}
-                                            {entry.modtime ? ` · ${new Date(entry.modtime).toLocaleString()}` : ""}
+                                            {entry.modtime ? ` · ${getLastModifiedTime(entry.modtime, isChinese)}` : ""}
                                         </div>
                                     </div>
                                 </button>
@@ -682,6 +681,8 @@ export function Transfers({
             const name = status?.connection;
             if (
                 name &&
+                status?.connected &&
+                status?.status === "connected" &&
                 name !== "local" &&
                 !name.startsWith("local:") &&
                 !name.includes("://") &&
@@ -703,6 +704,20 @@ export function Transfers({
     const [newName, setNewName] = useState("");
     const [log, setLog] = useState<string[]>([]);
     const controller = useRef<AbortController>(null);
+    const gridRef = useRef<HTMLDivElement>(null);
+    const [isStacked, setIsStacked] = useState(false);
+
+    useEffect(() => {
+        const el = gridRef.current;
+        if (!el || typeof ResizeObserver === "undefined") {
+            return;
+        }
+        const update = () => setIsStacked(el.clientWidth > 0 && el.clientWidth < 600);
+        update();
+        const observer = new ResizeObserver(update);
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, []);
 
     useEffect(() => () => controller.current?.abort(), []);
     useEffect(() => {
@@ -747,12 +762,15 @@ export function Transfers({
         }
     }
 
+    const paneATitle = isStacked ? ui("Top folder", "上方目录") : ui("Left folder", "左侧目录");
+    const paneBTitle = isStacked ? ui("Bottom folder", "下方目录") : ui("Right folder", "右侧目录");
+
     return (
         <div className="space-y-3">
-            <div className="grid grid-cols-1 @w600:grid-cols-2 gap-3">
+            <div ref={gridRef} className="grid grid-cols-1 @w600:grid-cols-2 gap-3">
                 <TransferPane
                     env={env}
-                    title={ui("Left folder", "左侧目录")}
+                    title={paneATitle}
                     hosts={choices}
                     location={left}
                     change={setLeft}
@@ -765,7 +783,7 @@ export function Transfers({
                 />
                 <TransferPane
                     env={env}
-                    title={ui("Right folder", "右侧目录")}
+                    title={paneBTitle}
                     hosts={choices}
                     location={right}
                     change={setRight}
@@ -777,6 +795,35 @@ export function Transfers({
                     onEditorStatusChange={onEditorStatusChange}
                 />
             </div>
+
+            {(a.length > 0 || b.length > 0) && (
+                <div className="rounded-lg border border-accent/30 bg-accent/5 px-3 py-2 text-xs text-primary space-y-1.5">
+                    {a.length > 0 && (
+                        <div
+                            data-testid="transfer-direction-a"
+                            className="whitespace-normal break-words leading-snug"
+                            title={`${describe(left, choices)} (${a.length}) → ${describe(right, choices)}`}
+                        >
+                            <strong>{ui("Transfer direction:", "传输方向：")}</strong>{" "}
+                            <span>{describe(left, choices)} ({a.length})</span>{" "}
+                            <span className="text-accent font-semibold" aria-hidden="true">→</span>{" "}
+                            <span>{describe(right, choices)}</span>
+                        </div>
+                    )}
+                    {b.length > 0 && (
+                        <div
+                            data-testid="transfer-direction-b"
+                            className="whitespace-normal break-words leading-snug"
+                            title={`${describe(right, choices)} (${b.length}) → ${describe(left, choices)}`}
+                        >
+                            <strong>{ui("Transfer direction:", "传输方向：")}</strong>{" "}
+                            <span>{describe(right, choices)} ({b.length})</span>{" "}
+                            <span className="text-accent font-semibold" aria-hidden="true">→</span>{" "}
+                            <span>{describe(left, choices)}</span>
+                        </div>
+                    )}
+                </div>
+            )}
 
             <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-white/[0.025] px-3 py-2.5">
                 <button
@@ -796,8 +843,8 @@ export function Transfers({
                     className={RemotePrimaryBtnClass}
                 >
                     <span>
-                        {ui("Copy to right", "复制到右侧")}
-                        {a.length > 0 ? ` (${a.length})` : ""} →
+                        {isStacked ? ui("Copy to bottom", "复制到下方") : ui("Copy to right", "复制到右侧")}
+                        {a.length > 0 ? ` (${a.length})` : ""} {isStacked ? "↓" : "→"}
                     </span>
                 </button>
                 <button
@@ -817,7 +864,7 @@ export function Transfers({
                     className={RemotePrimaryBtnClass}
                 >
                     <span>
-                        ← {ui("Copy to left", "复制到左侧")}
+                        {isStacked ? "↑" : "←"} {isStacked ? ui("Copy to top", "复制到上方") : ui("Copy to left", "复制到左侧")}
                         {b.length > 0 ? ` (${b.length})` : ""}
                     </span>
                 </button>

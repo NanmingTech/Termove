@@ -60,6 +60,8 @@ export function RemoteTools({ model }: { model: RemoteToolsModelBase }) {
             const name = status?.connection;
             if (
                 name &&
+                status?.connected &&
+                status?.status === "connected" &&
                 name !== "local" &&
                 !name.startsWith("local:") &&
                 !name.includes("://") &&
@@ -184,7 +186,7 @@ export function RemoteTools({ model }: { model: RemoteToolsModelBase }) {
                                 className="inline-flex items-center gap-1.5 rounded-lg border border-white/12 bg-white/[0.04] px-2.5 py-1 text-[11px] text-secondary hover:bg-white/[0.1] hover:text-primary transition-colors cursor-pointer"
                             >
                                 <i className="fa fa-laptop-mobile text-[10px] text-accent/80" aria-hidden="true" />
-                                <span>{ui("Hosts & Sessions", "主机与会话")}</span>
+                                <span>{ui("Cross-device sessions", "跨设备会话")}</span>
                             </button>
                         </Tooltip>
                     </div>

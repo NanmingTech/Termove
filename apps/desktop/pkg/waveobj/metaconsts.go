@@ -135,9 +135,18 @@ const (
 	MetaKey_TermBellSound                    = "term:bellsound"
 	MetaKey_TermBellIndicator                = "term:bellindicator"
 	MetaKey_TermOsc52                        = "term:osc52"
+	MetaKey_TermPersistOutput                = "term:persistoutput"
 	MetaKey_TermDurable                      = "term:durable"
 
 	MetaKey_SessionRelayAttach               = "session:relayattach"
+	MetaKey_SessionShared                    = "session:shared"
+	MetaKey_SessionId                        = "session:id"
+	MetaKey_SessionName                      = "session:name"
+	MetaKey_SessionHostLabel                 = "session:hostlabel"
+	MetaKey_SessionAction                    = "session:action"
+	MetaKey_SessionHelper                    = "session:helper"
+
+	MetaKey_PreviewFollowTermBlockId         = "preview:followtermblockid"
 
 	MetaKey_WebZoom                          = "web:zoom"
 	MetaKey_WebHideNav                       = "web:hidenav"

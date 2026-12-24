@@ -55,6 +55,31 @@ type ShellProc struct {
 	WaitErr   error    // WaitErr is synchronized by DoneCh (written before DoneCh is closed) and CloseOnce
 }
 
+func (sp *ShellProc) LocalPid() int {
+	if sp == nil || sp.Cmd == nil {
+		return 0
+	}
+	switch cmd := sp.Cmd.(type) {
+	case CmdWrap:
+		if cmd.Cmd != nil && cmd.Cmd.Process != nil {
+			return cmd.Cmd.Process.Pid
+		}
+	case *CmdWrap:
+		if cmd != nil && cmd.Cmd != nil && cmd.Cmd.Process != nil {
+			return cmd.Cmd.Process.Pid
+		}
+	case WslCmdWrap:
+		if cmd.WslCmd != nil && cmd.WslCmd.GetProcess() != nil {
+			return cmd.WslCmd.GetProcess().Pid
+		}
+	case *WslCmdWrap:
+		if cmd != nil && cmd.WslCmd != nil && cmd.WslCmd.GetProcess() != nil {
+			return cmd.WslCmd.GetProcess().Pid
+		}
+	}
+	return 0
+}
+
 func (sp *ShellProc) Close() {
 	sp.Cmd.KillGraceful(DefaultGracefulKillWait)
 	go func() {

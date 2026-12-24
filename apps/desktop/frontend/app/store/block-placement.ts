@@ -91,7 +91,14 @@ function isRightSidebar(node: LayoutNode, getBlockMeta: BlockMetaResolver): bool
         );
     }
     const meta = getNodeMeta(node, getBlockMeta);
-    return meta?.view === "git" || meta?.view === "web";
+    return (
+        meta?.view === "git" ||
+        meta?.view === "web" ||
+        meta?.view === "processviewer" ||
+        meta?.view === "remotetools" ||
+        meta?.view === "sessions" ||
+        meta?.view === "sysinfo"
+    );
 }
 
 function positiveSize(node: LayoutNode): number {
@@ -542,6 +549,20 @@ export function makeCreateBlockPlacementAction(
         return makeMainPanePlacementAction(rootNode, newNode, getBlockMeta, false);
     }
     if (placement === "default") {
+        // When opening auxiliary tool panels and the root row already has multiple columns
+        // or narrow width, stack vertically into the right-side auxiliary column so the
+        // terminal keeps readable columns instead of getting sliced thinner on every click.
+        const stackTarget = findRightSidebarStackTarget(rootNode, getBlockMeta);
+        const rootCols = rootNode?.flexDirection === FlexDirection.Row ? (rootNode.children?.length ?? 1) : 1;
+        if (stackTarget != null && (rootCols >= 3 || layoutWidth < 1280)) {
+            const action = makeSplitVerticalAction(stackTarget, newNode);
+            action.insertIntoGroup = true;
+            newNode.size = stackTarget.children?.length
+                ? stackTarget.children.reduce((sum, child) => sum + positiveSize(child), 0) /
+                  stackTarget.children.length
+                : positiveSize(stackTarget);
+            return action;
+        }
         return makeMainPanePlacementAction(rootNode, newNode, getBlockMeta, true);
     }
     return null;

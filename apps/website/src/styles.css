@@ -37,6 +37,32 @@ code, pre, kbd, .brand, .version-pill, .header-links, .header-actions, .primary,
   font-family: var(--font-mono);
 }
 
+:lang(zh-CN) h1,
+:lang(zh-CN) h2,
+:lang(zh-CN) h3,
+:lang(zh-CN) h4,
+:lang(zh-CN) .header-links,
+:lang(zh-CN) .header-actions,
+:lang(zh-CN) .primary,
+:lang(zh-CN) .secondary,
+:lang(zh-CN) .status-pill,
+:lang(zh-CN) .platforms,
+:lang(zh-CN) .eyebrow,
+:lang(zh-CN) .step-badge,
+:lang(zh-CN) .platform-nav,
+:lang(zh-CN) .platform-tag,
+:lang(zh-CN) .feature-tag,
+:lang(zh-CN) .download-btn,
+:lang(zh-CN) .download-platform-text strong,
+:lang(zh-CN) .pillar-head,
+:lang(zh-CN) .walkthrough-boundary strong,
+:lang(zh-CN) .faq-item dt,
+:lang(zh-CN) .release-notes-btn,
+:lang(zh-CN) .footer-col h3,
+:lang(zh-CN) .downloads-editions strong {
+  font-family: var(--font-sans);
+}
+
 code {
   padding: .125rem .375rem;
   border: var(--line) solid var(--divider);
@@ -674,7 +700,7 @@ pre {
 }
 .downloads-trust {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-compact);
   margin-top: var(--space-content);
   padding: var(--space-compact) var(--space-content);
@@ -684,7 +710,47 @@ pre {
   color: var(--muted);
   font-size: var(--type-toolbar);
 }
-.downloads-trust svg { color: var(--accent); }
+.downloads-trust svg { color: var(--accent); margin-top: .15rem; }
+.downloads-trust-body { display: grid; gap: var(--space-inline); min-width: 0; }
+.downloads-checksum {
+  font-family: var(--font-mono);
+  font-size: var(--type-meta);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.downloads-editions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-content);
+  margin-top: var(--space-content);
+}
+.downloads-edition-card {
+  display: grid;
+  gap: var(--space-unit);
+  padding: var(--space-compact) var(--space-content);
+  border: var(--line) solid var(--divider-subtle);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  font-size: var(--type-toolbar);
+}
+.downloads-edition-card strong { color: var(--text); }
+.downloads-edition-card p { color: var(--muted); }
+
+.scope-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-content);
+}
+.scope-card {
+  display: grid;
+  gap: var(--space-inline);
+  padding: var(--space-group);
+  border: var(--line) solid var(--divider);
+  border-radius: var(--radius-panel);
+  background: var(--surface);
+}
+.scope-card h3 { font-size: 1rem; color: var(--text); }
+.scope-card p { color: var(--muted); font-size: var(--type-toolbar); line-height: 1.65; }
 
 /* Editorial 2-Column Sections: FAQ, Privacy & Feedback */
 .editorial-section {
@@ -859,7 +925,7 @@ pre {
   .hero { padding-block: var(--space-group) var(--space-block); }
   .hero-stage { padding: var(--space-content); }
   .hero-screens, .hero-pillars, .walkthrough-grid, .section-header-split,
-  .feature, .desktop-lead, .foldable, .phone-bento, .download-list,
+  .feature, .desktop-lead, .foldable, .phone-bento, .download-list, .downloads-editions, .scope-grid,
   .editorial-grid, .footer-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -876,7 +942,7 @@ pre {
   .header-actions { gap: var(--space-unit); }
   .header-cta { padding-inline: var(--space-compact); font-size: var(--type-meta); }
   .hero-eyebrow { border-radius: var(--radius-panel); padding: var(--space-inline) var(--space-compact); }
-  .feature, .bento-card, .download-row, .walkthrough-card, .faq-item, .privacy-card, .feedback form {
+  .feature, .bento-card, .download-row, .walkthrough-card, .scope-card, .faq-item, .privacy-card, .feedback form {
     padding: var(--space-content);
   }
   .download-links, .feedback-fields { grid-template-columns: minmax(0, 1fr); }

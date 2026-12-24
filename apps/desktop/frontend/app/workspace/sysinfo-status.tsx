@@ -111,13 +111,16 @@ function SysinfoStatusMetric({ reading, isChinese }: { reading: MetricReading; i
     const metricName = (isChinese ? StatusMetricNamesZh[reading.metric] : StatusMetricNames[reading.metric]) ?? reading.name;
     const tooltipMetricName = (isChinese ? StatusMetricTooltipNamesZh[reading.metric] : null) ?? reading.name;
     const isMissing = reading.value == "--";
+    const missingDesc = isChinese ? "（采样中或当前主机不可用）" : " (sampling or unavailable on host)";
     const cpuDetail =
         reading.metric === "cpu"
             ? isChinese
                 ? " · 所有逻辑 CPU 核心综合利用率"
                 : " · utilization across all logical CPUs"
             : "";
-    const content = `${tooltipMetricName}: ${reading.value}${reading.unit ? ` ${reading.unit}` : ""}${cpuDetail}`;
+    const content = isMissing
+        ? `${tooltipMetricName}: --${missingDesc}`
+        : `${tooltipMetricName}: ${reading.value}${reading.unit ? ` ${reading.unit}` : ""}${cpuDetail}`;
 
     return (
         <Tooltip content={content} placement="top" openDelay={250}>
@@ -126,7 +129,7 @@ function SysinfoStatusMetric({ reading, isChinese }: { reading: MetricReading; i
                     className="h-1.5 w-1.5 shrink-0 rounded-full"
                     style={{ backgroundColor: isMissing ? "var(--grey-text-color)" : reading.color }}
                 />
-                <span className="shrink-0 text-[10px] font-medium uppercase tracking-normal text-muted">
+                <span className="shrink-0 text-[11px] font-medium uppercase tracking-normal text-muted">
                     {metricName}
                 </span>
                 <span
@@ -137,7 +140,7 @@ function SysinfoStatusMetric({ reading, isChinese }: { reading: MetricReading; i
                 >
                     {reading.value}
                 </span>
-                {reading.unit && <span className="shrink-0 text-[10px] text-muted">{reading.unit}</span>}
+                {reading.unit && <span className="shrink-0 text-[11px] text-muted">{reading.unit}</span>}
             </div>
         </Tooltip>
     );

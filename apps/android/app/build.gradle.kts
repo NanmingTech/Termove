@@ -16,8 +16,8 @@ android {
         applicationId = "dev.termove.mobile"
         minSdk = 26
         targetSdk = 35
-        versionCode = 16
-        versionName = "0.4.2"
+        versionCode = 17
+        versionName = "0.5.0"
         buildConfigField("boolean", "PUBLISHED_BUILD", (providers.gradleProperty("termovePublication").orNull == "true").toString())
         buildConfigField("boolean", "BUNDLED_AGENTS", (distribution == "international").toString())
         testInstrumentationRunner = "dev.termove.android.TermoveTestRunner"
@@ -73,6 +73,7 @@ dependencies {
     implementation("androidx.core:core-ktx:1.16.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test:rules:1.6.1")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")

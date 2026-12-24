@@ -20,6 +20,7 @@ const (
 	ConfigKey_AppHideStatusBar               = "app:hidestatusbar"
 	ConfigKey_AppLanguage                    = "app:language"
 	ConfigKey_AppTabBar                      = "app:tabbar"
+	ConfigKey_AppShortcutScheme              = "app:shortcutscheme"
 
 	ConfigKey_FeatureTermoveAppBuilder       = "feature:waveappbuilder"
 
@@ -60,6 +61,7 @@ const (
 	ConfigKey_TermBellSound                  = "term:bellsound"
 	ConfigKey_TermBellIndicator              = "term:bellindicator"
 	ConfigKey_TermOsc52                      = "term:osc52"
+	ConfigKey_TermPersistOutput              = "term:persistoutput"
 	ConfigKey_TermDurable                    = "term:durable"
 	ConfigKey_TermShowSplitButtons           = "term:showsplitbuttons"
 	ConfigKey_TermTrimTrailingWhitespace     = "term:trimtrailingwhitespace"
@@ -90,12 +92,14 @@ const (
 
 	ConfigKey_TabPreset                      = "tab:preset"
 	ConfigKey_TabConfirmClose                = "tab:confirmclose"
+	ConfigKey_TabProtectRunningTasks         = "tab:protectrunningtasks"
 	ConfigKey_TabBackground                  = "tab:background"
 
 	ConfigKey_WidgetClear                    = "widget:*"
 	ConfigKey_WidgetShowHelp                 = "widget:showhelp"
 
 	ConfigKey_WindowClear                    = "window:*"
+	ConfigKey_WindowTheme                    = "window:theme"
 	ConfigKey_WindowFullscreenOnLaunch       = "window:fullscreenonlaunch"
 	ConfigKey_WindowTransparent              = "window:transparent"
 	ConfigKey_WindowBlur                     = "window:blur"

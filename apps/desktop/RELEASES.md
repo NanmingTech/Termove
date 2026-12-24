@@ -79,6 +79,15 @@ for name in latest-mac.yml latest.yml latest-linux.yml; do
 done
 ```
 
+## 发布硬门禁
+
+以下任一条件不满足时，**一律禁止公开新版本**：
+
+1. **安全与数据保护零阻断**：不得存在未解决的终端输入误执行（弹窗抢焦点失败）、持久会话重连首条命令静默丢失、关闭标签/窗口/退出时未确认即终止运行中前台任务，或未签名 Windows 独立版静默自动安装更新。
+2. **本地全端检查全部通过**：在 Mac mini 仓库根目录执行 `python3 scripts/local-checks.py`（可附 `--summary-json` 留档）全部通过；涉及桌面原生或 iOS 时，补齐 Alienware Windows 回归、Linux x86_64 验证与 `apps/ios/README.md` 测试。
+3. **未决缺陷核对**：核查 [历史验收不通过与未决问题台账](../../docs/dev/open-defects.md)，确认本期无未关闭的高危回归。
+4. **校验值与署名一致**：发布说明（`docs/releases/v<版本>.md`）、GitHub Release 附件与官网下载区（`apps/website/src/downloads.mjs`）提供一致的 SHA-256 校验值；桌面包元数据署名与上游归属符合 `package.json`、`NOTICE` 及 [`appId` 迁移评估](../../docs/appid-migration-assessment.md)。
+
 ## 正式发布
 
 1. 由发布者准备审核通过且工作区干净的发行提交，更新 `apps/desktop/package.json` 和锁文件中的版本。安卓版本按安卓计划维护。可公开的双语版本说明可放入 `docs/releases/vX.Y.Z.md`。正式版本号须尚未公开。

@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import { existsSync } from "node:fs";
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import https from "node:https";
 import { connect, isIP } from "node:net";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
@@ -430,6 +431,83 @@ export function registerRemoteTools() {
                 if (destination.canceled || !destination.filePath) return { saved: false };
                 await writeFile(destination.filePath, action.archive, { encoding: "utf8", mode: 0o600 });
                 return { saved: true };
+            }
+            case "probe-relay": {
+                const rawUrl = typeof action.url === "string" ? action.url.trim() : "";
+                let parsed: URL;
+                try {
+                    parsed = new URL(rawUrl);
+                } catch {
+                    throw new Error(
+                        emainText(
+                            "Enter a valid https:// Personal Relay origin.",
+                            "请输入有效的 https:// 个人中继地址。"
+                        )
+                    );
+                }
+                if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
+                    throw new Error(
+                        emainText(
+                            "Personal Relay must use https:// without embedded credentials.",
+                            "个人中继地址必须使用 https://，且不得包含内嵌凭据。"
+                        )
+                    );
+                }
+                const port = parsed.port ? portValue(Number(parsed.port)) : 443;
+                const probeHost = parsed.hostname.replace(/^\[|\]$/g, "");
+                const targetUrl = `${parsed.origin}/v1/sessions`;
+                return await new Promise<RemoteToolResult>((resolve) => {
+                    const req = https.request(
+                        targetUrl,
+                        {
+                            method: "GET",
+                            host: probeHost,
+                            port,
+                            path: "/v1/sessions",
+                            servername: isIP(probeHost) ? undefined : probeHost,
+                            rejectUnauthorized: true,
+                            timeout: 6000,
+                            headers: { Accept: "application/json" },
+                        },
+                        (res) => {
+                            res.resume();
+                            const status = res.statusCode ?? 0;
+                            if (status === 401 || status === 403) {
+                                resolve({
+                                    probeOk: true,
+                                    probeStatus: status,
+                                    message: emainText(
+                                        `Relay reachable and TLS certificate verified (${parsed.origin} returned HTTP ${status} awaiting device token). Ready to pair!`,
+                                        `中继地址可达且 TLS 证书校验通过（${parsed.origin} 返回 HTTP ${status}，正在等待设备凭据）。可以开始配对！`
+                                    ),
+                                });
+                            } else {
+                                resolve({
+                                    probeOk: false,
+                                    probeStatus: status,
+                                    message: emainText(
+                                        `HTTPS connected (${parsed.origin}) but returned unexpected HTTP ${status}. Confirm this port serves Termove Personal Relay.`,
+                                        `HTTPS 已连接（${parsed.origin}），但返回了异常状态码 HTTP ${status}。请确认该端口运行的是 Termove 个人中继。`
+                                    ),
+                                });
+                            }
+                        }
+                    );
+                    req.on("timeout", () => {
+                        req.destroy(new Error("TLS/HTTPS request timed out after 6s"));
+                    });
+                    req.on("error", (err: NodeJS.ErrnoException) => {
+                        const code = err.code ? ` (${err.code})` : "";
+                        resolve({
+                            probeOk: false,
+                            message: emainText(
+                                `HTTPS/TLS verification failed for ${parsed.origin}${code}: ${err.message}. Ensure the TLS certificate is trusted and matches ${probeHost}.`,
+                                `对 ${parsed.origin} 的 HTTPS/TLS 校验失败${code}：${err.message}。请确认 TLS 证书受系统信任且证书域名/SAN 与 ${probeHost} 匹配。`
+                            ),
+                        });
+                    });
+                    req.end();
+                });
             }
             case "diagnose": {
                 const rawHost = typeof action.host === "string" ? action.host.trim() : "";

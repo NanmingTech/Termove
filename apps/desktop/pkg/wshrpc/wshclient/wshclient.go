@@ -101,6 +101,12 @@ func CheckGoVersionCommand(w *wshutil.WshRpc, opts *wshrpc.RpcOpts) (*wshrpc.Com
 	return resp, err
 }
 
+// command "clearterminaloutputhistory", wshserver.ClearTerminalOutputHistoryCommand
+func ClearTerminalOutputHistoryCommand(w *wshutil.WshRpc, data wshrpc.CommandClearTerminalHistoryData, opts *wshrpc.RpcOpts) (*wshrpc.ClearTerminalHistoryRtnData, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.ClearTerminalHistoryRtnData](w, "clearterminaloutputhistory", data, opts)
+	return resp, err
+}
+
 // command "connconnect", wshserver.ConnConnectCommand
 func ConnConnectCommand(w *wshutil.WshRpc, data wshrpc.ConnRequest, opts *wshrpc.RpcOpts) error {
 	_, err := sendRpcRequestCallHelper[any](w, "connconnect", data, opts)
@@ -661,6 +667,12 @@ func ListAllAppsCommand(w *wshutil.WshRpc, opts *wshrpc.RpcOpts) ([]wshrpc.AppIn
 // command "listalleditableapps", wshserver.ListAllEditableAppsCommand
 func ListAllEditableAppsCommand(w *wshutil.WshRpc, opts *wshrpc.RpcOpts) ([]wshrpc.AppInfo, error) {
 	resp, err := sendRpcRequestCallHelper[[]wshrpc.AppInfo](w, "listalleditableapps", nil, opts)
+	return resp, err
+}
+
+// command "listrunningtasks", wshserver.ListRunningTasksCommand
+func ListRunningTasksCommand(w *wshutil.WshRpc, data wshrpc.CommandListRunningTasksData, opts *wshrpc.RpcOpts) (*wshrpc.RunningTasksSummary, error) {
+	resp, err := sendRpcRequestCallHelper[*wshrpc.RunningTasksSummary](w, "listrunningtasks", data, opts)
 	return resp, err
 }
 

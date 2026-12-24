@@ -10,7 +10,9 @@
 | 验收 | 用户看截图或试用，点头就提交 | 另开 Codex，只验关键几条，不重跑已通过的检查 |
 | 没通过 | 原线程接着改 | 原线程接着改，不写新文档 |
 
-- **检查**：在 Mac mini 的仓库根目录运行 `python3 scripts/local-checks.py <端>`，端可写 `android`、`desktop`、`website`，可以写多个。整套检查只在发布前跑一次。环境和耗时见[本地检查说明](../../README.md#mac-mini-本地检查)，发布步骤见[本地发布手册](../../apps/desktop/RELEASES.md)。
+- **检查**：在 Mac mini 的仓库根目录运行 `python3 scripts/local-checks.py <端>`，端可写 `android`、`desktop`、`website`，可以写多个（可加 `--summary-json <路径>` 导出结构化结果摘要）。整套检查只在发布前跑一次。环境和耗时见[本地检查说明](../../README.md#mac-mini-本地检查)，发布步骤与硬门禁见[本地发布手册](../../apps/desktop/RELEASES.md#发布硬门禁)。
+- **未决缺陷台账**：历史「验收不通过」文档保持原始状态不改写，统一在 [open-defects.md](open-defects.md) 追踪去向与阻塞项。
+- **轻量证据约束**：新增验收与回归证据优先使用文本断言、结构化 JSON 日志或单张裁切/压缩图（WebP/精简 PNG），避免将整套未压缩全屏截图批量提交进 Git；既有历史 `docs/dev/screenshots/` 资产保持原样不删。
 - **记录**：只写结论，不贴过程和逐项耗时。
 - **分阶段**：大改动可以分几个阶段，每做完一个停下来验收。状态写成「已实现（阶段 N）」，通过后改成「待实现（阶段 N+1）」，全部通过才是「验收通过」。
 
@@ -38,6 +40,9 @@ Claude 侧用 `/dev` skill（[.claude/skills/dev/SKILL.md](../../.claude/skills/
 
 | 文档 | 标题 | 状态 | 上一份 |
 |---|---|---|---|
+| [2026-12-24-02-desktop-statistics](2026-12-24-02-desktop-statistics.md) | 桌面端使用统计移入设置 | 已实现 | [商店版隐私说明](2026-12-18-05-store-submission-gaps.md) |
+| [2026-12-24-01-release-050](2026-12-24-01-release-050.md) | Termove 0.5.0 全网发布 | 待实现 | [39 项整改](2026-12-23-01-critique-fixes.md) |
+| [2026-12-23-01-critique-fixes](2026-12-23-01-critique-fixes.md) | Termove 0.4.2 批评报告 39 项整改 | 验收不通过 | [全局体检与集中修复](2026-12-20-01-global-audit-fixes.md) |
 | [2026-12-20-01-global-audit-fixes](2026-12-20-01-global-audit-fixes.md) | 全局体检与安全、发布、体验与工程卫生集中修复 | 验收通过 | [安卓只发布带 Codex 的安装包](2026-12-19-04-android-single-apk.md) |
 | [2026-12-19-04-android-single-apk](2026-12-19-04-android-single-apk.md) | 安卓只发布带 Codex 的安装包 | 已实现 | [安卓版本显示](2026-12-19-03-android-version-label.md) |
 | [2026-12-19-03-android-version-label](2026-12-19-03-android-version-label.md) | 安卓「关于」统一显示 Termove 和版本号 | 已实现 | [安卓关于与抽屉](2026-12-19-02-android-about-and-drawer.md) |

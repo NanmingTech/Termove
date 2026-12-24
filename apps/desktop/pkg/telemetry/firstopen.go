@@ -18,12 +18,25 @@ import (
 
 const firstOpenFile = "first-open.pending"
 
-func QueueFirstOpen() {
-	if wavebase.IsDevMode() {
-		return
+// Called only when creating the client database. Keep the fallback off for
+// upgrades, including profiles that relied on the previous implicit default.
+func InitNewProfile(windowsStore bool) error {
+	// The Store edition keeps the opt-in default and queues no first-open event.
+	if windowsStore || wavebase.IsDevMode() {
+		return nil
+	}
+	settings := filepath.Join(wavebase.GetTermoveConfigDir(), wconfig.SettingsFile)
+	f, err := os.OpenFile(settings, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	if err == nil {
+		_, writeErr := f.WriteString("{\n  \"telemetry:enabled\": true\n}\n")
+		if err := errors.Join(writeErr, f.Close()); err != nil {
+			return err
+		}
+	} else if !os.IsExist(err) {
+		return err
 	}
 	path := filepath.Join(wavebase.GetTermoveDataDir(), firstOpenFile)
-	_ = os.WriteFile(path, []byte(wavebase.TermoveVersion), 0600)
+	return os.WriteFile(path, []byte(wavebase.TermoveVersion), 0600)
 }
 
 // Only a new profile creates the marker. Upgrading an existing profile does not.

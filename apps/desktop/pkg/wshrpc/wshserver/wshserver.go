@@ -1603,3 +1603,29 @@ func (ws *WshServer) JobControllerDetachJobCommand(ctx context.Context, jobId st
 func (ws *WshServer) BlockJobStatusCommand(ctx context.Context, blockId string) (*wshrpc.BlockJobStatusData, error) {
 	return jobcontroller.GetBlockJobStatus(ctx, blockId)
 }
+
+func (ws *WshServer) ListRunningTasksCommand(ctx context.Context, data wshrpc.CommandListRunningTasksData) (*wshrpc.RunningTasksSummary, error) {
+	return blockcontroller.InspectRunningTasks(ctx, data)
+}
+
+func (ws *WshServer) ClearTerminalOutputHistoryCommand(ctx context.Context, data wshrpc.CommandClearTerminalHistoryData) (*wshrpc.ClearTerminalHistoryRtnData, error) {
+	cleared, walTruncated, err := filestore.WFS.ClearTerminalHistory(ctx, data.BlockId, data.All)
+	if err != nil {
+		return nil, err
+	}
+	if !data.All && data.BlockId != "" {
+		wps.Broker.Publish(wps.TermoveEvent{
+			Event:  wps.Event_BlockFile,
+			Scopes: []string{waveobj.MakeORef(waveobj.OType_Block, data.BlockId).String()},
+			Data: &wps.WSFileEventData{
+				ZoneId:   data.BlockId,
+				FileName: wavebase.BlockFile_Term,
+				FileOp:   wps.FileOp_Truncate,
+			},
+		})
+	}
+	return &wshrpc.ClearTerminalHistoryRtnData{
+		ClearedBlocks: cleared,
+		WalTruncated:  walTruncated,
+	}, nil
+}

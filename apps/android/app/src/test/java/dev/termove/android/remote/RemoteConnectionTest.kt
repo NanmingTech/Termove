@@ -128,4 +128,54 @@ class RemoteConnectionTest {
             sanitizeRelayPasteFallback("\u001b]52;c;ZGF0YQ==\u0007\u001b[1;32mplain text\u001b[0m\n\u009b31mnext")
         )
     }
+
+    @Test fun touchSessionScriptsTargetExactUuidAndRejectInvalidInput() {
+        val id = "e6f2cce8-cf10-4cb5-9cfb-8f29f12251e7"
+        val cfg = File("/private/config")
+        val listScript = endpoint.sessionListScript(cfg)
+        assertTrue(listScript.contains("-o BatchMode=yes -T"))
+        assertTrue(listScript.contains("session --protocol 1 list"))
+
+        val histScript = endpoint.sessionHistoryScript(cfg, id)
+        assertTrue(histScript.contains("session --protocol 1 history $id"))
+        assertTrue(histScript.contains("-o BatchMode=yes -T"))
+
+        val endScript = endpoint.sessionEndScript(cfg, id)
+        assertTrue(endScript.contains("session --protocol 1 end $id"))
+        assertTrue(endScript.contains("-o BatchMode=yes -T"))
+        assertFalse(endScript.contains("exit\r"))
+
+        val attachScript = endpoint.sessionAttachScript(cfg, id, takeover = true)
+        assertTrue(attachScript.contains("-tt termove-target"))
+        assertTrue(attachScript.contains("session --protocol 1 attach $id --takeover --device Android"))
+
+        val windowsEnd = endpoint.copy(platform = "windows").sessionEndScript(cfg, id)
+        assertTrue(windowsEnd.contains("-o BatchMode=yes -T"))
+        val winDecoded = String(java.util.Base64.getDecoder().decode(windowsEnd.trim().substringAfterLast(" ")), Charsets.UTF_16LE)
+        assertTrue(winDecoded.contains("session --protocol 1 end $id"))
+
+        for (badId in listOf("", "1", "not-a-uuid", "$id; rm -rf /")) {
+            assertThrows(IllegalArgumentException::class.java) { endpoint.sessionHistoryScript(cfg, badId) }
+            assertThrows(IllegalArgumentException::class.java) { endpoint.sessionEndScript(cfg, badId) }
+            assertThrows(IllegalArgumentException::class.java) { endpoint.sessionAttachScript(cfg, badId, true) }
+        }
+        assertThrows(IllegalArgumentException::class.java) { endpoint.sessionNewScript(cfg, "bad;name") }
+    }
+
+    @Test fun sshSessionManagerParsesValidJsonFailsClosedAndAvoidsUnknownLabel() {
+        val id = "e6f2cce8-cf10-4cb5-9cfb-8f29f12251e7"
+        val parsed = SshSessionManager.parseSessionListJson(
+            """[{"id":"$id","name":"NightlyBuild","running":true,"claimed":false,"device":""}]"""
+        ).getOrThrow()
+        assertEquals(1, parsed.size)
+        assertEquals("NightlyBuild", parsed[0].name)
+        assertEquals("No active controller", parsed[0].controllerLabel(isEn = true))
+        assertEquals("当前无控制设备", parsed[0].controllerLabel(isEn = false))
+
+        val claimedUnknown = parsed[0].copy(claimed = true, device = "Unknown")
+        assertFalse(claimedUnknown.controllerLabel(isEn = true).contains("Unknown"))
+
+        assertTrue(SshSessionManager.parseSessionListJson("not json").isFailure)
+        assertTrue(SshSessionManager.parseSessionListJson("""[{"id":"bad-id","name":"x"}]""").isFailure)
+    }
 }

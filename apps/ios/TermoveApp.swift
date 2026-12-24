@@ -58,8 +58,27 @@ func pairingLinkAlertText(_ link: URL) -> String {
   }
 }
 
+func friendlyHostDisplayName(savedName: String?, origin: URL) -> String {
+  let endpoint = origin.absoluteString
+  let trimmed = savedName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+  if !trimmed.isEmpty && trimmed != endpoint {
+    return trimmed
+  }
+  if let host = origin.host, !host.isEmpty {
+    return host
+  }
+  return endpoint
+}
+
+private let TermoveAccentGreen = Color(red: 0.345, green: 0.757, blue: 0.259)
+
 @main struct TermoveApp: App {
-  var body: some Scene { WindowGroup { HostScreen() } }
+  var body: some Scene {
+    WindowGroup {
+      HostScreen()
+        .tint(TermoveAccentGreen)
+    }
+  }
 }
 
 struct HostScreen: View {
@@ -271,6 +290,10 @@ struct HostScreen: View {
               if let relay, let item = selected {
                 PreviewScreen(
                   relay: relay,
+                  hostDisplayName: friendlyHostDisplayName(
+                    savedName: hosts[relay.origin.absoluteString],
+                    origin: relay.origin
+                  ),
                   session: sessions.first { $0.id == item.id } ?? item,
                   close: { selected = nil },
                   incomingLink: $coverLinkPrompt,
@@ -296,6 +319,10 @@ struct HostScreen: View {
               NavigationStack {
                 PreviewScreen(
                   relay: relay,
+                  hostDisplayName: friendlyHostDisplayName(
+                    savedName: hosts[relay.origin.absoluteString],
+                    origin: relay.origin
+                  ),
                   session: sessions.first { $0.id == item.id } ?? item,
                   close: { selected = nil },
                   incomingLink: $coverLinkPrompt,
@@ -339,9 +366,9 @@ struct HostScreen: View {
         if let relay {
           Section("Connected host") {
             let endpoint = relay.origin.absoluteString
-            let displayName = hosts[endpoint] ?? endpoint
+            let displayName = friendlyHostDisplayName(savedName: hosts[endpoint], origin: relay.origin)
             Label(displayName, systemImage: "desktopcomputer")
-            if displayName != endpoint { Text(endpoint).font(.caption) }
+            if displayName != endpoint { Text(endpoint).font(.caption).foregroundStyle(.secondary) }
             Button {
               hostFilesOpen = true
             } label: {
@@ -597,6 +624,7 @@ struct PreviewScreen: View {
   }
   @State private var activeCover: ActiveCover?
   let relay: Relay
+  let hostDisplayName: String
   let session: RemoteSession
   var close: (() -> Void)? = nil
   @Binding var incomingLink: URL?
@@ -612,6 +640,7 @@ struct PreviewScreen: View {
 
   init(
     relay: Relay,
+    hostDisplayName: String? = nil,
     session: RemoteSession,
     close: (() -> Void)? = nil,
     incomingLink: Binding<URL?> = .constant(nil),
@@ -619,6 +648,7 @@ struct PreviewScreen: View {
     onConfirmLink: ((URL) -> Void)? = nil
   ) {
     self.relay = relay
+    self.hostDisplayName = hostDisplayName ?? friendlyHostDisplayName(savedName: nil, origin: relay.origin)
     self.session = session
     self.close = close
     self._incomingLink = incomingLink
@@ -652,7 +682,7 @@ struct PreviewScreen: View {
   }
   var body: some View {
     VStack(alignment: .leading, spacing: 12) {
-      Text(relay.origin.absoluteString + " · " + session.status).font(.subheadline).foregroundStyle(.secondary)
+      Text(hostDisplayName + " · " + session.status).font(.subheadline).foregroundStyle(.secondary)
       Text("Screen preview").font(.headline).accessibilityIdentifier("preview-heading")
       if let history {
         ScrollViewReader { proxy in ScrollView([.horizontal, .vertical]) {

@@ -3,7 +3,7 @@
     --surface: #181b21;
     --line: var(--border-color, #30343d);
     --sub: var(--secondary-text-color, #9da3af);
-    --accent: var(--accent-color, #8baaff);
+    --accent: var(--accent-color, #58c142);
     --danger: #f1a5a5;
     --ok: #83d6a1;
     --hover: #888fa621;

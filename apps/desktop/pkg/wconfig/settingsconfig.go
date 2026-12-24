@@ -71,8 +71,9 @@ type SettingsType struct {
 	AppFocusFollowsCursor         string `json:"app:focusfollowscursor,omitempty" jsonschema:"enum=off,enum=on,enum=term"`
 	AppHideStatusBar              bool   `json:"app:hidestatusbar,omitempty"`
 
-	AppLanguage string `json:"app:language,omitempty" jsonschema:"enum=system,enum=en,enum=zh"`
-	AppTabBar   string `json:"app:tabbar,omitempty" jsonschema:"enum=top,enum=left"`
+	AppLanguage       string `json:"app:language,omitempty" jsonschema:"enum=system,enum=en,enum=zh"`
+	AppTabBar         string `json:"app:tabbar,omitempty" jsonschema:"enum=top,enum=left"`
+	AppShortcutScheme string `json:"app:shortcutscheme,omitempty" jsonschema:"enum=terminal-first,enum=legacy-alt"`
 
 	FeatureTermoveAppBuilder bool `json:"feature:waveappbuilder,omitempty"`
 
@@ -112,7 +113,8 @@ type SettingsType struct {
 	TermCursorBlink            *bool    `json:"term:cursorblink,omitempty"`
 	TermBellSound              *bool    `json:"term:bellsound,omitempty"`
 	TermBellIndicator          *bool    `json:"term:bellindicator,omitempty"`
-	TermOsc52                  string   `json:"term:osc52,omitempty" jsonschema:"enum=focus,enum=always"`
+	TermOsc52                  string   `json:"term:osc52,omitempty" jsonschema:"enum=off,enum=focus,enum=always"`
+	TermPersistOutput          *bool    `json:"term:persistoutput,omitempty"`
 	TermDurable                *bool    `json:"term:durable,omitempty"`
 	TermShowSplitButtons       bool     `json:"term:showsplitbuttons,omitempty"`
 	TermTrimTrailingWhitespace *bool    `json:"term:trimtrailingwhitespace,omitempty"`
@@ -141,14 +143,16 @@ type SettingsType struct {
 	PreviewDefaultSort       string `json:"preview:defaultsort,omitempty" jsonschema:"enum=name,enum=modtime"`
 	PreviewDirectoryViewMode string `json:"preview:directoryviewmode,omitempty" jsonschema:"enum=tree"`
 
-	TabPreset       string `json:"tab:preset,omitempty"`
-	TabConfirmClose bool   `json:"tab:confirmclose,omitempty"`
-	TabBackground   string `json:"tab:background,omitempty"`
+	TabPreset              string `json:"tab:preset,omitempty"`
+	TabConfirmClose        bool   `json:"tab:confirmclose,omitempty"`
+	TabProtectRunningTasks *bool  `json:"tab:protectrunningtasks,omitempty"`
+	TabBackground          string `json:"tab:background,omitempty"`
 
 	WidgetClear    bool  `json:"widget:*,omitempty"`
 	WidgetShowHelp *bool `json:"widget:showhelp,omitempty"`
 
 	WindowClear                         bool     `json:"window:*,omitempty"`
+	WindowTheme                         string   `json:"window:theme,omitempty" jsonschema:"enum=system,enum=dark,enum=light"`
 	WindowFullscreenOnLaunch            bool     `json:"window:fullscreenonlaunch,omitempty"`
 	WindowTransparent                   bool     `json:"window:transparent,omitempty"`
 	WindowBlur                          bool     `json:"window:blur,omitempty"`

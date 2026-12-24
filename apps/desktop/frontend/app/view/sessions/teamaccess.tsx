@@ -142,62 +142,115 @@ export function TeamAccess({
                 <button className={button} disabled={busy}>{ui("Create read-only invitation", "创建只读邀请")}</button>
             </form>
             {error && <p role="alert">{error}</p>}
-            {roster?.invitations?.map((inv) => (
-                <div className="flex flex-col gap-1" key={inv.id}>
-                    <label>{ui("Invitation · expires", "邀请 · 到期时间")}{new Date(inv.expires).toLocaleString()}
+            {roster?.invitations?.map((inv) => {
+                let parsedUrl: URL | null = null;
+                try {
+                    parsedUrl = new URL(inv.url);
+                } catch {
+                    parsedUrl = null;
+                }
+                const isLoopback =
+                    parsedUrl != null &&
+                    ["127.0.0.1", "localhost", "::1", "[::1]"].includes(parsedUrl.hostname.toLowerCase());
+                const tunnelCmd = parsedUrl ? buildGuestTunnelCommand(guestHost, parsedUrl.port) : null;
+                return (
+                <div className="flex flex-col gap-2 rounded border border-border bg-black/15 p-3" key={inv.id}>
+                    {isLoopback && (
+                        <div className="rounded border border-amber-400/40 bg-amber-500/10 px-2.5 py-2 text-xs text-amber-200 leading-5">
+                            <strong>{ui("Localhost or existing tunnel only (127.0.0.1): ", "仅本机或已有隧道可用（127.0.0.1）：")}</strong>
+                            {ui(
+                                "For safety, Termove never opens a public port automatically. A remote colleague CANNOT open this link directly without first forwarding port " +
+                                    (parsedUrl?.port || "") +
+                                    " over an existing SSH/VPN/Tailscale tunnel. Keep read-only access, ask them to verify reachability, and confirm their verification code verbally before admitting.",
+                                "出于安全考虑，Termove 不会自动开放公网端口。同事无法在另一台电脑直接打开此 127.0.0.1 链接，须先通过已有的 SSH、VPN 或 Tailscale 隧道转发端口 " +
+                                    (parsedUrl?.port || "") +
+                                    "，确认可达后在浏览器打开，再口头核对验证码批准只读加入。"
+                            )}
+                        </div>
+                    )}
+                    <label className="text-xs text-secondary">
+                        {ui("Invitation · expires ", "邀请链接 · 到期时间：")}
+                        {new Date(inv.expires).toLocaleString()}
                         <input
-                            className={field + " w-full"}
+                            className={field + " mt-1 w-full font-mono text-xs text-primary"}
                             readOnly
                             value={inv.url}
                             onFocus={(e) => e.currentTarget.select()}
                         />
                     </label>
-                    <button
-                        className={button}
-                        onClick={() =>
-                            navigator.clipboard
-                                .writeText(inv.url)
-                                .then(() => setReceipt(ui("Invitation copied", "邀请链接已复制")))
-                                .catch((e) => setError(String(e)))
-                        }
-                    >
-                        {ui("Copy invitation", "复制邀请")}
-                    </button>
-                    <details>
-                        <summary className={button}>{ui("How a remote guest connects", "远程访客如何连接")}</summary>
-                        <p>{ui("The guest signs in to a separate SSH account on this host and keeps this tunnel open, then opens the invitation in a browser.", "访客通过本机上独立的 SSH 账号建立隧道，保持隧道开启，再用浏览器打开邀请。")}</p>
-                        <label>
-                            {ui("Guest SSH account and host", "访客的 SSH 账号和主机")}
+                    <div className="flex flex-wrap gap-3 text-xs">
+                        <button
+                            type="button"
+                            className={button}
+                            onClick={() =>
+                                navigator.clipboard
+                                    .writeText(inv.url)
+                                    .then(() => setReceipt(ui("Invitation link copied", "邀请链接已复制")))
+                                    .catch((e) => setError(String(e)))
+                            }
+                        >
+                            {ui("Copy invitation link", "复制邀请链接")}
+                        </button>
+                        {tunnelCmd && (
+                            <button
+                                type="button"
+                                className={button}
+                                onClick={() => {
+                                    const bundle = ui(
+                                        `1) Start SSH port forward (uses your existing SSH access to the host):\n${tunnelCmd}\n2) Optional reachability check (new terminal, expect 200):\ncurl -fsS -o /dev/null -w "%{http_code}\\n" ${inv.url}\n3) Open in browser:\n${inv.url}\n4) Share the verification code verbally for read-only approval.`,
+                                        `1) 先开启 SSH 端口转发（使用已有主机 SSH 通道即可，无需共享我的登录账号）：\n${tunnelCmd}\n2) 可选可达性检查（新终端运行，正常返回 200）：\ncurl -fsS -o /dev/null -w "%{http_code}\\n" ${inv.url}\n3) 在浏览器打开：\n${inv.url}\n4) 将页面核对码口头告知主机所有者以批准只读查看。`
+                                    );
+                                    void navigator.clipboard
+                                        .writeText(bundle)
+                                        .then(() => setReceipt(ui("Tunnel + invitation steps copied", "隧道命令与邀请步骤已复制")))
+                                        .catch((e) => setError(String(e)));
+                                }}
+                            >
+                                {ui("Copy guest steps (tunnel + link)", "复制完整访客指引（隧道 + 链接）")}
+                            </button>
+                        )}
+                    </div>
+                    <details open={isLoopback} className="rounded border border-border/70 bg-black/10 p-2.5 text-xs">
+                        <summary className={button}>{ui("How a remote guest connects (SSH port forward & reachability check)", "远程访客连接步骤（SSH 端口转发与可达性核验）")}</summary>
+                        <p className="mt-1.5 text-secondary">
+                            {ui(
+                                "If the guest already has an SSH account or private tunnel to this host, no new OS user is needed. Enter their SSH user and reachable host (e.g. Tailscale or LAN address) to generate the port-forward command; keep it running, then open the loopback link above in their browser.",
+                                "若访客已有访问本机的 SSH 账号或既有私有隧道，无需新建系统账号。填写访客的 SSH 账号与可达主机地址（如 Tailscale 或局域网地址）即可生成转发命令；保持隧道开启并确认页面可达后，再在浏览器打开上方链接。"
+                            )}
+                        </p>
+                        <label className="mt-2 flex flex-wrap items-center gap-2">
+                            <span>{ui("Guest SSH account and host", "访客的 SSH 账号和主机")}</span>
                             <input
-                                className={field + " ml-2"}
+                                className={field + " flex-1 min-w-[200px] font-mono"}
                                 value={guestHost}
                                 placeholder="guest@host.example[:2222]"
                                 onChange={(e) => setGuestHost(e.target.value)}
                             />
                         </label>
-                        {(() => {
-                            const tunnelCmd = buildGuestTunnelCommand(guestHost, new URL(inv.url).port);
-                            if (!tunnelCmd) return null;
-                            return (
-                                <>
-                                    <code className="select-text break-all">{tunnelCmd}</code>
-                                    <button
-                                        className={button}
-                                        onClick={() => {
-                                            void navigator.clipboard
-                                                .writeText(tunnelCmd)
-                                                .then(() => setReceipt(ui("Tunnel command copied", "隧道命令已复制")))
-                                                .catch((e) => setError(String(e)));
-                                        }}
-                                    >
-                                        {ui("Copy tunnel command", "复制隧道命令")}
-                                    </button>
-                                </>
-                            );
-                        })()}
+                        {tunnelCmd && (
+                            <div className="mt-2 flex flex-col gap-1.5">
+                                <code className="select-text break-all rounded bg-black/30 p-2 font-mono">{tunnelCmd}</code>
+                                <div className="text-secondary">
+                                    {ui("Reachability check after opening tunnel (expect 200):", "开启隧道后可用以下命令检查可达性（正常返回 200）：")}{" "}
+                                    <code className="select-text font-mono text-primary">curl -fsS -o /dev/null -w &quot;%{"{http_code}"}\n&quot; {inv.url}</code>
+                                </div>
+                                <button
+                                    type="button"
+                                    className={button + " self-start"}
+                                    onClick={() => {
+                                        void navigator.clipboard
+                                            .writeText(tunnelCmd)
+                                            .then(() => setReceipt(ui("Tunnel command copied", "隧道命令已复制")))
+                                            .catch((e) => setError(String(e)));
+                                    }}
+                                >
+                                    {ui("Copy tunnel command", "复制隧道命令")}
+                                </button>
+                            </div>
+                        )}
                     </details>
                     {inv.closed ? (
-                        <p>
+                        <p className="text-xs text-secondary">
                             {ui(
                                 "Closed to new applications. Admitted members keep their current role.",
                                 "已停止接受新申请，已批准成员保留当前权限。"
@@ -205,7 +258,8 @@ export function TeamAccess({
                         </p>
                     ) : (
                         <button
-                            className={button}
+                            type="button"
+                            className={button + " self-start text-xs"}
                             disabled={busy}
                             onClick={() =>
                                 setConfirm({
@@ -221,7 +275,8 @@ export function TeamAccess({
                         </button>
                     )}
                     <button
-                        className={button + " self-start"}
+                        type="button"
+                        className={button + " self-start text-xs"}
                         disabled={busy}
                         onClick={() =>
                             setConfirm({
@@ -236,7 +291,8 @@ export function TeamAccess({
                         {ui("Revoke invitation", "撤销邀请")}
                     </button>
                 </div>
-            ))}
+                );
+            })}
             <h4>{ui("Members", "成员")}</h4>
             <p role="status">{receipt}</p>
             {roster && !roster.members?.length && <p>{ui("Waiting for requests. This list updates automatically.", "正在等待申请。此列表自动更新。")}</p>}

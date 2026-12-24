@@ -68,6 +68,7 @@ contextBridge.exposeInMainWorld("api", {
     setActiveTab: (tabId) => ipcRenderer.send("set-active-tab", tabId),
     createTab: () => ipcRenderer.send("create-tab"),
     closeTab: (workspaceId, tabId, confirmClose) => ipcRenderer.invoke("close-tab", workspaceId, tabId, confirmClose),
+    confirmCloseBlock: (blockId) => ipcRenderer.invoke("confirm-close-block", blockId),
     setWindowInitStatus: (status) => ipcRenderer.send("set-window-init-status", status),
     onTermoveInit: (callback) => ipcRenderer.on("wave-init", (_event, initOpts) => callback(initOpts)),
     onTabClosed: (callback) => ipcRenderer.on("wave-tab-closed", (_event, tabId) => callback(tabId)),

@@ -57,6 +57,16 @@ func Command(report func(string, bool)) *cobra.Command {
 	attach.Flags().BoolVar(&takeover, "takeover", false, "explicitly transfer control from another device")
 	attach.Flags().StringVar(&device, "device", "Termove", "device label")
 	history := &cobra.Command{Use: "history <id>", Args: cobra.ExactArgs(1), Short: "Show bounded recent output", RunE: func(cmd *cobra.Command, args []string) error { return sessionHistory(cmd.Context(), args[0]) }}
+	endCmd := &cobra.Command{Use: "end <id>", Args: cobra.ExactArgs(1), Short: "Terminate a persistent session by ID", RunE: func(cmd *cobra.Command, args []string) error {
+		if _, err := uuid.Parse(args[0]); err != nil {
+			return fmt.Errorf("invalid session ID")
+		}
+		info, err := sessionhost.OwnerTask(cmd.Context(), args[0], "end")
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(os.Stdout).Encode(info)
+	}}
 	preview := &cobra.Command{Use: "preview <id>", Args: cobra.ExactArgs(1), Short: "Preview a task before taking control", RunE: func(cmd *cobra.Command, args []string) error {
 		info, err := sessionhost.Inspect(cmd.Context(), args[0])
 		if err != nil {
@@ -96,7 +106,7 @@ func Command(report func(string, bool)) *cobra.Command {
 	serve.Flags().StringVar(&serveID, "id", "", "session ID")
 	serve.Flags().StringVar(&serveName, "name", "Shell", "session name")
 	serve.Flags().StringVar(&serveCwd, "cwd", "", "working directory")
-	for _, command := range []*cobra.Command{list, newCmd, attach, history, menu} {
+	for _, command := range []*cobra.Command{list, newCmd, attach, history, endCmd, menu} {
 		run, activity := command.RunE, "session:"+command.Name()
 		command.RunE = func(cmd *cobra.Command, args []string) (err error) {
 			// No GUI RPC is initialized here: plain SSH sessions remain independent
@@ -105,7 +115,7 @@ func Command(report func(string, bool)) *cobra.Command {
 			return run(cmd, args)
 		}
 	}
-	group.AddCommand(list, newCmd, attach, history, preview, menu, serve)
+	group.AddCommand(list, newCmd, attach, history, endCmd, preview, menu, serve)
 	group.AddCommand(gitCommand(), filesCommand(), relayCommand(), teamCommand(), devicesCommand())
 	return group
 }

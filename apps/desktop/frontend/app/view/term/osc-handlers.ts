@@ -4,6 +4,7 @@
 import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import {
+    atoms,
     getApi,
     getBlockMetaKeyAtom,
     getBlockTermDurableAtom,
@@ -109,6 +110,7 @@ function handleShellIntegrationCommandStart(
     const isWsl = isWslConnName(connName);
     const isDurable = globalStore.get(getBlockTermDurableAtom(blockId)) ?? false;
     getApi().incrementTermCommands({ isRemote, isWsl, isDurable });
+    const persistOutput = globalStore.get(getOverrideConfigAtom(blockId, "term:persistoutput")) ?? true;
     if (cmd.data.cmd64) {
         const decodedLen = Math.ceil(cmd.data.cmd64.length * 0.75);
         if (decodedLen > 8192) {
@@ -117,8 +119,8 @@ function handleShellIntegrationCommandStart(
         } else {
             try {
                 const decodedCmd = base64ToString(cmd.data.cmd64);
-                rtInfo["shell:lastcmd"] = decodedCmd;
-                globalStore.set(termWrap.lastCommandAtom, decodedCmd);
+                rtInfo["shell:lastcmd"] = persistOutput ? decodedCmd : null;
+                globalStore.set(termWrap.lastCommandAtom, persistOutput ? decodedCmd : null);
                 const isCC = isClaudeCodeCommand(decodedCmd);
                 globalStore.set(termWrap.claudeCodeActiveAtom, isCC);
                 checkCommandForTelemetry(decodedCmd);
@@ -135,7 +137,9 @@ function handleShellIntegrationCommandStart(
         globalStore.set(termWrap.claudeCodeActiveAtom, false);
     }
     rtInfo["shell:lastcmdexitcode"] = null;
-    commandStarted(termWrap.terminal, rtInfo["shell:lastcmd"], connName, globalStore.get(getBlockMetaKeyAtom(blockId, "cmd:cwd")));
+    if (persistOutput) {
+        commandStarted(termWrap.terminal, rtInfo["shell:lastcmd"], connName, globalStore.get(getBlockMetaKeyAtom(blockId, "cmd:cwd")));
+    }
 }
 
 // for xterm OSC handlers, we return true always because we "own" the OSC number.
@@ -144,11 +148,19 @@ export function handleOsc52Command(data: string, blockId: string, loaded: boolea
     if (!loaded) {
         return true;
     }
-    const osc52Mode = globalStore.get(getOverrideConfigAtom(blockId, "term:osc52")) ?? "always";
-    if (osc52Mode === "focus") {
+    const osc52Mode = globalStore.get(getOverrideConfigAtom(blockId, "term:osc52")) ?? "focus";
+    if (osc52Mode === "off") {
+        console.log("OSC 52: rejected, disabled by term:osc52=off");
+        return true;
+    }
+    if (osc52Mode !== "always") {
         const isBlockFocused = termWrap.nodeModel ? globalStore.get(termWrap.nodeModel.isFocused) : false;
-        if (!document.hasFocus() || !isBlockFocused) {
-            console.log("OSC 52: rejected, window or block not focused");
+        const activeTabId = globalStore.get(atoms.staticTabId);
+        const isActiveTab = !activeTabId || !termWrap.tabId || activeTabId === termWrap.tabId;
+        const isModalOpen = Boolean(globalStore.get(atoms.modalOpen));
+        const isDocumentVisible = typeof document !== "undefined" && !document.hidden && document.hasFocus();
+        if (!isDocumentVisible || !isActiveTab || !isBlockFocused || isModalOpen) {
+            console.log("OSC 52: rejected, window, tab, or block not focused");
             return true;
         }
     }
@@ -347,8 +359,11 @@ export function handleOsc16162Command(data: string, blockId: string, loaded: boo
                 rtInfo["shell:comp"] = cmd.data.comp;
             }
             break;
-        case "D":
-            commandEnded(terminal, cmd.data.exitcode, cmd.data.result);
+        case "D": {
+            const persistOutput = globalStore.get(getOverrideConfigAtom(blockId, "term:persistoutput")) ?? true;
+            if (persistOutput) {
+                commandEnded(terminal, cmd.data.exitcode, cmd.data.result);
+            }
             globalStore.set(termWrap.claudeCodeActiveAtom, false);
             if (cmd.data.exitcode != null) {
                 rtInfo["shell:lastcmdexitcode"] = cmd.data.exitcode;
@@ -356,6 +371,7 @@ export function handleOsc16162Command(data: string, blockId: string, loaded: boo
                 rtInfo["shell:lastcmdexitcode"] = null;
             }
             break;
+        }
         case "I":
             if (cmd.data.inputempty != null) {
                 rtInfo["shell:inputempty"] = cmd.data.inputempty;

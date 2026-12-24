@@ -22,6 +22,38 @@ const CodexPermissionRank: Record<CodexPermissionMode, number> = {
     "full-access": 2,
 };
 
+export type CodexErrorKind = "not-installed" | "workspace" | "auth" | "permission" | "unknown";
+
+export function classifyCodexConnectionError(rawErr: string): CodexErrorKind {
+    const trimmed = (rawErr || "").trim();
+    if (!trimmed) {
+        return "unknown";
+    }
+    const lower = trimmed.toLowerCase();
+    // Only diagnose "Codex CLI not installed" when the error explicitly points to a missing codex executable
+    // or matches the exact backend error from emain/codex-panel.ts. Never treat arbitrary ENOENT lines mentioning
+    // "codex" (such as ~/.codex/config.toml or workspace directory ENOENT) as missing CLI.
+    const isExactBackendNotInstalled =
+        /install codex cli and make it available on path|请先安装\s*codex\s*cli\s*并将其加入系统\s*path/i.test(trimmed);
+    const isExplicitCodexMissing =
+        /(?:spawn\s+(?:["'][^"'\n]*[\\/])?codex(?:\.exe)?["']?\s+enoent|\bcodex(?:\.exe)?\s*:\s*command not found|['"`]?codex(?:\.exe)?['"`]?\s+is not recognized as an internal|\bcodex(?:\.exe)?\s+(?:cli\s+)?not found on path)/i.test(
+            trimmed
+        );
+    if (isExactBackendNotInstalled || isExplicitCodexMissing) {
+        return "not-installed";
+    }
+    if (/workspace|route|directory|cwd|chdir|not inside|trust|project root|routing/i.test(lower)) {
+        return "workspace";
+    }
+    if (/auth|login|sign in|401|403|unauthorized|token|credential|account|登录|认证/i.test(lower)) {
+        return "auth";
+    }
+    if (/eacces|eperm|permission denied|access denied|权限/i.test(lower)) {
+        return "permission";
+    }
+    return "unknown";
+}
+
 function shortFolderLabel(dir?: string): string {
     if (!dir) return "~";
     const normalized = dir.replace(/[\\/]+$/, "");
@@ -476,6 +508,55 @@ export function CodexPanel({ directory, back }: { directory?: string; back: () =
     }
 
     if (!state?.connected) {
+        const rawErr = (error || state?.error || "").trim();
+        const errKind = classifyCodexConnectionError(rawErr);
+        const isNotInstalled = errKind === "not-installed";
+        const isWorkspaceError = errKind === "workspace";
+        const isAuthError = errKind === "auth";
+        const isPermissionError = errKind === "permission";
+
+        const titleText = isNotInstalled
+            ? t("Codex CLI not found", "未检测到 Codex CLI")
+            : isWorkspaceError
+              ? t("Workspace connection failed", "工作区路由或目录连接失败")
+              : isAuthError
+                ? t("Codex sign-in required", "Codex 账号未登录或认证失效")
+                : isPermissionError
+                  ? t("Permission denied starting Codex", "启动 Codex 时权限不足")
+                  : rawErr
+                    ? t("Unable to connect to local Codex", "无法连接到本机 Codex 服务")
+                    : t("Codex connection status unknown", "Codex 连接状态未知");
+
+        const bodyText = isNotInstalled
+            ? t(
+                  "Install the Codex CLI on this computer and make sure it is on PATH, then reconnect. Codex runs locally with your own signed-in account.",
+                  "未在系统 PATH 中找到 Codex CLI 可执行文件。请先安装 Codex CLI 并重新连接，Codex 使用你自己的本机登录账号。"
+              )
+            : isWorkspaceError
+              ? t(
+                    "Codex CLI is installed, but connecting it to the current workspace failed. Open a valid local folder or retry connecting.",
+                    "已检测到本机环境，但当前工作区路由或目录初始化失败（与是否安装 Codex CLI 无关）。请检查当前目录并重试连接。"
+                )
+              : isAuthError
+                ? t(
+                      "Codex CLI is installed, but your session is not signed in or authentication expired. Sign in to Codex locally and reconnect.",
+                      "已检测到 Codex CLI，但当前环境尚未登录或登录态已过期。请在本机完成 Codex 登录后重新连接。"
+                  )
+                : isPermissionError
+                  ? t(
+                        "Termove could not launch Codex due to filesystem or execution permissions. Check permissions on the Codex executable and workspace folder.",
+                        "因系统权限限制未能启动 Codex，请检查 Codex 可执行文件与当前目录的访问权限。"
+                    )
+                  : rawErr
+                    ? t(
+                          "Codex CLI could not finish connecting. Check the technical details below, verify your local Codex status, and retry.",
+                          "与本机 Codex 建立连接时发生故障（并非未安装 CLI）。可展开下方技术详情排查后重试。"
+                      )
+                    : t(
+                          "No error details were reported yet. Click Connect to check local Codex availability or start a session.",
+                          "尚未收到详细连接状态或错误信息。请点击「重新连接」检测本机 Codex 服务。"
+                      );
+
         return (
             <section
                 ref={sectionRef}
@@ -484,26 +565,24 @@ export function CodexPanel({ directory, back }: { directory?: string; back: () =
                 className="flex min-h-0 flex-1 flex-col items-center justify-center gap-4 overflow-y-auto p-6 text-center"
             >
                 <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/12 bg-white/[0.05] text-secondary">
-                    <i className="fa fa-terminal text-lg" aria-hidden="true" />
+                    <i className={isNotInstalled ? "fa fa-terminal text-lg" : "fa fa-circle-exclamation text-lg text-amber-400"} aria-hidden="true" />
                 </div>
-                <div className="max-w-[260px] space-y-1.5">
-                    <h3 className="text-sm font-semibold text-primary">
-                        {t("Codex CLI not connected", "未检测到 Codex CLI")}
-                    </h3>
-                    <p className="text-xs leading-5 text-secondary">
-                        {t(
-                            "Install the Codex CLI on this computer, then reconnect. Codex runs locally with your own signed-in account.",
-                            "请先在此电脑安装 Codex CLI 并重新连接。Codex 在本机运行，使用你自己登录的账号。"
-                        )}
-                    </p>
+                <div className="max-w-[280px] space-y-1.5">
+                    <h3 className="text-sm font-semibold text-primary">{titleText}</h3>
+                    <p className="text-xs leading-5 text-secondary">{bodyText}</p>
                 </div>
-                {(error || state?.error) && (
-                    <div
+                {rawErr && (
+                    <details
                         role="alert"
-                        className="w-full max-w-[280px] rounded-lg border border-red-500/30 bg-red-950/40 px-3 py-2 text-left text-xs text-red-300 break-words"
+                        className="w-full max-w-[300px] rounded-lg border border-red-500/30 bg-red-950/35 px-3 py-2 text-left text-xs text-red-200"
                     >
-                        {error || state?.error}
-                    </div>
+                        <summary className="cursor-pointer font-medium text-red-300">
+                            {t("Technical details", "查看技术详情")}
+                        </summary>
+                        <pre className="mt-1.5 max-h-32 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] text-red-200/90">
+                            {rawErr}
+                        </pre>
+                    </details>
                 )}
                 <div className="flex w-full max-w-[260px] flex-col gap-2">
                     <button
@@ -514,17 +593,21 @@ export function CodexPanel({ directory, back }: { directory?: string; back: () =
                         className="flex w-full items-center justify-center gap-2 rounded-lg bg-accent/80 px-3 py-2 text-xs font-semibold text-black hover:bg-accent transition-colors cursor-pointer disabled:opacity-50"
                     >
                         {pending && <i className="fa fa-spinner fa-spin" aria-hidden="true" />}
-                        <span>{t("Check for Codex and reconnect", "检测 Codex 并重新连接")}</span>
+                        <span>{t("Reconnect to Codex", "重新连接 Codex")}</span>
                     </button>
                     <div className="flex items-center justify-center gap-3 pt-1 text-xs">
-                        <button
-                            type="button"
-                            onClick={() => getApi().openExternal("https://developers.openai.com/codex/cli/")}
-                            className="text-accent hover:underline cursor-pointer"
-                        >
-                            {t("Install Codex CLI", "安装 Codex CLI")}
-                        </button>
-                        <span className="text-muted opacity-40">·</span>
+                        {isNotInstalled && (
+                            <>
+                                <button
+                                    type="button"
+                                    onClick={() => getApi().openExternal("https://developers.openai.com/codex/cli/")}
+                                    className="text-accent hover:underline cursor-pointer"
+                                >
+                                    {t("Install Codex CLI", "安装 Codex CLI")}
+                                </button>
+                                <span className="text-muted opacity-40">·</span>
+                            </>
+                        )}
                         <button
                             type="button"
                             onClick={back}

@@ -28,7 +28,9 @@ export type TabBarEnv = TermoveEnvSubset<{
         updaterStatusAtom: TermoveEnv["atoms"]["updaterStatusAtom"];
     };
     wos: TermoveEnv["wos"];
-    getSettingsKeyAtom: SettingsKeyAtomFnType<"app:hideaibutton" | "app:tabbar" | "tab:confirmclose" | "window:showmenubar">;
+    getSettingsKeyAtom: SettingsKeyAtomFnType<
+        "app:hideaibutton" | "app:tabbar" | "app:shortcutscheme" | "tab:confirmclose" | "window:showmenubar"
+    >;
     showContextMenu: TermoveEnv["showContextMenu"];
     mockSetTermoveObj: TermoveEnv["mockSetTermoveObj"];
     isWindows: TermoveEnv["isWindows"];

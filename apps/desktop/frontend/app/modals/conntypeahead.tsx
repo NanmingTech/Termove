@@ -1,7 +1,9 @@
 // Copyright 2025, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { BlockModel } from "@/app/block/block-model";
 import { computeConnColorNum } from "@/app/block/blockutil";
+import { translateBackendConnError } from "@/app/block/connstatusoverlay";
 import { TypeAheadModal } from "@/app/modals/typeaheadmodal";
 import { ConnectionsModel } from "@/app/store/connections-model";
 import {
@@ -13,7 +15,7 @@ import {
     WOS,
 } from "@/app/store/global";
 import { globalRefocusWithTimeout } from "@/app/store/keymodel";
-import { uiText, useUiText } from "@/app/store/ui-language";
+import { uiText, useIsUiChinese, useUiText } from "@/app/store/ui-language";
 import { RpcApi } from "@/app/store/wshclientapi";
 import { TabRpcClient } from "@/app/store/wshrpcutil";
 import { NodeModel } from "@/layout/index";
@@ -307,15 +309,15 @@ const ChangeConnectionBlockModal = React.memo(
         blockId: string;
         viewModel: ViewModel;
         blockRef: React.RefObject<HTMLDivElement>;
-        connBtnRef: React.RefObject<HTMLDivElement>;
+        connBtnRef: React.RefObject<HTMLElement>;
         changeConnModalAtom: jotai.PrimitiveAtom<boolean>;
         nodeModel: NodeModel;
     }) => {
         const t = useUiText();
+        const isChinese = useIsUiChinese();
         const [connSelected, setConnSelected] = React.useState("");
         const changeConnModalOpen = jotai.useAtomValue(changeConnModalAtom);
         const [blockData] = WOS.useTermoveObjectValue<Block>(WOS.makeORef("block", blockId));
-        const isNodeFocused = jotai.useAtomValue(nodeModel.isFocused);
         const connection = blockData?.meta?.connection;
         const connStatusAtom = getConnStatusAtom(connection);
         const connStatus = jotai.useAtomValue(connStatusAtom);
@@ -366,8 +368,39 @@ const ChangeConnectionBlockModal = React.memo(
             return Array.from(new Set([...configKeys, ...connList]));
         }, [fullConfig?.connections, connList]);
 
+        React.useEffect(() => {
+            BlockModel.getInstance().setBlockInputLocked(blockId, changeConnModalOpen);
+            return () => {
+                BlockModel.getInstance().setBlockInputLocked(blockId, false);
+            };
+        }, [blockId, changeConnModalOpen]);
+
+        const currentHostLabel = React.useMemo(() => {
+            if (util.isLocalConnName(connection)) {
+                if (connection === "local:gitbash") {
+                    return "Git Bash";
+                }
+                return localName ? `${t("Local", "本机")} (${localName})` : t("Local", "本机");
+            }
+            return formatSshConnectionLabel(connection, fullConfig?.connections?.[connection]);
+        }, [connection, localName, fullConfig?.connections, t]);
+
         const changeConnection = React.useCallback(
             async (connName: string) => {
+                const targetLabel = util.isLocalConnName(connName)
+                    ? connName === "local:gitbash"
+                        ? "Git Bash"
+                        : localName || t("Local", "本机")
+                    : connName;
+                if (!util.isLocalConnName(connName) && connName !== (blockData?.meta?.connection ?? "")) {
+                    BlockModel.getInstance().setBlockConnSwitchState(blockId, {
+                        blockId,
+                        targetConn: connName,
+                        currentHostLabel,
+                        status: "connecting",
+                        updatedAt: Date.now(),
+                    });
+                }
                 try {
                     await changeBlockConnection({
                         rpc: RpcApi,
@@ -377,11 +410,27 @@ const ChangeConnectionBlockModal = React.memo(
                         blockMeta: blockData?.meta,
                         connName,
                     });
+                    BlockModel.getInstance().setBlockConnSwitchState(blockId, null);
                 } catch (e) {
+                    const rawMessage = e instanceof Error ? e.message : String(e ?? "");
+                    const friendlyError = translateBackendConnError(rawMessage, isChinese) || rawMessage;
+                    BlockModel.getInstance().setBlockConnSwitchState(blockId, {
+                        blockId,
+                        targetConn: targetLabel,
+                        currentHostLabel,
+                        status: "error",
+                        error:
+                            friendlyError ||
+                            t(
+                                "Connection failed. Check host, port, network, and credentials.",
+                                "连接失败，请检查主机地址、端口、网络与凭据。"
+                            ),
+                        updatedAt: Date.now(),
+                    });
                     console.log("error connecting", blockId, connName, e);
                 }
             },
-            [blockId, blockData]
+            [blockId, blockData, currentHostLabel, isChinese, localName, t]
         );
 
         const reconnectSuggestionItem = getReconnectItem(connStatus, connSelected, blockId, changeConnModalAtom);
@@ -492,7 +541,7 @@ const ChangeConnectionBlockModal = React.memo(
                     globalRefocusWithTimeout(10);
                 }}
                 selectIndex={rowIndex}
-                autoFocus={isNodeFocused}
+                autoFocus={true}
                 onKeyDown={(e) => keyutil.keydownWrapper(handleTypeAheadKeyDown)(e)}
                 onChange={(current: string) => setConnSelected(current)}
                 value={connSelected}

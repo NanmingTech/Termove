@@ -158,3 +158,40 @@
     --button-yellow-bg: #c4a000;
     --button-yellow-hover-bg: #fce94f;
 }
+
+:root[data-theme="light"] {
+    color-scheme: light;
+    --main-text-color: #1a1f24;
+    --secondary-text-color: #4b5563;
+    --grey-text-color: #6b7280;
+    --main-bg-color: #f4f6f8;
+    --border-color: rgba(15, 23, 42, 0.16);
+    --accent-color: #2e8b25;
+    --panel-bg-color: rgba(255, 255, 255, 0.92);
+    --highlight-bg-color: rgba(15, 23, 42, 0.08);
+    --hover-bg-color: rgba(15, 23, 42, 0.06);
+    --block-bg-color: rgba(255, 255, 255, 0.96);
+    --block-bg-solid-color: #ffffff;
+    --keybinding-color: #1f2937;
+    --keybinding-bg-color: #e5e7eb;
+    --keybinding-border-color: #cbd5e1;
+    --scrollbar-thumb-color: rgba(15, 23, 42, 0.22);
+    --scrollbar-thumb-hover-color: rgba(15, 23, 42, 0.42);
+    --scrollbar-thumb-active-color: rgba(15, 23, 42, 0.56);
+    --modal-bg-color: #ffffff;
+    --modal-header-bottom-border-color: rgba(15, 23, 42, 0.14);
+    --modal-border-color: rgba(15, 23, 42, 0.16);
+    --modal-shadow-color: rgba(15, 23, 42, 0.24);
+    --link-color: #1f7a18;
+    --form-element-border-color: rgba(15, 23, 42, 0.2);
+    --form-element-bg-color: #ffffff;
+    --form-element-text-color: #1a1f24;
+    --form-element-primary-text-color: #1a1f24;
+    --form-element-secondary-color: rgba(15, 23, 42, 0.12);
+    --conn-status-overlay-bg-color: rgba(234, 179, 8, 0.16);
+    --button-text-color: #ffffff;
+    --button-grey-bg: rgba(15, 23, 42, 0.05);
+    --button-grey-hover-bg: rgba(15, 23, 42, 0.1);
+    --button-grey-border-color: rgba(15, 23, 42, 0.16);
+    --button-grey-outlined-color: rgba(15, 23, 42, 0.65);
+}

@@ -19,7 +19,7 @@ interface ConnectionButtonProps {
 }
 
 export const ConnectionButton = React.memo(
-    React.forwardRef<HTMLDivElement, ConnectionButtonProps>(
+    React.forwardRef<HTMLElement, ConnectionButtonProps>(
         ({ connection, changeConnModalAtom, isTerminalBlock }: ConnectionButtonProps, ref) => {
             const t = useUiText();
             const waveEnv = useTermoveEnv<BlockEnv>();
@@ -118,9 +118,13 @@ export const ConnectionButton = React.memo(
 
             return (
                 <>
-                    <div
-                        ref={ref}
-                        className="group flex items-center flex-nowrap overflow-hidden text-ellipsis min-w-0 font-normal text-primary rounded-sm hover:bg-highlightbg cursor-pointer"
+                    <button
+                        ref={ref as React.Ref<HTMLButtonElement>}
+                        type="button"
+                        data-testid="connection-button"
+                        aria-label={titleText ?? t("Switch connection", "切换连接")}
+                        aria-haspopup="dialog"
+                        className="group flex items-center flex-nowrap overflow-hidden text-ellipsis min-w-0 font-normal text-primary rounded-sm bg-transparent border-0 p-0 hover:bg-highlightbg focus-visible:outline focus-visible:outline-1 focus-visible:outline-accent cursor-pointer"
                         onClick={clickHandler}
                         title={titleText}
                     >
@@ -140,18 +144,18 @@ export const ConnectionButton = React.memo(
                             />
                         </span>
                         {connDisplayName ? (
-                            <div
+                            <span
                                 className={util.cn(
                                     "flex-[1_2_auto] overflow-hidden pr-1 ellipsis",
                                     extraDisplayNameClassName
                                 )}
                             >
                                 {connDisplayName}
-                            </div>
+                            </span>
                         ) : isLocal ? null : (
-                            <div className="flex-[1_2_auto] overflow-hidden pr-1 ellipsis">{remoteDisplayLabel}</div>
+                            <span className="flex-[1_2_auto] overflow-hidden pr-1 ellipsis">{remoteDisplayLabel}</span>
                         )}
-                    </div>
+                    </button>
                     {showNoWshButton && (
                         <IconButton
                             decl={{

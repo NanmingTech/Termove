@@ -93,10 +93,17 @@ class WorkspaceLayoutModel {
     getPanelLimits(width: number, showTabs: boolean, showAI: boolean) {
         const percent = (px: number) => (px / width) * 100;
         const maxTabs = showTabs ? Math.min(25, percent(VTabBar_MaxWidth)) : 0;
-        const maxAI = showAI ? Math.min(AIPanel_MaxWidthRatio * 100, 80 - maxTabs) : 0;
+        // On compact viewports (e.g. 1280x720), keep the main workspace dominant (>= 60%) so
+        // terminals and Remote Ops panels remain readable and never clip behind the AI drawer.
+        const compactViewport = width <= 1360;
+        const effectiveMinAI = compactViewport ? 250 : AIPanel_MinWidth;
+        const effectiveMaxAIRatio = compactViewport ? 0.36 : AIPanel_MaxWidthRatio;
+        const maxAI = showAI ? Math.min(effectiveMaxAIRatio * 100, 75 - maxTabs) : 0;
         return {
-            minTabs: Math.min(percent(VTabBar_MinWidth), maxTabs), maxTabs,
-            minAI: Math.min(percent(AIPanel_MinWidth), maxAI), maxAI,
+            minTabs: Math.min(percent(VTabBar_MinWidth), maxTabs),
+            maxTabs,
+            minAI: Math.min(percent(effectiveMinAI), maxAI),
+            maxAI,
         };
     }
 
@@ -104,10 +111,12 @@ class WorkspaceLayoutModel {
         const limits = this.getPanelLimits(width, showTabs, showAI);
         const activeLayoutModel = getLayoutModelForStaticTab();
         const openLeafCount = activeLayoutModel ? globalStore.get(activeLayoutModel.numLeafs) : 0;
-        const autoAIWidth =
-            openLeafCount >= 3
-                ? Math.min(360, Math.max(AIPanel_DefaultWidth, width * 0.25))
-                : Math.max(AIPanel_DefaultWidth, width * AIPanel_DefaultWidthRatio);
+        const compactViewport = width <= 1360;
+        const autoAIWidth = compactViewport
+            ? Math.min(340, Math.max(260, width * 0.28))
+            : openLeafCount >= 3
+              ? Math.min(360, Math.max(AIPanel_DefaultWidth, width * 0.25))
+              : Math.max(AIPanel_DefaultWidth, width * AIPanel_DefaultWidthRatio);
         const desiredAI = this.aiPanelWidth ?? autoAIWidth;
         const tabs = Math.min(limits.maxTabs, Math.max(limits.minTabs, (this.vtabWidth / width) * 100));
         const ai = Math.min(limits.maxAI, Math.max(limits.minAI, (desiredAI / width) * 100));

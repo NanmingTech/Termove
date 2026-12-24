@@ -14,28 +14,38 @@ import { getAllTermoveWindows, getFirstWorkspaceShownMs } from "./emain-window";
 
 const run = promisify(execFile);
 
-async function serverRssKiB(pid: number) {
-    if (!Number.isSafeInteger(pid) || pid <= 0) return null;
+async function serverMemoryKiB(pid: number): Promise<{ rssKiB: number | null; privateKiB: number | null }> {
+    if (!Number.isSafeInteger(pid) || pid <= 0) return { rssKiB: null, privateKiB: null };
+    let rssKiB: number | null = null;
+    let privateKiB: number | null = null;
     try {
         const endpoint = getWebServerEndpoint();
         if (endpoint) {
-            const url = endpoint.startsWith("http://") || endpoint.startsWith("https://")
-                ? `${endpoint}/wave/diagnostics-rss`
-                : `http://${endpoint}/wave/diagnostics-rss`;
+            const url =
+                endpoint.startsWith("http://") || endpoint.startsWith("https://")
+                    ? `${endpoint}/wave/diagnostics-rss`
+                    : `http://${endpoint}/wave/diagnostics-rss`;
             const res = await fetch(url, {
                 headers: { "X-AuthKey": AuthKey },
                 signal: AbortSignal.timeout(1500),
             });
             if (res.ok) {
-                const payload = (await res.json()) as { rssKiB?: number };
+                const payload = (await res.json()) as { rssKiB?: number; privateKiB?: number };
                 const rss = Number(payload?.rssKiB);
                 if (rss > 0 && Number.isFinite(rss)) {
-                    return Math.round(rss);
+                    rssKiB = Math.round(rss);
+                }
+                const priv = Number(payload?.privateKiB);
+                if (priv > 0 && Number.isFinite(priv)) {
+                    privateKiB = Math.round(priv);
                 }
             }
         }
     } catch {
         // Fall through to OS process query if HTTP endpoint is unreachable.
+    }
+    if (rssKiB != null && (privateKiB != null || process.platform !== "win32")) {
+        return { rssKiB, privateKiB };
     }
     try {
         const windows = process.platform === "win32";
@@ -43,14 +53,28 @@ async function serverRssKiB(pid: number) {
             ? path.join(process.env.SystemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
             : "/bin/ps";
         const args = windows
-            ? ["-NoProfile", "-NonInteractive", "-Command", "(Get-Process -Id " + pid + ").WorkingSet64"]
+            ? [
+                  "-NoProfile",
+                  "-NonInteractive",
+                  "-Command",
+                  `$p=Get-Process -Id ${pid}; "$($p.WorkingSet64),$($p.PrivateMemorySize64)"`,
+              ]
             : ["-o", "rss=", "-p", String(pid)];
         const { stdout } = await run(executable, args, { timeout: 4000, windowsHide: true });
-        const value = Number(stdout.trim());
-        return value > 0 && Number.isFinite(value) ? Math.round(value / (windows ? 1024 : 1)) : null;
+        if (windows) {
+            const [wsRaw, privRaw] = stdout.trim().split(",");
+            const ws = Number(wsRaw);
+            const priv = Number(privRaw);
+            if (rssKiB == null && ws > 0 && Number.isFinite(ws)) rssKiB = Math.round(ws / 1024);
+            if (privateKiB == null && priv > 0 && Number.isFinite(priv)) privateKiB = Math.round(priv / 1024);
+        } else {
+            const value = Number(stdout.trim());
+            if (rssKiB == null && value > 0 && Number.isFinite(value)) rssKiB = Math.round(value);
+        }
     } catch {
-        return null;
+        // Ignore query error and return whatever was collected.
     }
+    return { rssKiB, privateKiB };
 }
 
 export function registerDesktopDiagnostics() {
@@ -58,13 +82,19 @@ export function registerDesktopDiagnostics() {
         if (!getTermoveTabViewByWebContentsId(event.sender.id) || event.senderFrame !== event.sender.mainFrame)
             throw new Error(emainText("Open diagnostics in your workspace.", "请在工作区中打开诊断面板。"));
         const renderer = event.sender.getOSProcessId();
-        const processes = app.getAppMetrics().map((p) => ({
-            role: p.pid === renderer ? "Current renderer" : p.type,
-            pid: p.pid,
-            rssKiB: p.memory?.workingSetSize ?? null,
-        }));
+        const processes: { role: string; pid: number; rssKiB: number | null; privateKiB: number | null }[] = app
+            .getAppMetrics()
+            .map((p) => ({
+                role: p.pid === renderer ? "Current renderer" : p.type,
+                pid: p.pid,
+                rssKiB: p.memory?.workingSetSize ?? null,
+                privateKiB: typeof p.memory?.privateBytes === "number" ? p.memory.privateBytes : null,
+            }));
         const pid = getTermoveSrvProc()?.pid;
-        if (pid) processes.push({ role: "Go backend", pid, rssKiB: await serverRssKiB(pid) });
+        if (pid) {
+            const srvMem = await serverMemoryKiB(pid);
+            processes.push({ role: "Go backend", pid, rssKiB: srvMem.rssKiB, privateKiB: srvMem.privateKiB });
+        }
         return {
             version: app.getVersion(),
             platform: process.platform,

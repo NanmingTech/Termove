@@ -68,6 +68,7 @@ type ShellController struct {
 	ShellProc       *shellexec.ShellProc
 	ShellInputCh    chan *BlockInputUnion
 	PendingTermSize *waveobj.TermSize
+	PersistOutput   bool
 }
 
 const ShellInputBufferSize = 64
@@ -83,7 +84,26 @@ func MakeShellController(tabId string, blockId string, controllerType string, co
 		ProcStatus:     Status_Init,
 		RunLock:        &atomic.Bool{},
 		ShellInputCh:   make(chan *BlockInputUnion, ShellInputBufferSize),
+		PersistOutput:  true,
 	}
+}
+
+func (sc *ShellController) GetLocalPid() int {
+	var pid int
+	sc.WithLock(func() {
+		if sc.ShellProc != nil && sc.ProcStatus == Status_Running {
+			pid = sc.ShellProc.LocalPid()
+		}
+	})
+	return pid
+}
+
+func (sc *ShellController) getPersistOutput() bool {
+	var persist bool
+	sc.WithLock(func() {
+		persist = sc.PersistOutput
+	})
+	return persist
 }
 
 // Implement Controller interface methods
@@ -255,7 +275,7 @@ func (sc *ShellController) writeMutedMessageToTerminal(msg string) {
 		return
 	}
 	fullMsg := "\x1b[90m" + msg + "\x1b[0m\r\n"
-	err := HandleAppendBlockFile(sc.BlockId, wavebase.BlockFile_Term, []byte(fullMsg))
+	err := HandleAppendBlockFileWithPersistence(sc.BlockId, wavebase.BlockFile_Term, []byte(fullMsg), sc.getPersistOutput())
 	if err != nil {
 		log.Printf("error writing muted message to terminal (blockid=%s): %v", sc.BlockId, err)
 	}
@@ -413,16 +433,26 @@ func (bc *ShellController) getConnUnion(logCtx context.Context, remoteName strin
 }
 
 func (bc *ShellController) setupAndStartShellProcess(logCtx context.Context, rc *RunShellOpts, blockMeta waveobj.MetaMapType) (*shellexec.ShellProc, error) {
-	// create a circular blockfile for the output
+	persistOutput := ShouldPersistOutput(blockMeta)
+	bc.WithLock(func() {
+		bc.PersistOutput = persistOutput
+	})
 	ctx, cancelFn := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancelFn()
-	fsErr := filestore.WFS.MakeFile(ctx, bc.BlockId, wavebase.BlockFile_Term, nil, wshrpc.FileOpts{MaxSize: DefaultTermMaxFileSize, Circular: true})
-	if fsErr != nil && fsErr != fs.ErrExist {
-		return nil, fmt.Errorf("error creating blockfile: %w", fsErr)
-	}
-	if fsErr == fs.ErrExist {
-		// reset the terminal state
-		bc.resetTerminalState(logCtx)
+	if persistOutput {
+		// create a circular blockfile for the output
+		fsErr := filestore.WFS.MakeFile(ctx, bc.BlockId, wavebase.BlockFile_Term, nil, wshrpc.FileOpts{MaxSize: DefaultTermMaxFileSize, Circular: true})
+		if fsErr != nil && fsErr != fs.ErrExist {
+			return nil, fmt.Errorf("error creating blockfile: %w", fsErr)
+		}
+		if fsErr == fs.ErrExist {
+			// reset the terminal state
+			bc.resetTerminalState(logCtx)
+		}
+	} else {
+		// Non-persistent mode skips writing new output to filestore without silently
+		// erasing pre-existing history files unless the user explicitly clears history.
+		resetVolatileOffset(bc.BlockId, wavebase.BlockFile_Term)
 	}
 	bcInitStatus := bc.GetRuntimeStatus()
 	if bcInitStatus.ShellProcStatus == Status_Running {
@@ -608,7 +638,7 @@ func (bc *ShellController) manageRunningShellProcess(shellProc *shellexec.ShellP
 			blockData := bc.getBlockData_noErr()
 			if blockData != nil && blockData.Meta.GetString(waveobj.MetaKey_Controller, "") == BlockController_Cmd {
 				termMsg := fmt.Sprintf("\r\nprocess finished with exit code = %d\r\n\r\n", exitCode)
-				HandleAppendBlockFile(bc.BlockId, wavebase.BlockFile_Term, []byte(termMsg))
+				HandleAppendBlockFileWithPersistence(bc.BlockId, wavebase.BlockFile_Term, []byte(termMsg), bc.getPersistOutput())
 			}
 			// to stop the inputCh loop
 			time.Sleep(100 * time.Millisecond)
@@ -627,7 +657,7 @@ func (bc *ShellController) manageRunningShellProcess(shellProc *shellexec.ShellP
 				if monitor != nil {
 					monitor.UpdateLastActivityTime()
 				}
-				err := HandleAppendBlockFile(bc.BlockId, wavebase.BlockFile_Term, buf[:nr])
+				err := HandleAppendBlockFileWithPersistence(bc.BlockId, wavebase.BlockFile_Term, buf[:nr], bc.getPersistOutput())
 				if err != nil {
 					log.Printf("error appending to blockfile: %v\n", err)
 				}

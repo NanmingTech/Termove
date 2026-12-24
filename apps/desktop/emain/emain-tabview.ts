@@ -19,6 +19,7 @@ import {
     handleCtrlShiftFocus,
     handleCtrlShiftState,
     increaseZoomLevel,
+    isAllowedWebviewNavigationUrl,
     isSafeExternalUrl,
     resetZoomLevel,
     shFrameNavHandler,
@@ -396,6 +397,12 @@ function createConfiguredTabView(fullConfig: FullConfigType): TermoveTabView {
         path.join(getElectronAppBasePath(), "preload", "preload-webview.cjs")
     );
     tabView.webContents.on("did-attach-webview", (_event, wc) => {
+        wc.on("will-navigate", (navEvent, navUrl) => {
+            if (!isAllowedWebviewNavigationUrl(navUrl)) {
+                console.log("webview blocked disallowed navigation", navUrl);
+                navEvent.preventDefault();
+            }
+        });
         wc.setWindowOpenHandler((details) => {
             if (wc == null || wc.isDestroyed() || tabView.webContents == null || tabView.webContents.isDestroyed()) {
                 return { action: "deny" };

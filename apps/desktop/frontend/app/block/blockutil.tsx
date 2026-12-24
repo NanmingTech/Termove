@@ -86,7 +86,7 @@ export function blockViewToName(view: string): string {
         return uiText("Settings", "设置");
     }
     if (view == "sessions") {
-        return uiText("Sessions", "会话");
+        return uiText("Cross-device sessions", "跨设备会话");
     }
     if (view == "remotetools") {
         return uiText("Remote Ops", "远程运维");
@@ -282,8 +282,11 @@ export const HeaderTextElem = React.memo(({ elem, preview }: { elem: HeaderElem;
         return <Input decl={elem} className={clsx("block-frame-input", elem.className)} preview={preview} />;
     } else if (elem.elemtype == "text") {
         return (
-            <div className={clsx("block-frame-text ellipsis", elem.className, { "flex-nogrow": elem.noGrow })}>
-                <span ref={preview ? null : elem.ref} onClick={(e) => elem?.onClick(e)}>
+            <div
+                className={clsx("block-frame-text ellipsis", elem.className, { "flex-nogrow": elem.noGrow })}
+                title={elem.title}
+            >
+                <span ref={preview ? null : elem.ref} onClick={(e) => elem?.onClick?.(e)}>
                     &lrm;{elem.text}
                 </span>
             </div>

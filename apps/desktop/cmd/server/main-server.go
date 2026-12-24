@@ -588,7 +588,9 @@ func main() {
 	}
 	if firstLaunch {
 		log.Printf("first launch detected")
-		telemetry.QueueFirstOpen()
+		if err := telemetry.InitNewProfile(wavebase.IsWindowsStore()); err != nil {
+			log.Printf("initializing usage statistics: %v\n", err)
+		}
 	}
 	err = clearTempFiles()
 	if err != nil {

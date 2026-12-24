@@ -59,6 +59,7 @@ const previewElectronApi: ElectronApi = {
     setActiveTab: (_tabId: string) => {},
     createTab: () => {},
     closeTab: (_workspaceId: string, _tabId: string, _confirmClose: boolean) => Promise.resolve(false),
+    confirmCloseBlock: (_blockId: string) => Promise.resolve(true),
     setWindowInitStatus: (_status: "ready" | "wave-ready") => {},
     onTermoveInit: (_callback: (initOpts: TermoveInitOpts) => void) => {},
     onTabClosed: (_callback: (tabId: string) => void) => {},

@@ -23,8 +23,23 @@ export async function build(distribution = 'international', outputRoot = join(ro
   // Clean only this edition, so a previous build cannot leave unused assets behind.
   await rm(output, { recursive: true, force: true });
   await mkdir(join(output, 'assets'), { recursive: true });
-  for (const file of new Set([...Object.values(editions[distribution]), 'desktop-sessions.png', 'desktop-takeover.png', 'android-selected.png'])) {
-    await copyFile(join(root, 'assets/screenshots', file), join(output, 'assets', file));
+  const baseFiles = [...Object.values(editions[distribution]), 'desktop-sessions.png', 'desktop-takeover.png', 'android-selected.png'];
+  if (distribution === 'domestic') {
+    for (const file of new Set(baseFiles)) {
+      const source = file.startsWith('desktop-') ? `zh-${file}` : file;
+      await copyFile(join(root, 'assets/screenshots', source), join(output, 'assets', file));
+    }
+  } else {
+    const intlFiles = [
+      ...baseFiles,
+      'zh-desktop-workspace.png',
+      'zh-desktop-ai.png',
+      'zh-desktop-sessions.png',
+      'zh-desktop-takeover.png',
+    ];
+    for (const file of new Set(intlFiles)) {
+      await copyFile(join(root, 'assets/screenshots', file), join(output, 'assets', file));
+    }
   }
   for (const file of ['styles.css', 'tokens.css', 'favicon.svg']) {
     await copyFile(join(root, 'src', file), join(output, file));

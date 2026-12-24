@@ -1,6 +1,7 @@
 // Copyright 2026, Command Line Inc.
 // SPDX-License-Identifier: Apache-2.0
 
+import { liveAnnouncementAtom } from "@/app/store/a11y-announce";
 import {
     clearBadgesForBlockOnFocus,
     clearBadgesForTabOnFocus,
@@ -157,8 +158,34 @@ async function handleContextMenu(e: React.MouseEvent<HTMLDivElement>) {
 }
 
 function AppSettingsUpdater() {
+    const isChinese = useIsUiChinese();
     const windowSettingsAtom = getSettingsPrefixAtom("window");
     const windowSettings = useAtomValue(windowSettingsAtom);
+
+    useEffect(() => {
+        document.documentElement.lang = isChinese ? "zh-CN" : "en";
+    }, [isChinese]);
+
+    useEffect(() => {
+        const themeSetting = windowSettings?.["window:theme"] ?? "dark";
+        const media =
+            typeof window.matchMedia === "function" ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+        const applyTheme = () => {
+            const effective =
+                themeSetting === "light" || themeSetting === "dark"
+                    ? themeSetting
+                    : media?.matches
+                      ? "dark"
+                      : "light";
+            document.documentElement.dataset.theme = effective;
+        };
+        applyTheme();
+        if (themeSetting === "system" && media) {
+            media.addEventListener("change", applyTheme);
+            return () => media.removeEventListener("change", applyTheme);
+        }
+    }, [windowSettings?.["window:theme"]]);
+
     useEffect(() => {
         const isTransparentOrBlur =
             (windowSettings?.["window:transparent"] || windowSettings?.["window:blur"]) ?? false;
@@ -184,6 +211,15 @@ function AppSettingsUpdater() {
         }
     }, [windowSettings]);
     return null;
+}
+
+function LiveRegionAnnouncer() {
+    const announcement = useAtomValue(liveAnnouncementAtom);
+    return (
+        <div className="sr-only" role="status" aria-live="polite" aria-atomic="true">
+            {announcement}
+        </div>
+    );
 }
 
 function appFocusIn(e: FocusEvent) {
@@ -409,6 +445,7 @@ const AppInner = () => {
             <AppKeyHandlers />
             <AppFocusHandler />
             <AppSettingsUpdater />
+            <LiveRegionAnnouncer />
             <BadgeAutoClearing />
             <DndProvider backend={HTML5Backend}>
                 <Workspace />

@@ -5,7 +5,7 @@ import { Input, InputGroup, InputRightElement } from "@/app/element/input";
 import { useDimensionsWithExistingRef } from "@/app/hook/useDimensions";
 import { makeIconClass } from "@/util/util";
 import clsx from "clsx";
-import React, { forwardRef, useLayoutEffect, useRef } from "react";
+import React, { forwardRef, useEffect, useLayoutEffect, useRef } from "react";
 import ReactDOM from "react-dom";
 
 import "./typeaheadmodal.scss";
@@ -192,6 +192,25 @@ const TypeAheadModal = ({
         };
     }, []);
 
+    useEffect(() => {
+        if (autoFocus === false) {
+            return;
+        }
+        const focusInput = () => {
+            const el = inputRef.current;
+            if (el && document.activeElement !== el) {
+                el.focus();
+            }
+        };
+        focusInput();
+        const rafId = requestAnimationFrame(focusInput);
+        const timerId = window.setTimeout(focusInput, 30);
+        return () => {
+            cancelAnimationFrame(rafId);
+            window.clearTimeout(timerId);
+        };
+    }, [autoFocus]);
+
     useLayoutEffect(() => {
         if (anchorRef.current && modalRef.current) {
             const parentElement = anchorRef.current.closest(".block-frame-default-header");
@@ -201,8 +220,16 @@ const TypeAheadModal = ({
 
     const renderBackdrop = (onClick) => <div className="type-ahead-modal-backdrop" onClick={onClick}></div>;
 
-    const handleKeyDown = (e) => {
+    const handleKeyDown = (e: React.KeyboardEvent) => {
+        e.stopPropagation();
+        if (e.nativeEvent?.isComposing || e.keyCode === 229) {
+            return;
+        }
         onKeyDown?.(e);
+    };
+
+    const stopModalEventPropagation = (e: React.SyntheticEvent) => {
+        e.stopPropagation();
     };
 
     const handleChange = (value) => {
@@ -214,11 +241,22 @@ const TypeAheadModal = ({
     };
 
     const renderModal = () => (
-        <div className="type-ahead-modal-wrapper" onKeyDown={handleKeyDown}>
+        <div
+            className="type-ahead-modal-wrapper"
+            onKeyDown={handleKeyDown}
+            onKeyUp={stopModalEventPropagation}
+            onKeyPress={stopModalEventPropagation}
+            onPaste={stopModalEventPropagation}
+            onCompositionStart={stopModalEventPropagation}
+            onCompositionUpdate={stopModalEventPropagation}
+            onCompositionEnd={stopModalEventPropagation}
+        >
             {renderBackdrop(onClickBackdrop)}
             <div
                 ref={modalRef}
-                role="dialog" aria-label={label}
+                role="dialog"
+                aria-modal="true"
+                aria-label={label}
                 className={clsx("type-ahead-modal", className, { "has-suggestions": suggestions?.length > 0 })}
             >
                 <InputGroup ref={inputGroupRef}>
@@ -226,7 +264,7 @@ const TypeAheadModal = ({
                         ref={inputRef}
                         onChange={handleChange}
                         value={value}
-                        autoFocus={autoFocus}
+                        autoFocus={autoFocus !== false}
                         placeholder={label}
                     />
                     <InputRightElement>

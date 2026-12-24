@@ -16,7 +16,9 @@ export const windowsChecksums = {
   'Termove-win32-x64-0.4.1.msi': '7398d39195361687e3b54db1992c663a5426686136f48083d77168be7ced1c76',
 };
 // Keep versions that shipped the counters eligible when the recommended release changes.
-export const statisticsVersions = new Set(['0.1.1', '0.2.0', '0.3.0', '0.4.0', '0.4.1', tag.slice(1)]);
+const publishedVersions = new Set(['0.1.1', '0.2.0', '0.3.0', '0.4.0', '0.4.1', tag.slice(1)]);
+// Accept counters from the next desktop build without advertising unreleased downloads.
+export const statisticsVersions = new Set([...publishedVersions, '0.5.0']);
 export const releases = `https://github.com/${repository}/releases`;
 export const sourceArchive = `${releases}/download/${tag}/Termove-Android-source.tar.gz`;
 export const desktopNotices = `${releases}/download/${tag}/Termove-desktop-notices.zip`;
@@ -50,7 +52,7 @@ export function releaseFilename(name, release = tag) {
 }
 
 export const routes = new Map();
-for (const release of new Set([...dualApkTags, ...Array.from(statisticsVersions, version => 'v' + version)])) {
+for (const release of new Set([...dualApkTags, ...Array.from(publishedVersions, version => 'v' + version)])) {
   for (const domestic of [false, true]) {
     const names = downloadGroups(release).flatMap(([, links]) => links.map(([, filename]) => filename));
     if (dualApkTags.has(release)) {
