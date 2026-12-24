@@ -89,8 +89,8 @@ export function render({ language, distribution, screenshots }) {
     const exe = platform === 'Windows' && links.find(([label]) => label === 'x64 · EXE')[1];
     const packages = exe
       ? [
-          { href: windowsStore.installer, name: t('storeInstaller'), meta: `Microsoft Store · v${windowsStore.version}` },
-          { href: siteOrigin + downloadPath(domestic, language, exe), name: t('windowsExe'), meta: `x64 · ${tag}` },
+          { href: windowsStore.installer, name: t('storeInstaller'), meta: 'Microsoft Store' },
+          { href: siteOrigin + downloadPath(domestic, language, exe), name: t('windowsExe'), meta: 'x64 · EXE' },
         ]
       : links.map(([label, filename]) => ({
           href: siteOrigin + downloadPath(domestic, language, filename),
@@ -164,7 +164,6 @@ export function render({ language, distribution, screenshots }) {
     <nav class="container header-inner" aria-label="${t('navigation')}">
       <div class="header-brand">
         <a class="brand" href="${language === 'zh' ? './zh' : './'}"><img src="./favicon.svg" alt="" width="32" height="32">Termove</a>
-        <span class="version-pill">${escapeHTML(tag)}</span>
       </div>
       <div class="header-links">
         <a class="nav-link" href="#sessions">${t('navSessions')}</a>
@@ -190,7 +189,7 @@ export function render({ language, distribution, screenshots }) {
           <span class="status-pill">${t('heroBadge')}</span>
           <span class="platforms">${t('platforms')}</span>
         </div>
-        <h1 id="hero-title">${prompt}${t('hero')}</h1>
+        <h1 id="hero-title">${t('hero')}</h1>
         <div class="hero-definition"><p>${escapeHTML(definition[language])}</p></div>
         <div class="hero-actions">
           <a class="primary" href="#downloads">${icon('download', 'icon-sm')}<span>${t('downloadAction')}</span></a>
@@ -229,7 +228,7 @@ export function render({ language, distribution, screenshots }) {
     <section id="sessions" class="walkthrough" aria-labelledby="sessions-title">
       <header class="section-header">
         <p class="eyebrow">${t('sessionsEyebrow')}</p>
-        <h2 id="sessions-title" class="section-heading">${prompt}${escapeHTML(walk.title)}</h2>
+        <h2 id="sessions-title" class="section-heading">${escapeHTML(walk.title)}</h2>
         <p class="section-lead">${escapeHTML(walk.intro)}</p>
       </header>
       <ol class="walkthrough-grid">${steps.join('')}</ol>
@@ -243,7 +242,7 @@ export function render({ language, distribution, screenshots }) {
       <header class="section-header section-header-split">
         <div>
           <p class="eyebrow">${t('featuresEyebrow')}</p>
-          <h2 class="section-heading" id="features-title">${prompt}${t('features')}</h2>
+          <h2 class="section-heading" id="features-title">${t('features')}</h2>
           <p class="section-lead">${t('featuresIntro')}</p>
         </div>
         <nav class="platform-nav" aria-label="${t('explorePlatforms')}">
@@ -352,7 +351,7 @@ export function render({ language, distribution, screenshots }) {
     <section id="scope" class="editorial-section" aria-labelledby="scope-title">
       <header class="section-header">
         <p class="eyebrow">${t('scopeEyebrow')}</p>
-        <h2 id="scope-title" class="section-heading">${prompt}${t('scopeTitle')}</h2>
+        <h2 id="scope-title" class="section-heading">${t('scopeTitle')}</h2>
         <p class="section-lead">${t('scopeIntro')}</p>
       </header>
       <div class="scope-grid">
@@ -379,9 +378,9 @@ export function render({ language, distribution, screenshots }) {
       <div class="downloads-header">
         <div class="downloads-heading-copy">
           <p class="eyebrow">${t('downloadsEyebrow')}</p>
-          <h2 id="downloads-title">${prompt}${t('downloads')}</h2>
+          <h2 id="downloads-title">${t('downloads')}</h2>
         </div>
-        <a class="release-notes-btn" href="${releases}/tag/${tag}"><span>${t('releaseNotes')} · ${escapeHTML(tag)}</span>${icon('external', 'icon-sm')}</a>
+        <a class="release-notes-btn" href="${releases}/tag/${tag}"><span>${t('releaseNotes')}</span>${icon('external', 'icon-sm')}</a>
       </div>
       <div class="download-list">
         ${downloadRows.join('\n')}
@@ -400,7 +399,7 @@ export function render({ language, distribution, screenshots }) {
         ${icon('shield', 'icon-sm')}
         <div class="downloads-trust-body">
           <p>${t('downloadMetaShort')}</p>
-          ${windowsExeSha ? `<p class="downloads-checksum">${t('checksumLabel')} (<code>${escapeHTML(windowsExeFile)}</code>): <code>${escapeHTML(windowsExeSha)}</code></p>` : ''}
+          ${windowsExeSha ? `<p class="downloads-checksum">${t('checksumLabel')}: <code>${escapeHTML(windowsExeSha)}</code></p>` : ''}
         </div>
       </div>
     </section>
@@ -409,7 +408,7 @@ export function render({ language, distribution, screenshots }) {
       <div class="editorial-grid">
         <div class="editorial-head">
           <p class="eyebrow">${t('faqEyebrow')}</p>
-          <h2 id="faq-title" class="editorial-title">${prompt}${t('faqTitle')}</h2>
+          <h2 id="faq-title" class="editorial-title">${t('faqTitle')}</h2>
         </div>
         <dl class="faq-list">${questions(language).map(([question, answer]) =>
           `<div class="faq-item"><dt>${escapeHTML(question)}</dt><dd>${escapeHTML(answer)}</dd></div>`).join('')}</dl>
@@ -420,7 +419,7 @@ export function render({ language, distribution, screenshots }) {
       <div class="editorial-grid">
         <div class="editorial-head">
           <p class="eyebrow">${t('privacyEyebrow')}</p>
-          <h2 id="privacy-title" class="editorial-title">${prompt}${t('privacy')}</h2>
+          <h2 id="privacy-title" class="editorial-title">${t('privacy')}</h2>
           <p>${t('privacyIntro')}</p>
         </div>
         <div class="privacy-cards">
@@ -443,7 +442,7 @@ export function render({ language, distribution, screenshots }) {
   <footer class="site-footer">
     <div class="container footer-grid">
       <div class="footer-brand">
-        <div class="footer-logo"><img src="./favicon.svg" alt="" width="28" height="28"><strong>Termove</strong><span class="version-pill">${escapeHTML(tag)}</span></div>
+        <div class="footer-logo"><img src="./favicon.svg" alt="" width="28" height="28"><strong>Termove</strong></div>
         <p class="footer-summary">${t('footerSummary')}</p>
         <p class="footer-byline">${t('byline').replace('{company}', `<a href="https://nanmingtech.com/">${t('company')}</a>`)}</p>
       </div>

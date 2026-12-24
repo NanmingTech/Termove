@@ -5,7 +5,7 @@ export const sourceRepository = 'https://github.com/NanmingTech/Termove';
 export const tag = 'v0.5.0';
 // Store certification is independent of GitHub releases. Update only after publication.
 export const windowsStore = {
-  version: '0.4.1',
+  version: '0.5.0',
   installer: 'https://get.microsoft.com/installer/download/9NNKQWKQX5Z7',
 };
 // Keep the full filenames so a release bump cannot reuse another build's digest.

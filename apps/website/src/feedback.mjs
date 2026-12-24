@@ -45,7 +45,7 @@ export function feedbackForm(domestic, language, values = {}, error = '', suffix
     <div class="feedback-layout editorial-grid">
       <div class="feedback-intro editorial-head">
         <p class="eyebrow">${t.eyebrow}</p>
-        <h2 class="editorial-title" id="feedback-title"><span class="prompt" aria-hidden="true">&gt;</span> ${t.title}</h2>
+        <h2 class="editorial-title" id="feedback-title">${t.title}</h2>
         <p>${t.intro}</p>
         <p class="editorial-note">${t.privacy}</p>
       </div>

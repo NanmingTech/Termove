@@ -42,8 +42,8 @@ test('both sites disclose desktop data flows and consent at the Store privacy an
       const html = await readFile(join(dir, file), 'utf8');
       const policy = html.match(/<section id="privacy"[\s\S]*?<\/section>/)?.[0];
       const terms = file === 'index.html'
-        ? ['on by default', 'In the Microsoft Store edition, statistics are off by default', 'Share usage statistics', '0.5.0', 'shell history', 'remote models', 'host fingerprints', 'Manage relay devices', 'revoke']
-        : ['默认开启使用统计', '微软商店版默认关闭，不生成首次打开计数', '发送使用统计', '0.5.0', 'Shell 历史', '远程模型', '跳板机指纹', '管理中继设备', '撤销'];
+        ? ['on by default', 'In the Microsoft Store edition, statistics are off by default', 'Share usage statistics', 'shell history', 'remote models', 'host fingerprints', 'Manage relay devices', 'revoke']
+        : ['默认开启使用统计', '微软商店版默认关闭，不生成首次打开计数', '发送使用统计', 'Shell 历史', '远程模型', '跳板机指纹', '管理中继设备', '撤销'];
       for (const term of [...terms, 'Wanying Zhang', '.termove-store', 'secrets.enc', 'DPAPI', 'HTTPS', 'SFTP', 'telemetry:enabled', 'false']) {
         assert.ok(policy?.includes(term), `Missing ${term} in ${file}`);
       }
@@ -136,14 +136,15 @@ test('Windows offers the Store installer and a direct EXE', async () => {
       const exe = `https://termove.nanmingtech.com${dir === domestic ? '/domestic' : ''}/download/${language}/v0.5.0/${file050}`;
       assert.deepEqual([...card.matchAll(/<a [^>]*href="([^"]+)"/g)].map(match => match[1]), [direct, exe]);
       assert.ok(card.includes(`class="download-btn download-btn-primary" href="${direct}"`));
-      assert.ok(card.includes('Microsoft Store · v0.4.1'));
+      assert.ok(card.includes('Microsoft Store'));
       assert.ok(card.includes(file === 'zh.html' ? '下载 Windows 安装包' : 'Download for Windows'));
       assert.ok(card.includes(language === 'zh' ? '直接下载 EXE' : 'Download EXE directly'));
-      assert.ok(card.includes('x64 · v0.5.0'));
+      assert.ok(card.includes('x64 · EXE'));
       assert.ok(html.includes('23c7baf0ef045d2083d5e192a6f5f7d6f6d0e46a9de08a471e40c22208aff1b7'));
       assert.equal(html.split(direct).length, 2);
       assert.doesNotMatch(html, /\.msi|SmartScreen|Get-FileHash|apps\.microsoft\.com/);
-      assert.equal(html.split('v0.4.1').length, 2);
+      const visibleText = html.replace(/<script[\s\S]*?<\/script>/g, '').replace(/<[^>]+>/g, ' ');
+      assert.doesNotMatch(visibleText, /\bv?0\.\d+(?:\.\d+)?\b/, `Visible version number leaked in ${file}`);
     }
   }
 });
