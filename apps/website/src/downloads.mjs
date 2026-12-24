@@ -2,7 +2,7 @@
 export const siteOrigin = 'https://termove.nanmingtech.com';
 export const repository = 'NanmingTech/Termove-Releases';
 export const sourceRepository = 'https://github.com/NanmingTech/Termove';
-export const tag = 'v0.4.2';
+export const tag = 'v0.5.0';
 // Store certification is independent of GitHub releases. Update only after publication.
 export const windowsStore = {
   version: '0.4.1',
@@ -10,15 +10,16 @@ export const windowsStore = {
 };
 // Keep the full filenames so a release bump cannot reuse another build's digest.
 export const windowsChecksums = {
+  'Termove-win32-x64-0.5.0.exe': '23c7baf0ef045d2083d5e192a6f5f7d6f6d0e46a9de08a471e40c22208aff1b7',
+  'Termove-win32-x64-0.5.0.msi': '99a3ff9dbcfe612d65976bbfcd4b9edfab8e4b833fe0bd7dc45a2a14215c1db1',
   'Termove-win32-x64-0.4.2.exe': 'fc245c19e374ea9dcd6f965318473e7ffd8629ed7e6b56b75523f928cf7d29cf',
   'Termove-win32-x64-0.4.2.msi': 'f70fc927ad3587190214d2164911741823b04be2b3800930d0fce90d480f15d5',
   'Termove-win32-x64-0.4.1.exe': 'c8abe61bc6cd6843d81d76692c85e912203608b151c5f19c63ffe76b36cab2a9',
   'Termove-win32-x64-0.4.1.msi': '7398d39195361687e3b54db1992c663a5426686136f48083d77168be7ced1c76',
 };
 // Keep versions that shipped the counters eligible when the recommended release changes.
-const publishedVersions = new Set(['0.1.1', '0.2.0', '0.3.0', '0.4.0', '0.4.1', tag.slice(1)]);
-// Accept counters from the next desktop build without advertising unreleased downloads.
-export const statisticsVersions = new Set([...publishedVersions, '0.5.0']);
+const publishedVersions = new Set(['0.1.1', '0.2.0', '0.3.0', '0.4.0', '0.4.1', '0.4.2', tag.slice(1)]);
+export const statisticsVersions = new Set(publishedVersions);
 export const releases = `https://github.com/${repository}/releases`;
 export const sourceArchive = `${releases}/download/${tag}/Termove-Android-source.tar.gz`;
 export const desktopNotices = `${releases}/download/${tag}/Termove-desktop-notices.zip`;

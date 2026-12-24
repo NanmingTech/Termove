@@ -78,11 +78,11 @@ export const copy = {
 
   heroDesktopWindow: { en: 'termove — desktop workspace (dev preview)', zh: 'termove — 桌面工作区（开发预览）' },
   heroPhoneWindow: { en: 'termove — Android ~/demo', zh: 'termove — 安卓 ~/demo' },
-  heroDesktopCaption: { en: 'Desktop · Development preview (post-0.4.2 fixes)', zh: '桌面端 · 中文界面开发预览（含 0.4.2 后续修复）' },
-  heroDesktopCaptionDomesticEn: { en: 'Desktop · Development preview (Chinese UI, post-0.4.2 fixes)', zh: '桌面端 · 中文界面开发预览（含 0.4.2 后续修复）' },
+  heroDesktopCaption: { en: 'Desktop · 0.5.0 development preview', zh: '桌面端 · 0.5.0 中文界面开发预览' },
+  heroDesktopCaptionDomesticEn: { en: 'Desktop · 0.5.0 development preview (Chinese UI)', zh: '桌面端 · 0.5.0 中文界面开发预览' },
   heroPhoneCaption: { en: 'Android · Local Bash', zh: '安卓端 · 本地 Bash' },
-  heroScreensCaption: { en: 'Actual local runs · Desktop development preview (newer than the published 0.4.2 installer) and Android (Chinese UI) · Click either screen for full resolution', zh: '真实本地运行实拍 · 桌面中文界面开发预览（含 0.4.2 后续修复）与安卓中文界面 · 点击任意画面可查看原图' },
-  heroScreensCaptionDomesticEn: { en: 'Actual local runs · Desktop development preview (Chinese UI, newer than the published 0.4.2 installer) and Android (Chinese UI) · Click either screen for full resolution', zh: '真实本地运行实拍 · 桌面中文界面开发预览（含 0.4.2 后续修复）与安卓中文界面 · 点击任意画面可查看原图' },
+  heroScreensCaption: { en: 'Actual local runs · Desktop 0.5.0 development preview and Android (Chinese UI) · Click either screen for full resolution', zh: '真实本地运行实拍 · 桌面端 0.5.0 中文界面开发预览与安卓中文界面 · 点击任意画面可查看原图' },
+  heroScreensCaptionDomesticEn: { en: 'Actual local runs · Desktop 0.5.0 development preview and Android, both in Chinese · Click either screen for full resolution', zh: '真实本地运行实拍 · 桌面端 0.5.0 中文界面开发预览与安卓中文界面 · 点击任意画面可查看原图' },
 
   sessionsEyebrow: { en: 'PERSISTENT SESSION HANDOFF', zh: '跨设备持久会话' },
   stepLabel1: { en: 'STEP 01', zh: '步骤 01' },
@@ -103,8 +103,8 @@ export const copy = {
   phonePlatform: { en: 'Android 8.0+ · ARM64', zh: '安卓 8.0+ · ARM64' },
 
   desktopAlt: { en: 'Termove desktop development preview showing a local terminal and a Markdown preview arranged in blocks.', zh: 'Termove 桌面端中文界面开发预览实拍：本地终端与 Markdown 预览并排显示。' },
-  desktopCaption: { en: 'Desktop · Development preview capture (post-0.4.2 build)', zh: '桌面端 · 中文界面开发预览实拍（0.4.2 后续修复构建）' },
-  desktopCaptionDomesticEn: { en: 'Desktop · Development preview capture (Chinese UI, post-0.4.2 build)', zh: '桌面端 · 中文界面开发预览实拍（0.4.2 后续修复构建）' },
+  desktopCaption: { en: 'Desktop · 0.5.0 development preview', zh: '桌面端 · 0.5.0 中文界面开发预览实拍' },
+  desktopCaptionDomesticEn: { en: 'Desktop · 0.5.0 development preview (Chinese UI)', zh: '桌面端 · 0.5.0 中文界面开发预览实拍' },
   desktopAiTag: { en: 'TERMINAL-AWARE AI', zh: '终端上下文 AI' },
   desktopAiTitle: { en: 'An assistant that can read your terminal.', zh: '能读懂终端输出的 AI 助手。' },
   desktopAiBody: { en: 'Bring terminal output into the AI panel to ask about your work. Switch between model providers, a local model, or your own compatible endpoint.', zh: '把终端输出带入右侧 AI 面板，围绕当前任务提问排障。可切换不同模型服务，也可接入本地模型或自定义兼容地址。' },
